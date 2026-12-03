@@ -196,7 +196,9 @@
   .rename-group:hover { opacity: 1; }
   /* User-requested (like the web page): no cover over the whole hub, only over the live map while the server is down. */
   #mapDown .offline-card.updating h2 { color: var(--gold); }
-  .offline-overlay { position: absolute; inset: 0; z-index: 900; display: grid; place-items: center;
+  /* Under the sign-in screen (z-index 50), as on the website (map notice 5, sign-in 1000): at 900 it covered the sign-in
+     box while signed out (no answers yet, so "offline"), forum-reported 2026-12-03. */
+  .offline-overlay { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center;
     background: rgba(10, 12, 16, .45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
   .offline-overlay[hidden] { display: none; }
   .offline-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 28px 36px;
@@ -685,6 +687,15 @@
   .tlg-legend a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
   .tlg-legend a:hover { color: var(--gold); }
   .tlg-legend i, .tlg-tip i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  /* The legend as chips, the busiest lines only (user-reported 2026-11-27: too many coloured dots) */
+  .tlg-legend { gap: 6px 8px; }
+  .tlg-legend .tlg-chip { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px; border: 1px solid var(--border);
+    border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; line-height: 1.4; }
+  .tlg-legend .tlg-chip i { margin: 0; width: 8px; height: 8px; }
+  .tlg-legend .tlg-chip b { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tlg-legend a.tlg-chip:hover { border-color: var(--gold-dim); color: var(--gold); }
+  .tlg-legend .tlg-more { cursor: pointer; color: var(--muted); border-style: dashed; background: transparent; }
+  .tlg-legend .tlg-more:hover { color: var(--gold); border-color: var(--gold-dim); }
   .tlg-wrap { position: relative; width: 100%; box-sizing: border-box; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px 4px 0; }
   .tlg-wrap svg { display: block; width: 100%; height: auto; cursor: grab; user-select: none; touch-action: none; }
   .tlg-wrap svg:active { cursor: grabbing; }
@@ -836,6 +847,105 @@
     background: var(--panel, #171b22); border: 1px solid var(--border, #3a4250); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   #idleAsk h2 { margin: 0 0 8px; font-size: 20px; color: var(--text, #e6e8eb); }
   #idleAsk p { margin: 0 0 18px; color: var(--muted, #8b919c); font-size: 14px; line-height: 1.5; }
+  /* AIO Quester tiers (user-requested 2026-11-26): the card takes the look of the tier the account has unlocked.
+     Each tier has its own moving light (user-requested 2026-11-27, "glowing gold at the last stage, adept blueish
+     flowing"): ::before is the flowing layer behind the text, ::after a light sweep; both still with reduced motion. */
+  .script.qt { position: relative; overflow: hidden; isolation: isolate; }
+  .script.qt::before, .script.qt::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1; }
+  .script.qt-starter { border: 1.5px solid transparent;
+    background: linear-gradient(160deg, #1d2229 0%, #171b21 70%) padding-box,
+      linear-gradient(135deg, #8a94a3, #4a525e 45%, #b8c0cc) border-box;
+    box-shadow: 0 0 10px rgba(184,192,204,.10); }
+  .script.qt-starter::after { background: linear-gradient(115deg, transparent 40%, rgba(200,210,225,.05) 50%, transparent 60%);
+    background-size: 250% 100%; animation: qt-shine 9s linear infinite; }
+  .script.qt-adventurer { border: 1.5px solid transparent;
+    background: linear-gradient(160deg, #2b2016 0%, #1a1712 70%) padding-box,
+      linear-gradient(135deg, #f0b070, #9a6a3c 45%, #e0a466) border-box;
+    box-shadow: 0 0 14px rgba(224,140,70,.18); }
+  .script.qt-adventurer::before { background: radial-gradient(circle at 20% 110%, rgba(255,150,70,.20), transparent 45%),
+    radial-gradient(circle at 80% 120%, rgba(255,110,50,.14), transparent 40%); background-size: 100% 200%;
+    animation: qt-embers 7s ease-in-out infinite alternate; }
+  .script.qt-apprentice { border: 1.5px solid transparent;
+    background: linear-gradient(160deg, #132a1f 0%, #141c18 70%) padding-box,
+      linear-gradient(135deg, #8ff0bb, #3f9a68 45%, #6fd39c) border-box;
+    box-shadow: 0 0 16px rgba(80,200,140,.18); }
+  .script.qt-apprentice::before { background: radial-gradient(ellipse at 30% 0%, rgba(90,230,160,.18), transparent 55%),
+    radial-gradient(ellipse at 80% 100%, rgba(60,200,170,.12), transparent 50%); animation: qt-breathe 6s ease-in-out infinite; }
+  .script.qt-adept { border: 1.5px solid transparent;
+    background: linear-gradient(120deg, #0f1a3a, #172a5c, #0f2a4a, #1a1f4d, #0f1a3a) padding-box,
+      linear-gradient(120deg, #8fa8ff, #4a6ad8, #7fd8ff, #5b78d6, #8fa8ff) border-box;
+    background-size: 400% 400%; box-shadow: 0 0 0 1px rgba(110,140,255,.20), 0 0 22px rgba(90,130,255,.24);
+    animation: qt-flow 14s ease-in-out infinite; }
+  .script.qt-adept::before { background: radial-gradient(ellipse at 0% 50%, rgba(120,170,255,.22), transparent 50%),
+    radial-gradient(ellipse at 100% 50%, rgba(80,210,255,.16), transparent 50%); background-size: 200% 100%;
+    animation: qt-wave 8s ease-in-out infinite alternate; }
+  .script.qt-adept::after { background: linear-gradient(100deg, transparent 38%, rgba(160,200,255,.10) 50%, transparent 62%);
+    background-size: 250% 100%; animation: qt-shine 7s linear infinite; }
+  .script.qt-master, .script.qt-grandmaster { border: 2px solid transparent;
+    background: linear-gradient(135deg, #2e1a3c, #3a2a12, #4a3410, #2a1838, #3a2a12) padding-box,
+      linear-gradient(135deg, #fff0b8, #d6a84a, #8a5a14, #f2cd78, #fff0b8, #b8862e) border-box;
+    background-size: 400% 400%; animation: qt-flow 10s ease-in-out infinite, qt-glow 3.2s ease-in-out infinite; }
+  .script.qt-master::before, .script.qt-grandmaster::before { background:
+      radial-gradient(circle at 12% 22%, rgba(255,236,170,.9) 0 1px, transparent 2px),
+      radial-gradient(circle at 78% 30%, rgba(255,236,170,.8) 0 1px, transparent 2px),
+      radial-gradient(circle at 42% 78%, rgba(255,236,170,.8) 0 1px, transparent 2px),
+      radial-gradient(circle at 90% 82%, rgba(255,236,170,.7) 0 1px, transparent 2px),
+      radial-gradient(circle at 60% 12%, rgba(255,236,170,.7) 0 1px, transparent 2px),
+      radial-gradient(ellipse at 50% 120%, rgba(255,200,90,.22), transparent 60%);
+    animation: qt-twinkle 2.8s ease-in-out infinite; }
+  .script.qt-master::after, .script.qt-grandmaster::after { background: linear-gradient(115deg, transparent 35%, rgba(255,226,150,.16) 50%, transparent 65%);
+    background-size: 250% 100%; animation: qt-shine 5s linear infinite; }
+  /* Grandmaster (user-requested 2026-11-30): the Master card in red and gold. */
+  .script.qt-grandmaster { background:
+      linear-gradient(135deg, #3c1414, #4a1a10, #5a2410, #3a1018, #4a1a10) padding-box,
+      linear-gradient(135deg, #ffd0b8, #e0603a, #8a1a14, #f2cd78, #ffd0b8, #b8302e) border-box;
+    background-size: 400% 400%; }
+  @keyframes qt-shine { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+  @keyframes qt-flow { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+  @keyframes qt-wave { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+  @keyframes qt-embers { from { background-position: 0 0%; opacity: .7; } to { background-position: 0 100%; opacity: 1; } }
+  @keyframes qt-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  @keyframes qt-twinkle { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  @keyframes qt-glow { 0%, 100% { box-shadow: 0 0 0 1px rgba(224,179,80,.45), 0 0 20px rgba(224,179,80,.30); }
+    50% { box-shadow: 0 0 0 1px rgba(255,214,120,.75), 0 0 38px rgba(255,200,90,.55); } }
+  @media (prefers-reduced-motion: reduce) { .script.qt, .script.qt::before, .script.qt::after { animation: none !important; } }
+  .qtier.t-master { text-shadow: 0 0 8px rgba(255,210,120,.55); }
+  .qtier.t-adept { text-shadow: 0 0 8px rgba(140,170,255,.45); }
+  .qtier { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 10px; }
+  .qtier.t-starter { color: #b8c0cc; background: rgba(184,192,204,.12); }
+  .qtier.t-adventurer { color: #e0a466; background: rgba(224,164,102,.14); }
+  .qtier.t-apprentice { color: #6fd39c; background: rgba(111,211,156,.13); }
+  .qtier.t-adept { color: #8fa8ff; background: rgba(143,168,255,.15); }
+  .qtier.t-master { color: #f2cd78; background: rgba(242,205,120,.16); }
+  .qtier.t-grandmaster { color: #ff8a7a; background: rgba(255,122,122,.16); text-shadow: 0 0 8px rgba(255,120,110,.55); }
+  .qladder { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+  .qstep { font-size: 11.5px; padding: 3px 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); color: var(--muted, #8b919c); }
+  .qstep.own { color: #15181e; font-weight: 600; border-color: transparent; }
+  .qstep.own.t-starter { background: #b8c0cc; } .qstep.own.t-adventurer { background: #e0a466; } .qstep.own.t-apprentice { background: #6fd39c; }
+  .qstep.own.t-adept { background: #8fa8ff; } .qstep.own.t-master { background: #f2cd78; } .qstep.own.t-grandmaster { background: #ff7a7a; }
+  .qupgrade { font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--gold, #d6a84a); background: rgba(214,168,74,.12); color: var(--gold, #d6a84a); margin: 2px 0 6px; }
+  .qupgrade:disabled { opacity: .5; cursor: default; }
+  .qsoon { font-size: 12px; color: var(--muted, #8b919c); margin: 2px 0 6px; }
+  /* A skill script's chosen method (user-requested 2026-12-01; the same in the hub and on the website). */
+  .script .row { flex-wrap: wrap; align-items: center; }
+  .tier-up { margin: 0; }
+  .qpick { cursor: pointer; }
+  .mpick { max-width: 170px; margin: 0; padding: 6px 8px; border-radius: 8px; font: inherit; font-size: 13px;
+           background: #1b1f27; color: #e6e6e6; border: 1px solid var(--border, #3a4250); }
+  /* The AIO Quester's Auto / Choose quests (user-requested 2026-11-26; the same in the hub and on the website). */
+  .qmode { display: inline-flex; border: 1px solid var(--border, #3a4250); border-radius: 8px; overflow: hidden; margin: 8px 0 6px; }
+  .qmode button { background: transparent; color: var(--muted, #8b919c); border: 0; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .qmode button.active { background: var(--gold, #d6a84a); color: #15181e; font-weight: 600; }
+  .qhint { font-size: 12.5px; color: var(--muted, #8b919c); margin-bottom: 6px; }
+  .qlist { max-height: 230px; overflow-y: auto; border: 1px solid var(--border, #3a4250); border-radius: 8px; padding: 4px; margin-bottom: 8px; }
+  .qrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .qrow:hover { background: rgba(255,255,255,.04); }
+  .qrow.is-done { opacity: .6; cursor: default; }
+  .qrow .qname { flex: 1; min-width: 0; }
+  .qrow .qst { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid currentColor; }
+  .qrow .qst.done { color: #6fcf7f; } .qrow .qst.started { color: var(--gold, #d6a84a); }
+  .qrow .qnote { flex-basis: 100%; font-size: 11.5px; color: var(--muted, #8b919c); padding-left: 24px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -901,7 +1011,7 @@
         <div id="hiscores"></div>
       </section>
       <section class="view" id="view-timeline">
-        <div class="toolbar tl-bar"><div class="tl-grp"><span class="tl-lab">View</span><div class="tl-scope" id="tlMode"></div></div><div class="tl-grp"><span class="tl-lab">Who</span><div class="tl-scope" id="tlScope"></div></div><div class="tl-grp" id="tlLineGrp"><span class="tl-lab">Line</span><div class="tl-scope" id="tlLine"></div></div><div class="tl-grp"><span class="tl-lab">Show</span><div class="tl-types" id="tlTypes"></div></div></div>
+        <div class="toolbar tl-bar"><div class="tl-grp"><span class="tl-lab">View</span><div class="tl-scope" id="tlMode"></div></div><div class="tl-grp"><span class="tl-lab">Who</span><div class="tl-scope" id="tlScope"></div></div><div class="tl-grp" id="tlLineGrp"><span class="tl-lab">Line</span><div class="tl-scope" id="tlLine"></div></div><div class="tl-grp" id="tlByGrp"><span class="tl-lab">Lines</span><div class="tl-scope" id="tlBy"></div></div><div class="tl-grp"><span class="tl-lab">Show</span><div class="tl-types" id="tlTypes"></div></div></div>
         <div id="timeline"></div>
       </section>
     </main>
@@ -1071,6 +1181,8 @@ async function loadForum() {
       const read = forumRead() || {};
       if (forum.prevRead === null) forum.prevRead = read[r.thread.id] || 0;
       read[r.thread.id] = forumLastAt(r.thread); forumSaveRead(read);
+      // Seeing the thread clears its reply/mention notifications (the bell's count and the Forum tab's badge).
+      if (forum.me && forum.unread) forumMarkThreadSeen(r.thread.id);
     } else {
       const r = await forumGet("");
       forum.threads = r.threads || []; forum.me = r.me; forum.people = r.people || [];
@@ -1097,6 +1209,14 @@ async function forumPollNotes() {
   try { const r = await forumGet("?notifications=1"); forumSetUnread(r.unread || 0); } catch (e) { /* offline: try again later */ }
 }
 setInterval(forumPollNotes, 60000); setTimeout(forumPollNotes, 3000);
+async function forumMarkThreadSeen(id) {
+  try {
+    await forumPost({ action: "seen", thread: id });
+    const r = await forumGet("?notifications=1");
+    forumSetUnread(r.unread || 0);
+    if (forum.notes) { forum.notes = r.notifications || []; forum.notesSeen = r.seen || 0; }
+  } catch (e) { /* offline: the next check catches up */ }
+}
 function forumBell() {
   if (!forum.me) return "";
   return `<button class="btn small forum-bell ${forum.showNotes ? "on" : ""}" onclick="forumToggleNotes()" title="Replies to you and mentions">🔔 Notifications`
@@ -1119,7 +1239,7 @@ function forumNotesPanel() {
   const notes = forum.notes;
   const rows = notes === null ? `<div class="hint">Loading…</div>` : !notes.length
     ? `<div class="hint">Nothing yet. Replies to your threads and posts that @mention you show up here.</div>`
-    : notes.map(n => `<div class="forum-note ${n.at > forum.notesSeen ? "unread" : ""}" onclick="forumOpen(${Number(n.thread)}, ${n.reply == null ? "null" : Number(n.reply)})">
+    : notes.map(n => `<div class="forum-note ${(n.new ?? n.at > forum.notesSeen) ? "unread" : ""}" onclick="forumOpen(${Number(n.thread)}, ${n.reply == null ? "null" : Number(n.reply)})">
         ${forumAv(n.user, n.author)}<div class="main"><div>${forumWho(n)} ${FORUM_NOTE_TEXT[n.kind] || "replied in"} <b>${esc(n.title)}</b></div>
         <div class="p">${forumParas(n.preview)}</div><div class="m">${forumTime(n.at)}</div></div></div>`).join("");
   return `<div class="forum-notes"><div class="forum-notes-head"><b>Notifications</b><span class="grow"></span>
@@ -1485,7 +1605,7 @@ function renderTeam() {
       ${c.activity ? `<div class="doing" title="${esc(c.activity)}">${esc(c.activity)}</div>` : ""}
       ${c.maxHp ? `<div class="stats"><div class="bar"><div style="width:${hpPct}%;background:${hpPct < 35 ? "#e05a52" : "#3fb96b"}"></div></div>
         <span>HP ${c.hp}/${c.maxHp} · Total ${c.total}</span></div>` : ""}
-      ${c.script ? `<div class="running"><img src="/play-16.png" alt="" width="12">${esc(c.script)}
+      ${c.script ? `<div class="running"><img src="/play-16.png" alt="" width="12">${esc(c.script)}${c.onServer ? ` <span class="hint">on the game server</span>` : ""}
         <span class="time" data-started="${c.started}">${elapsed(c.started)}</span>
         <button class="icon-btn" data-stop="${esc(c.name)}" title="Stop" style="width:24px;height:24px"><img src="/stop-16.png" alt="" style="width:12px;height:12px"></button></div>`
         : c.remote ? `<div class="running" title="Running in Bot Scape on ${esc(pcName(c.remote.pc))}"><img src="/play-16.png" alt="" width="12">${esc(c.remote.script)}
@@ -1498,7 +1618,7 @@ function renderTeam() {
   const famSlots = fam.unlocked === -1 ? 1 : Math.max(0, (fam.unlocked || 0) - famMembers);
   const free = data.online !== false && famSlots > 0 ? `<button class="slot-card" id="slotMember"><span class="plus">+</span><span><b>Add a group member</b><span class="sub">${famSlots > 1 ? famSlots + ' member slots' : 'A member slot'} free: name a new character that plays alongside you and shares your bank.</span></span></button>` : "";
   team.innerHTML = splitTeam(chars, isActive, cardOf, free) || (data.online === false
-    ? `<div class="empty"><h3>${data.updating ? "Server updating" : "Server is offline"}</h3><div class="hint">Your group and characters are safe. They show up again as soon as it's back.</div></div>`
+    ? `<div class="empty"><h3>${data.updating ? "Server updating" : data.serverUp ? "Reconnecting to the server" : "Server is offline"}</h3><div class="hint">Your group and characters are safe. They show up again as soon as it's back.</div></div>`
     : `<div class="empty"><h3>No characters yet</h3></div>`);
   team.querySelectorAll(".char").forEach(el => el.onclick = e => {
     if (e.target.closest("[data-play],[data-stop],[data-more]")) return;
@@ -1526,7 +1646,7 @@ function renderTeam() {
 
   if (data.online === false || data.familyReady === false) {
     // Offline (or still starting) there's no group data: no made-up zeros ("Your group is full").
-    $("cloneCard").innerHTML = `<div class="hint">${data.online === false ? (data.updating ? "Server updating" : "Server is offline") : "Server is starting"}: group levels and members return when it's back.</div>`;
+    $("cloneCard").innerHTML = `<div class="hint">${data.online === false ? (data.updating ? "Server updating" : data.serverUp ? "Reconnecting to the server" : "Server is offline") : "Server is starting"}: group levels and members return when it's back.</div>`;
     return;
   }
   const f = data.family || {};
@@ -1633,34 +1753,185 @@ $("optionsCancel").onclick = closeOptions;
 $("optionsDialog").onkeydown = e => { if (e.key === "Enter") startWithOptions(); if (e.key === "Escape") closeOptions(); };
 
 // --- scripts ------------------------------------------------------------------------------------
+// User-requested 2026-11-26: the AIO Quester's Auto / Choose quests (the same in the hub and on the website). The game
+// server decides which quests an account gets (players: the released free quests); the list shows only those.
+let questerMode = "auto", questerPick = new Set(), questerData = null, questerFor = "", questerAt = 0;
+try { const q = JSON.parse(localStorage.getItem("questerPick") || "null"); if (q) { questerMode = q.mode === "choose" ? "choose" : "auto"; questerPick = new Set(q.quests || []); } } catch (e) { /* no storage */ }
+function questerSave() { try { localStorage.setItem("questerPick", JSON.stringify({ mode: questerMode, quests: [...questerPick] })); } catch (e) { /* no storage */ } }
+function questerSet(mode) { questerMode = mode; questerSave(); renderScripts(); }
+function questerToggle(el) { if (el.checked) questerPick.add(el.dataset.q); else questerPick.delete(el.dataset.q); questerSave(); }
+async function loadQuester(member) {
+  questerFor = member; questerAt = Date.now();
+  try { questerData = await (await fetch("/api/quester?member=" + encodeURIComponent(member))).json(); } catch (e) { questerData = questerData || { quests: [] }; }
+  if (questerFor === member) renderScripts();
+}
+const QUESTER_TIER_NAMES = { starter: "Starter", adventurer: "Adventurer", apprentice: "Apprentice", adept: "Adept", master: "Master", grandmaster: "Grandmaster" };
+function questerTier() { return (questerData && questerData.tier) || "starter"; }
+// The tier ladder: owned tiers filled in their colour, then the Upgrade button for the next one.
+// A tier's hover text: every quest in it (user-requested 2026-11-26: the short blurbs didn't name the right ones).
+function questerTierTip(t) {
+  const names = t.names || [];
+  return names.length ? `${t.name} (${names.length} quests): ${names.join(", ")}` : t.desc;
+}
+function questerPoints() { return data.votes ? data.votes.points : 0; }
+async function questerBuy(id) { const r = await post("vote-buy", { id }); if (r && r.error) return; questerFor = ""; renderScripts(); }
+// User-requested 2026-12-01 ("too much height"): the quester card is the size of the others. The tier is the tag by the
+// name; the next tier's upgrade, Auto / Choose quests and "Pick quests" are small controls in the button row; the quest
+// list only opens when asked for. The tiers and why one can't be bought are in the upgrade button's hover text.
+let questerOpen = false;
+function questerUpgrade() {
+  const tiers = (questerData && questerData.tiers) || [];
+  if (!tiers.length) return "";
+  const full = questerData && questerData.full;
+  const next = full ? null : tiers.find(t => !t.owned);
+  if (!next) return "";
+  const pts = questerPoints();
+  const can = next.forSale && pts >= next.cost;
+  const ladder = "Tiers: " + tiers.map(t => (full || t.owned ? "✓ " : "") + t.name).join(", ") + ". ";
+  const why = ladder + (!next.forSale ? `${next.name} opens once all its quests have passed testing (${next.released ?? 0} of ${next.quests ?? "?"} so far). `
+    : pts < next.cost ? `You have ${pts} of ${next.cost} points: vote for Bot Scape to earn more (1 point per vote). ` : "") + questerTierTip(next);
+  return `<button class="qupgrade tier-up" data-tier="${esc(next.shopId)}" ${can ? "" : "disabled"} onclick="questerBuy(this.dataset.tier)" title="${esc(why)}">` +
+    (next.forSale ? `⬆ ${esc(next.name)} · ${next.cost}` : `Soon: ${esc(next.name)} (${next.released ?? 0}/${next.quests ?? "?"})`) + `</button>`;
+}
+function questerRow() {
+  const qs = (questerData && questerData.quests) || [];
+  const left = qs.filter(q => q.status !== "done").length;
+  const picked = qs.filter(q => q.status !== "done" && questerPick.has(q.name)).length;
+  return `<select class="mpick" onchange="questerSet(this.value)" title="Auto: every quest open to you (${qs.length}${qs.some(q => q.status) ? `, ${left} left` : ""}) in order, skipping finished ones">` +
+    `<option value="auto" ${questerMode === "auto" ? "selected" : ""}>All quests</option><option value="choose" ${questerMode === "choose" ? "selected" : ""}>Choose quests</option></select>` +
+    (questerMode === "choose" ? `<button class="mpick qpick" onclick="questerOpen = !questerOpen; renderScripts()">${questerOpen ? "Hide" : "Pick"} quests (${picked}) ${questerOpen ? "▴" : "▾"}</button>` : "") +
+    questerUpgrade();
+}
+function questerBlock() {
+  if (questerMode !== "choose" || !questerOpen) return "";
+  const qs = (questerData && questerData.quests) || [];
+  return `<div class="qlist">` + qs.map(q => `<label class="qrow ${q.status === "done" ? "is-done" : ""}">` +
+    `<input type="checkbox" data-q="${esc(q.name)}" ${questerPick.has(q.name) && q.status !== "done" ? "checked" : ""} ${q.status === "done" ? "disabled" : ""} onchange="questerToggle(this)">` +
+    `<span class="qname">${esc(q.name)}</span>` +
+    (q.status === "done" ? `<span class="qst done">Done</span>` : q.status === "started" ? `<span class="qst started">In progress</span>` : "") +
+    (q.note ? `<span class="qnote">${esc(q.note)}</span>` : "") + `</label>`).join("") + `</div>`;
+}
+function questerChosen(id) {
+  const s = (data.scripts || []).find(x => x.id === id);
+  if (!s || !s.quester || questerMode !== "choose") return null;
+  return ((questerData && questerData.quests) || []).filter(q => q.status !== "done" && questerPick.has(q.name)).map(q => q.name);
+}
+// User-requested 2026-12-01 ("Fisher is Fisher, no P2P Fisher and F2P Fisher"): a skill's F2P and P2P tiers are one card
+// (Fisher, Woodcutter, Miner) with the skill's icon, its tiers in a strip and an Upgrade button. The card runs the best
+// tier owned. The same in the hub and on the website.
+// User-requested 2026-12-01 ("I want the fishing script to be the one that contains the f2p and p2p plan"): the card
+// is the skill's script (Fishing, Woodcutting, Mining) with its F2P and P2P tiers; the plain all-methods script is the
+// AIO's (no unlock needed there), so its own card isn't shown next to the tiers.
+const TIER_SKILLS = { Fishing: "fishing", Woodcutting: "woodcutting", Mining: "mining", Cooking: "cooking", Smithing: "smithing", Firemaking: "firemaking", Crafting: "crafting" };
+function tierFamilies(list) {
+  const out = [], fams = {};
+  for (const s of list) {
+    // User-requested 2026-12-01: the tiers are named "Fishing (F2P)" and "Fishing (P2P)" (one Fishing script, two tiers).
+    const m = /^(\w+) \((F2P|P2P)\)$/.exec(s.name || "");
+    if (!m || !TIER_SKILLS[m[1]]) { if (!(TIER_SKILLS[s.name] && list.some(t => (t.name || "").startsWith(s.name + " (")))) out.push(s); continue; }
+    if (!fams[m[1]]) { fams[m[1]] = { base: m[1], f2p: null, p2p: null }; out.push(fams[m[1]]); }
+    fams[m[1]][m[2].toLowerCase()] = s;
+  }
+  // User-requested 2026-12-01: the AIO Quester first, then Fisher, Woodcutter, Miner, then the rest (in their order).
+  const rank = x => x.quester ? 0 : x.display === "Fishing" ? 1 : x.display === "Woodcutting" ? 2 : x.display === "Mining" ? 3 : 4;
+  return out.map(x => x.base && !x.id ? tierCard(x) : x).map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(e => e[0]);
+}
+function tierCard(f) {
+  const cur = f.p2p && !f.p2p.locked ? f.p2p : f.f2p && !f.f2p.locked ? f.f2p : null;
+  return Object.assign({}, cur || f.f2p || f.p2p, { display: f.base, tierSkill: TIER_SKILLS[f.base], tierOf: Object.assign({ cur }, f) });
+}
+// User-requested 2026-12-01 ("hover over on fishing and woodcutting (unlock f2p, p2p) show what they actually give you"):
+// a tier's methods by level (the server's method lists, as the Choose method menu); P2P lists what it adds to F2P.
+function tierGives(t, which) {
+  const s = t && t[which];
+  if (!s) return "";
+  const ms = (s.methods || []).slice().sort((a, b) => a.level - b.level);
+  const f2p = new Set(((t.f2p || {}).methods || []).map(m => m.name));
+  const list = which === "p2p" && t.f2p ? ms.filter(m => !f2p.has(m.name)) : ms;
+  const head = which === "p2p" ? `${t.base} (P2P): everything in F2P, plus` : `${t.base} (F2P):`;
+  return [head + (list.length ? "" : " (its methods show once the game server answers)"),
+    ...list.map(m => `\u2022 ${m.name} (level ${m.level})`)].join("\n");
+}
+// User-requested 2026-12-01: a script free during the trial shows the time left (owners never see this).
+function trialLeft(s) {
+  const until = s.trialUntil || (s.tierOf && s.tierOf.cur && s.tierOf.cur.trialUntil);
+  if (!until) return "";
+  const left = Math.max(0, until * 1000 - Date.now()), d = Math.floor(left / 86400000), h = Math.floor(left % 86400000 / 3600000),
+    m = Math.floor(left % 3600000 / 60000);
+  const when = new Date(until * 1000).toLocaleString([], { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+  const name = s.trialName || (s.tierOf && s.tierOf.cur && s.tierOf.cur.trialName) || "Free trial";
+  return `<span class="qtier t-starter" title="${esc(name)}: free until ${esc(when)}. Unlock it in the vote shop to keep it.">🎄 ${d ? d + " d " : ""}${h} h ${d ? "" : m + " min "}left</span>`;
+}
+function tierPill(s) {
+  const t = s.tierOf;
+  if (!t || !t.cur) return "";
+  const p2p = t.cur === t.p2p;
+  return `<span class="qtier ${p2p ? "t-master" : "t-starter"}" title="${esc(tierGives(t, p2p ? "p2p" : "f2p") + (p2p ? "" : "\n\n" + tierGives(t, "p2p")))}">${p2p ? "P2P" : "F2P"}</span>`;
+}
+function tierUpgrade(s, points) {
+  const t = s.tierOf;
+  // One button at a time (user-requested 2026-12-01): unlock F2P first (the card's Unlock), then this upgrade to P2P.
+  if (!t || !t.cur || !t.p2p || !t.p2p.locked || !t.p2p.shopId) return "";
+  const short = points < t.p2p.cost;
+  return `<button class="qupgrade tier-up" data-unlock="${esc(t.p2p.shopId)}" ${short ? "disabled" : ""}
+    title="${esc(tierGives(t, "p2p") + "\n\n" + (short ? `You have ${points} of ${t.p2p.cost} points (1 point per vote).` : `Upgrade for ${t.p2p.cost} points.`))}">⬆ P2P · ${t.p2p.cost}</button>`;
+}
+// User-requested 2026-12-01: every skill script's Auto / Choose method (the same in the hub and on the website). Auto: the
+// best method for the level; a chosen one goes to the game server with the run. Only the AIO picks methods by itself.
+let methodPick = {};
+try { methodPick = JSON.parse(localStorage.getItem("methodPick") || "{}") || {}; } catch (e) { /* no storage */ }
+function methodSet(id, name) {
+  if (name) methodPick[id] = name; else delete methodPick[id];
+  try { localStorage.setItem("methodPick", JSON.stringify(methodPick)); } catch (e) { /* no storage */ }
+  renderScripts();
+}
+function methodChosen(id) {
+  const s = (data.scripts || []).find(x => x.id === id);
+  return s && (s.methods || []).some(m => m.name === methodPick[id]) ? methodPick[id] : null;
+}
+function methodSelect(s) {
+  const ms = s.methods || [];
+  if (!ms.length || s.locked || s.comingLater) return "";
+  const pick = methodChosen(s.id) || "";
+  return `<select class="mpick" data-id="${esc(s.id)}" onchange="methodSet(this.dataset.id, this.value)" title="Auto: the best method for your level. Or pick one.">` +
+    `<option value="">Auto</option>` +
+    ms.map(m => `<option value="${esc(m.name)}" ${m.name === pick ? "selected" : ""}>${esc(m.name)} (${m.level})</option>`).join("") + `</select>`;
+}
+let scriptsHtml = "";
 function renderScripts() {
   const q = $("search").value.trim().toLowerCase();
   const sel = (data.characters || []).find(c => c.name === selected);
   $("scriptHint").innerHTML = sel ? `Runs on <b style="color:${colorFor(sel.name)}">${esc(sel.name)}</b>` : "";
-  const scripts = (data.scripts || []).filter(s => (!q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q))
+  const scripts = tierFamilies(data.scripts || []).filter(s => (!q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q))
     && (!category || categoryOf(s) === category));
+  // No character picked (an account with no group, like zazu): the signed-in account's own tiers, as the website does
+  // (user-reported 2026-11-27: zazu's AIO Quester card in the hub showed no tiers; it never asked for them).
+  const questerWho = selected || "";
+  if ((data.scripts || []).some(s => s.quester) && (questerFor !== questerWho || Date.now() - questerAt > 60000)) loadQuester(questerWho);
   const card = s => {
-    const running = sel && sel.script === s.name;
+    const running = sel && (sel.script === s.name || (s.quester && sel.script === "AIOQuester"));
     const pts = data.votes ? data.votes.points : 0;
     const tag = running ? `<span class="tag run">Running</span>`
       : s.comingLater ? `<span class="tag lock"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Coming later</span>`
       : s.locked ? `<span class="tag lock"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Locked</span>`
       : s.shop ? `<span class="tag own">Unlocked</span>` : "";
-    const iconSkill = s.icon && SKILLS.includes(s.icon) ? s.icon : s.skill;
-    const icon = s.icon === "botscape" ? `<img src="/brand/logo-64.png" alt="Bot Scape original" title="A Bot Scape original script" style="width:26px;height:26px;image-rendering:auto">`
+    const iconSkill = s.tierSkill || (s.icon && SKILLS.includes(s.icon) ? s.icon : s.skill);
+    const icon = s.icon === "botscape" && !s.tierSkill ? `<img src="/brand/logo-64.png" alt="Bot Scape original" title="A Bot Scape original script" style="width:26px;height:26px;image-rendering:auto">`
       : iconSkill && SKILLS.includes(iconSkill) ? `<img src="${skillIcon(iconSkill)}" alt="" onerror="this.src='/scripts-24.png'">`
       : `<img src="/scripts-24.png" alt="">`;
-    return `<div class="script ${running ? "is-running" : ""} ${s.locked ? "is-locked" : ""}" data-script="${esc(s.id)}">
-      <div class="head"><div class="badge">${icon}</div><div class="title">${esc(s.name)}</div>${tag}</div>
+    return `<div class="script ${running ? "is-running" : ""} ${s.locked ? "is-locked" : ""} ${s.quester ? "qt qt-" + questerTier() : ""}" data-script="${esc(s.id)}">
+      <div class="head"><div class="badge">${icon}</div><div class="title">${esc(s.display || s.name)}</div>${tierPill(s)}${trialLeft(s)}${s.quester && !running ? `<span class="qtier t-${questerTier()}">${QUESTER_TIER_NAMES[questerTier()]}</span>` : ""}${tag}</div>
       <div class="desc">${esc(s.description || "No description.")}</div>
+      ${s.quester ? questerBlock() : ""}
       ${(s.options || []).length ? `<div class="opts-hint">⚙ ${s.options.length} options: asked when you press Run</div>` : ""}
       <div class="row">
         ${s.comingLater ? `<button class="unlock-btn" disabled title="Not available yet: it comes later"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Coming later</button>`
         : s.locked ? `<button class="unlock-btn" data-unlock="${esc(s.shopId)}" ${pts < s.cost ? "disabled" : ""}
-            title="${pts < s.cost ? "Vote for Bot Scape to earn points (1 point per vote)" : "Unlock it with your vote points"}"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Unlock · ${s.cost} pts</button>`
+            title="${esc((s.tierOf ? tierGives(s.tierOf, "f2p") + "\n\n" : "") + (pts < s.cost ? "Vote for Bot Scape to earn points (1 point per vote)" : "Unlock it with your vote points"))}"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Unlock${s.tierOf ? " F2P" : ""} · ${s.cost} pts</button>`
         : running ? `<button class="stop-btn" data-stop="${esc(selected)}"><img src="/stop-16.png" alt="">Stop</button>`
                   : `<button class="run-btn" data-run="${esc(s.id)}"><img src="/play-16.png" alt="">Run on ${esc(selected || "")}</button>`}
         ${s.locked ? "" : `<button class="btn small" data-team="${esc(s.id)}" title="Run on every unlocked character">Run on team</button>`}
+        ${s.quester ? questerRow() : ""}${methodSelect(s)}${tierUpgrade(s, data.votes ? data.votes.points : 0)}
       </div></div>`;
   };
   const packaged = scripts.filter(s => s.source === "botscape"), own = scripts.filter(s => s.source !== "botscape");
@@ -1678,7 +1949,12 @@ function renderScripts() {
     <button class="btn small" id="ownFolder"><img src="/open-client-16.png" alt="">Open folder</button></div>`;
   html += own.length ? own.map(card).join("") : `<div class="section-empty">${q && ownTotal ? "None of your scripts match."
     : "No scripts of your own yet. Put a .py file in your scripts folder (start from <b>MyFirstScript.py</b>) and it shows up here."}</div>`;
-  $("scripts").innerHTML = html;
+  // User-reported 2026-11-26: the refresh redrew this every few seconds and the AIO Quester's quest list jumped back
+  // to the top. Unchanged: nothing is redrawn; changed: the list keeps its scroll (same on the website).
+  if (html === scriptsHtml) return;
+  const qlist = $("scripts").querySelector(".qlist"), qtop = qlist ? qlist.scrollTop : 0;
+  $("scripts").innerHTML = scriptsHtml = html;
+  if ($("scripts").querySelector(".qlist")) $("scripts").querySelector(".qlist").scrollTop = qtop;
   $("ownFolder").onclick = () => post("folder", {});
   if ($("voteNow")) $("voteNow").onclick = () => post("vote", {});
   $("scripts").querySelectorAll("[data-unlock]").forEach(el => el.onclick = async () => {
@@ -1689,8 +1965,12 @@ function renderScripts() {
   $("scripts").querySelectorAll("[data-run]").forEach(el => el.onclick = () =>
     withOptions(el.dataset.run, () => runScript(selected, el.dataset.run)));
   $("scripts").querySelectorAll("[data-stop]").forEach(el => el.onclick = () => post("stop", { character: el.dataset.stop }));
-  $("scripts").querySelectorAll("[data-team]").forEach(el => el.onclick = () =>
-    withOptions(el.dataset.team, () => post("run-team", { script: el.dataset.team })));
+  $("scripts").querySelectorAll("[data-team]").forEach(el => el.onclick = () => {
+    const quests = questerChosen(el.dataset.team);
+    if (quests && !quests.length) return alert("Choose at least one quest first, or switch to Auto.");
+    const method = methodChosen(el.dataset.team);
+    withOptions(el.dataset.team, () => post("run-team", { script: el.dataset.team, ...(quests ? { quests } : {}), method: method || "" }));
+  });
   $("scripts").querySelectorAll("[data-script]").forEach(el => el.oncontextmenu = e => {
     e.preventDefault();
     const s = (data.scripts || []).find(x => x.id === el.dataset.script); if (s) openMenu(scriptCardMenu(s), e.clientX, e.clientY);
@@ -1730,14 +2010,18 @@ function runScript(name, id) {
   try {
     localStorage.setItem("recent:" + name, JSON.stringify([id, ...recentScripts(name).filter(r => r !== id)].slice(0, 3)));
   } catch (e) {}
-  return post("run", { character: name, script: id });
+  const quests = questerChosen(id);
+  if (quests && !quests.length) { alert("Choose at least one quest first, or switch to Auto."); return Promise.resolve({}); }
+  return post("run", { character: name, script: id, ...(quests ? { quests } : {}), method: methodChosen(id) || "" });
 }
 
 // --- right-click menus --------------------------------------------------------------------------
 // An item: { label, icon, cls, kbd, disabled, run(), sub() -> items, search: true (on a submenu list) },
 // or { sep: true }, { title }, { html }.
 const menus = [];
+let menuLeaveTimer = null, menuHovered = false;
 function closeMenus(depth = 0) {
+  if (depth === 0) { clearTimeout(menuLeaveTimer); menuHovered = false; }
   while (menus.length > depth) menus.pop().remove();
   document.querySelectorAll(".more.open").forEach(b => b.classList.remove("open"));
 }
@@ -1748,6 +2032,13 @@ function openMenu(items, x, y, depth = 0, anchor = null) {
   el.tabIndex = -1;
   document.body.appendChild(el);
   menus.push(el);
+  // User-reported 2026-11-26: the menu stayed open after the mouse left it. Now it closes 400 ms after the mouse leaves
+  // every open menu (moving into a submenu or back in time keeps it), once the mouse has been in one.
+  el.onmouseenter = () => { menuHovered = true; clearTimeout(menuLeaveTimer); };
+  el.onmouseleave = () => {
+    clearTimeout(menuLeaveTimer);
+    if (menuHovered) menuLeaveTimer = setTimeout(() => { if (!menus.some(m => m.matches(":hover"))) closeMenus(); }, 400);
+  };
   const fill = list => {
     const scroll = el.querySelector(".ctx-scroll") || el;
     scroll.innerHTML = "";
@@ -1830,7 +2121,8 @@ document.addEventListener("keydown", e => {
 });
 
 function scriptMenuItems(c) {
-  const scripts = data.scripts || [];
+  // Only what this account can run (user-reported 2026-12-02: locked tiers were in the website's menu; the same here).
+  const scripts = (data.scripts || []).filter(s => !s.locked && !s.comingLater);
   const item = s => ({ label: s.name, icon: scriptIcon(s), cls: c.script === s.name ? "running" : "",
                        run: () => withOptions(s.id, () => runScript(c.name, s.id)) });
   const out = [];
@@ -1851,6 +2143,13 @@ function characterMenu(c) {
     : c.remote ? `${online ? "Online" : c.status} · ${c.remote.script} on another PC` : (online ? "Online" : c.status)) : "Locked";
   const items = [
     { html: `<div class="ctx-head">${avatarHtml(c)}<div><b>${esc(shown(c))}</b><span>${esc(c.role)} · ${esc(statusText)}</span></div></div>` },
+    // User-requested 2026-11-26: first Inspect (the live map's panel: backpack, gear, skills), Follow (the map keeps them
+    // centred), Bank (the group's shared bank) and Cancel.
+    { label: "Inspect", icon: "🔍", disabled: !online, run: () => showOnMap(c.name, true) },
+    { label: "Follow on live map", icon: `<img src="/map-16.png" alt="">`, disabled: !online, run: () => showOnMap(c.name) },
+    { label: "Bank", icon: `<img src="/group-bank-16.png" alt="">`, run: () => switchView("bank") },
+    { label: "Cancel", icon: `<span style="font-size:13px">✕</span>`, run: () => {} },   // closes the menu (user-requested order)
+    { sep: true },
     { label: `Open client as ${shown(c)}`, icon: `<img src="/open-client-16.png" alt="">`, cls: "gold", disabled: !c.unlocked,
       run: () => post("client", { character: c.name }) },
     { label: "Run script", icon: `<img src="/scripts-16.png" alt="">`, disabled: !c.unlocked, sub: () => scriptMenuItems(c) },
@@ -1866,7 +2165,6 @@ function characterMenu(c) {
       { label: `Stop ${c.script || c.remote.script}`, icon: `<img src="/stop-16.png" alt="">`, cls: "red", run: () => post("stop", { character: c.name }) });
   }
   items.push({ sep: true },
-    { label: "Show on live map", icon: `<img src="/map-16.png" alt="">`, disabled: !online, run: () => showOnMap(c.name) },
     { label: "Show output", icon: `<span class="more-dots" style="font-size:13px">≡</span>`, run: () => showOutput(c.name) },
     { label: "Copy name", icon: `<span class="more-dots" style="font-size:13px">⧉</span>`,
       run: () => navigator.clipboard.writeText(c.name).then(() => toast("Copied " + c.name), () => toast(c.name)) });
@@ -1914,11 +2212,11 @@ function followOnMap(name) {
   const frame = $("mapFrame");
   if (frame.contentWindow) frame.contentWindow.postMessage({ follow: name }, "*");
 }
-function showOnMap(name) {
+function showOnMap(name, panel = false) {
   switchView("map");
   const frame = $("mapFrame");
-  // The map may still be loading the first time; ask again once it has the players.
-  const send = () => frame.contentWindow && frame.contentWindow.postMessage({ follow: name }, "*");
+  // The map may still be loading the first time; ask again once it has the players. [panel]: their panel open too.
+  const send = () => frame.contentWindow && frame.contentWindow.postMessage({ follow: name, panel }, "*");
   send(); setTimeout(send, 1200);
 }
 function showOutput(name) { outputFilter = name; renderFilters(); switchView("output"); }
@@ -1956,17 +2254,10 @@ function itemImg(name, count = 1, id) {
     onerror="const a = (this.dataset.alt || '').split('|').filter(Boolean); if (a.length) { this.src = a.shift(); this.dataset.alt = a.join('|'); } else this.style.display = 'none'">`;
 }
 
-// User-requested: the OSRS look for the bank, backpack and worn items, with a switch back (kept per browser).
-function osrsLook() { try { return localStorage.getItem("ui.osrsLook") !== "0"; } catch (e) { return true; } }
-// User-requested: the look switch lives in the profile menu now, not on the bank and worn-items panels.
+// User-requested: the OSRS look for the bank, backpack and worn items. Always on now (user-requested 2026-11-24:
+// the switch is gone).
+function osrsLook() { return true; }
 function lookToggle() { return ""; }
-function toggleLook(e) {
-  if (e) e.stopPropagation();
-  const on = !osrsLook();
-  try { localStorage.setItem("ui.osrsLook", on ? "1" : "0"); } catch (err) {}
-  document.body.classList.toggle("osrs", on);
-  document.querySelectorAll(".look-toggle").forEach(b => b.textContent = `OSRS: ${on ? "on" : "off"}`);
-}
 document.addEventListener("DOMContentLoaded", () => document.body.classList.toggle("osrs", osrsLook()));
 if (document.body) document.body.classList.toggle("osrs", osrsLook());
 // Stackable items show their amount even at 1, like the game (user-reported: a lone air rune had no number).
@@ -2451,10 +2742,38 @@ let tl = { scope: "all", player: null, types: new Set(), events: [], more: false
 function tlParams(before) {
   const p = new URLSearchParams({ limit: "60" });
   if (tl.player) p.set("player", tl.player);
-  else if (tl.scope === "group" && tlMe()) p.set("group", tlGroupKey());
+  else if (tlScopeGroup()) p.set("group", tlScopeGroup());
   if (tl.types.size) p.set("types", [...tl.types].map(t => TL_TYPES.find(x => x[0] === t)[2]).join(",") + ",journey");
   if (before) p.set("before", String(before));
   return p.toString();
+}
+// The group in view (user-requested 2026-11-29: a group view and a player view): My group, or any group picked
+// from the Group menu (scope "g:<key>"); null for Everyone.
+function tlScopeGroup() {
+  if (tl.scope === "group") return tlMe() ? tlGroupKey() : null;
+  return tl.scope.startsWith("g:") ? tl.scope.slice(2) : null;
+}
+// Every group on the highscores, by name; and the players to pick from (the group's members, else everyone).
+function tlGroups() {
+  const byKey = new Map();
+  for (const r of hsData && hsData.overall || []) {
+    const key = (r.group || r.name).toLowerCase();
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(r);
+  }
+  return [...byKey.entries()].map(([key, ms]) => ({ key, name: ms.find(m => m.groupName) ? ms.find(m => m.groupName).groupName
+    : ms.length === 1 ? ms[0].name : capName(key) + "'s group", members: ms.length })).sort((a, b) => a.name.localeCompare(b.name));
+}
+function tlPlayers() {
+  const g = tlScopeGroup();
+  return (hsData && hsData.overall || []).filter(r => !g || (r.group || r.name).toLowerCase() === g).map(r => r.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+function tlScopeName() {
+  if (tl.scope === "group") return "My group";
+  const g = tlScopeGroup(); if (!g) return "Everyone";
+  const hit = tlGroups().find(x => x.key === g);
+  return hit ? hit.name : capName(g) + "'s group";
 }
 // The signed-in player's group: its main's login (lowercase), as the server keys groups.
 function tlGroupKey() {
@@ -2505,7 +2824,7 @@ function tlDay(t) {
 function tlRow(e) {
   const time = new Date(e.t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const who = tl.player ? "" : `<a class="tl-who" data-player="${esc(e.display)}">${esc(e.display)}</a> `;
-  const group = tl.player || tl.scope === "group" ? "" : `<span class="hint tl-group">${esc(e.groupName || "")}</span>`;
+  const group = tl.player || tlScopeGroup() ? "" : `<span class="hint tl-group">${esc(e.groupName || "")}</span>`;
   const big = (e.type === "level" && e.level >= 90) || e.type === "quest" || e.first;
   return `<div class="tl-row ${big ? "big" : ""} t-${esc(e.type)}"><img class="tl-ic" src="${tlIcon(e)}" alt="" onerror="this.src='${wikiFile("Collection_log")}'">
     <div class="tl-text">${who}${esc(e.text)}${e.first ? ` <span class="chip main" title="The first on the server">server first</span>` : ""}${group}</div>
@@ -2517,7 +2836,7 @@ function tlHead() {
   const rows = hsData && hsData.overall || [];
   const i = rows.findIndex(r => r.name.toLowerCase() === tl.player.toLowerCase());
   const r = rows[i];
-  return `<div class="tl-head"><button class="btn" id="tlBack">← ${tl.scope === "group" ? "My group" : "Everyone"}</button>
+  return `<div class="tl-head"><button class="btn" id="tlBack">← ${esc(tlScopeName())}</button>
     <div><b>${esc(r ? r.name : tl.player)}</b>${r ? `<div class="hint">${r.groupName ? esc(r.groupName) : esc(capName(r.group || r.name)) + "'s group"} · total level ${r.totalLevel.toLocaleString()} · rank ${i + 1}</div>` : ""}</div></div>`;
 }
 // The toolbar: Graph/List, Everyone/My group, the type chips (in the graph they pick which dots show).
@@ -2525,12 +2844,27 @@ function tlBar() {
   const scope = $("tlScope"), types = $("tlTypes"), mode = $("tlMode");
   const setHtml = (el, html) => { if (el && el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
   setHtml(mode, [["graph", "Graph"], ["list", "List"]].map(([k, label]) => `<button class="${tl.mode === k ? "on" : ""}" data-mode="${k}">${label}</button>`).join(""));
-  // Who: a menu (Everyone, My group, and the player whose journey is open).
-  setHtml(scope, `<select class="tl-sel" id="tlScopeSel">${[["all", "Everyone"], ["group", "My group"]].map(([k, label]) =>
-    `<option value="${k}" ${!tl.player && tl.scope === k ? "selected" : ""} ${k === "group" && !tlMe() ? "disabled" : ""}>${label}</option>`).join("")}${tl.player ? `<option value="player" selected>${esc(tl.player)}</option>` : ""}</select>`);
+  // Who: the group in view (Everyone, My group, any group) and the player in it (the whole group, or one member's
+  // journey). User-requested 2026-11-29.
+  const groups = tlGroups(), players = tlPlayers();
+  if (tl.player && !players.some(n => n.toLowerCase() === tl.player.toLowerCase())) players.unshift(tl.player);
+  const mine = tlMe() ? tlGroupKey() : null;
+  setHtml(scope, `<select class="tl-sel" id="tlScopeSel" title="Everyone, or one group">${[["all", "Everyone"], ["group", "My group"]].map(([k, label]) =>
+    `<option value="${k}" ${tl.scope === k ? "selected" : ""} ${k === "group" && !tlMe() ? "disabled" : ""}>${label}</option>`).join("")}
+    ${groups.length ? `<optgroup label="Groups">${groups.filter(g => g.key !== mine).map(g => `<option value="g:${esc(g.key)}" ${tl.scope === "g:" + g.key ? "selected" : ""}>${esc(g.name)}${g.members > 1 ? ` (${g.members})` : ""}</option>`).join("")}</optgroup>` : ""}
+    ${tl.scope.startsWith("g:") && !groups.some(g => "g:" + g.key === tl.scope) ? `<option value="${esc(tl.scope)}" selected>${esc(tlScopeName())}</option>` : ""}</select>
+    <select class="tl-sel" id="tlPlayerSel" title="The whole group, or one player's journey"><option value="" ${tl.player ? "" : "selected"}>${tlScopeGroup() ? "Whole group" : "All players"}</option>
+    ${players.map(n => `<option value="${esc(n)}" ${tl.player && tl.player.toLowerCase() === n.toLowerCase() ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`);
   // Line (graph only): a menu too.
   const lineGrp = $("tlLineGrp");
   if (lineGrp) lineGrp.style.display = tl.mode === "graph" ? "" : "none";
+  const byGrp = $("tlByGrp");
+  // Always there with the graph (user-reported 2026-11-27: hidden on Wealth it couldn't be found); greyed out where
+  // it doesn't apply: Wealth is one line per group already, a player's journey is one line.
+  if (byGrp) byGrp.style.display = tl.mode === "graph" ? "" : "none";
+  const byOff = tl.player ? "One player's journey: one line" : tlg.metric === "wealth" ? "Wealth is one line per group" : "";
+  setHtml($("tlBy"), `<select class="tl-sel" id="tlBySel" ${byOff ? `disabled title="${byOff}"` : 'title="One line per group, or one per player"'}>${[["group", "Groups"], ["player", "Players"]].map(([k, l]) =>
+    `<option value="${k}" ${(tlg.metric === "wealth" ? "group" : tlg.by) === k ? "selected" : ""}>${l}</option>`).join("")}</select>`);
   setHtml($("tlLine"), `<select class="tl-sel" id="tlLineSel">${TLG_METRICS.map(([k, l]) => `<option value="${k}" ${tlg.metric === k ? "selected" : ""}>${l}</option>`).join("")}</select>`);
   // Show: one dropdown of checkboxes; none ticked = everything.
   const shown = TL_TYPES.filter(([k]) => tl.types.has(k));
@@ -2544,10 +2878,15 @@ function tlBar() {
     if (tl.mode === "list") tl.key = "";
     loadTimeline();
   });
-  $("tlScopeSel").onchange = e => { if (e.target.value === "player") return; tl.scope = e.target.value; tl.player = null; loadTimeline(); };
+  $("tlScopeSel").onchange = e => { tl.scope = e.target.value; tl.player = null; loadTimeline(); };
+  $("tlPlayerSel").onchange = e => { tl.player = e.target.value || null; loadTimeline(); };
   $("tlLineSel").onchange = e => {
     tlg.metric = e.target.value; try { localStorage.setItem("tlMetric2", tlg.metric); } catch (err) { /* just this time */ }
     tlg.key = ""; tlg.view = null; loadTimelineGraph();
+  };
+  $("tlBySel").onchange = e => {
+    tlg.by = e.target.value; try { localStorage.setItem("tlBy", tlg.by); } catch (err) { /* just this time */ }
+    tlg.view = null; renderTimelineGraph();
   };
   types.querySelectorAll("[data-type]").forEach(b => b.onchange = () => {
     // From "everything" (none picked), unticking one means all the others.
@@ -2616,13 +2955,16 @@ const tlColor = i => i < TL_COLORS.length ? TL_COLORS[i] : `hsl(${Math.round((i 
 const TL_MARK_TYPES = new Set(["quest", "collection", "kc", "clue", "item", "wealth"]);
 // User-requested 2026-11-20: the graph shows total level or total wealth (each group's, every 10 minutes).
 let tlg = { key: "", events: [], wealth: [], loading: false, error: "", view: null, drag: null, at: 0,
-  metric: (() => { try { return localStorage.getItem("tlMetric2") || "gain"; } catch (e) { return "gain"; } })() };
+  metric: (() => { try { return localStorage.getItem("tlMetric2") || "gain"; } catch (e) { return "gain"; } })(),
+  // User-requested 2026-11-27 ("a group lines... so we dont track the multiple group accounts... put it as default"):
+  // one line per group (its members added up), or one per player.
+  by: (() => { try { return localStorage.getItem("tlBy") || "group"; } catch (e) { return "group"; } })() };
 // Everything in the scope (no type filter: the lines need the levels), newest first, up to 1000.
 async function loadTimelineGraph() {
   const p = new URLSearchParams({ limit: "200" });
   // Quest points: only quest events, so the 1,000 reach much further back than with every level-up.
   if (tlg.metric === "quests") p.set("types", "quest");
-  if (tl.player) p.set("player", tl.player); else if (tl.scope === "group" && tlMe()) p.set("group", tlGroupKey());
+  if (tl.player) p.set("player", tl.player); else if (tlScopeGroup()) p.set("group", tlScopeGroup());
   const key = p.toString() + "|" + tlg.metric;
   if (key === tlg.key && Date.now() - tlg.at < 15000) { if (!$("tlgSvg")) renderTimelineGraph(); return; }
   if (tlg.loading) return;
@@ -2644,7 +2986,7 @@ async function loadTimelineGraph() {
     if (tlg.metric === "wealth") {
       // The player's group (their events say it), else My group's, else the 8 wealthiest.
       const g = tl.player ? ((all[0] && all[0].group) || ((hsData && hsData.overall || []).find(r => r.name.toLowerCase() === tl.player.toLowerCase()) || {}).group || tl.player)
-        : tl.scope === "group" && tlMe() ? tlGroupKey() : null;
+        : tlScopeGroup();
       const w = await tlWealthFetch(g ? "group=" + encodeURIComponent(g.toLowerCase()) : "top=20");
       tlg.wealth = (w && w.groups) || [];
     }
@@ -2695,6 +3037,7 @@ function tlSeries() {
     const marks = s.events.filter(e => TL_MARK_TYPES.has(e.type) && (!tl.types.size || tl.types.has(e.type)));
     return { ...s, pts, marks, count: s.events.length };
   }).filter(Boolean);
+  if (tlg.by === "group" && !tl.player) series = tlGroupSeries(series);
   // Everyone (user-requested 2026-11-21: it showed only the 8 most active); the 8 most active keep the palette's
   // colours, by name order among them, the rest get spread hues.
   const top = new Set(series.slice().sort((a, b) => b.count - a.count).slice(0, TL_COLORS.length));
@@ -2703,6 +3046,30 @@ function tlSeries() {
   series.forEach((s, i) => s.color = tlColor(i));
   series = byNameOrder(series);
   return { series, more: 0 };
+}
+// A group's name as the highscores give it; a one-player group by that player's name.
+function tlGroupName(key, members) {
+  const row = (hsData && hsData.overall || []).find(r => (r.group || r.name).toLowerCase() === key && r.groupName);
+  if (row) return row.groupName;
+  return members.length === 1 ? members[0].display : capName(key) + "'s group";
+}
+// One line per group: its members' lines added up at every step (a member before their first point counts at their
+// first value, so a member joining the loaded window doesn't jump the line). Every member's icons sit on it; pointing
+// at one still says whose it is.
+function tlGroupSeries(series) {
+  const groups = new Map();
+  for (const s of series) {
+    const key = ((s.events.find(e => e.group) || {}).group || s.name).toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  const at = (m, t) => { let v = m.pts[0].v; for (const p of m.pts) { if (p.t <= t) v = p.v; else break; } return v; };
+  return [...groups.entries()].map(([key, ms]) => {
+    const times = [...new Set(ms.flatMap(m => m.pts.map(p => p.t)))].sort((a, b) => a - b);
+    return { name: key, display: tlGroupName(key, ms), group: true, members: ms.length, events: [],
+      pts: times.map(t => ({ t, v: ms.reduce((sum, m) => sum + at(m, t), 0) })),
+      marks: ms.flatMap(m => m.marks).sort((a, b) => a.t - b.t), count: ms.reduce((n, m) => n + m.count, 0) };
+  });
 }
 function tlFmtTime(t, span) {
   const d = new Date(t * 1000);
@@ -2718,6 +3085,7 @@ function tlTicks(a, b, n) {
   return out;
 }
 function renderTimelineGraph() {
+  tlBar();
   const box = $("timeline");
   if (tlg.error && !tlg.events.length) { box.innerHTML = tlHead() + `<div class="empty"><h3>Timeline unavailable</h3><div>${esc(tlg.error)}</div></div>`; return tlBindHead(box); }
   const { series, more } = tlSeries();
@@ -2728,18 +3096,21 @@ function renderTimelineGraph() {
     tlgBindMetric(box);
     return tlBindHead(box);
   }
+  // User-reported 2026-11-27 ("the top part that shows lot of users... not great.. the color dots"): with more than 8
+  // lines only the 6 busiest are in colour, named and with icons; the rest are faint grey lines ("+N more" shows all).
+  const busy = series.length > 8 && !tlg.all ? new Set(series.slice().sort((a, b) => b.count - a.count).slice(0, 6)) : null;
+  series.forEach(s => s.quiet = !!busy && !busy.has(s));
+  const quietN = series.filter(s => s.quiet).length;
   const now = Date.now() / 1000;
   const tMin = Math.min(...series.map(s => s.pts[0].t)), tMax = Math.max(now, ...series.map(s => s.pts[s.pts.length - 1].t));
   const full = [tMin - Math.max(60, (tMax - tMin) * 0.02), tMax];
   const [x0, x1] = tlg.view || full;
   const fmtV = v => tlg.metric === "wealth" ? gpShort(v) : v.toLocaleString();
-  const legend = series.length > 1 ? `<div class="tlg-legend">${series.map(s => s.group ? `<span><i style="background:${s.color}"></i>${esc(s.display)}</span>`
-    : `<a data-player="${esc(s.display)}" data-si="${series.indexOf(s)}"><i style="background:${s.color}"></i>${esc(s.display)}</a>`).join("")}
-    ${more ? `<span class="hint">+${more} more: pick a player or My group</span>` : ""}</div>` : "";
+  const legend = series.length > 1 ? `<div class="tlg-legend" id="tlgLegend"></div>` : "";
   box.innerHTML = tlHead() + `<div class="tlg-tools">${tlgMetricBar()}
       <span class="tlg-zoom"><button data-z="in" title="Zoom in">+</button><button data-z="out" title="Zoom out">−</button><button data-z="reset">All</button></span></div>
     <div class="hint tlg-hint">${tlg.metric === "wealth" ? "Each group's total wealth (everything owned, at GE prices) · dots: notable items, wealth milestones"
-        : tlg.metric === "gain" ? "Levels gained since the left edge (everyone starts at 0) · icons: quests, items, kills, clues"
+        : tlg.metric === "gain" ? `Levels gained since the left edge (everyone starts at 0)${tlg.by === "group" && !tl.player ? ", each group's members added up" : ""} · icons: quests, items, kills, clues`
         : tlg.metric === "quests" ? "Quest points gained since the left edge (everyone starts at 0) · icons: quests"
         : "Total level over time · icons: quests, items, kills, clues"} · scroll to zoom, drag to move, double-click to see it all</div>`
     + legend + `<div class="tlg-wrap" id="tlgWrap"><svg id="tlgSvg"></svg><div class="tlg-tip" id="tlgTip"></div></div>`;
@@ -2781,8 +3152,9 @@ function renderTimelineGraph() {
     let d = "", prev = null;
     for (const p of s.pts) { d += prev == null ? `M${X(p.t)},${Y(pv(s, p.v))}` : `H${X(p.t)}V${Y(pv(s, p.v))}`; prev = p; }
     d += `H${X(Math.min(now, x1 + (x1 - x0)))}`;
-    g += `<path class="tlg-line" data-si="${si}" d="${d}" fill="none" stroke="${s.color}" stroke-width="${series.length > 12 ? 1.6 : 2.5}" stroke-linejoin="round" stroke-linecap="round"/>`;
-    for (const e of s.marks) {
+    g += s.quiet ? `<path class="tlg-line quiet" data-si="${si}" d="${d}" fill="none" stroke="#8b95a3" stroke-opacity=".28" stroke-width="1.2" stroke-linejoin="round"/>`
+      : `<path class="tlg-line" data-si="${si}" d="${d}" fill="none" stroke="${s.color}" stroke-width="${series.length > 12 ? 2 : 2.5}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    for (const e of s.quiet ? [] : s.marks) {
       if (e.t < x0 || e.t > x1) continue;
       const v = valueAt(s, e.t); if (v == null) continue;
       marks.push({ s, si, e, cx: X(e.t), cy: Y(pv(s, v)) });
@@ -2805,7 +3177,7 @@ function renderTimelineGraph() {
   }
   g += `</g><line id="tlgCross" class="tlg-cross" y1="${T}" y2="${H - B}" style="display:none"/>`;
   // Every line's name and value at its right end, pushed apart so they don't overlap.
-  const ends = series.map((s, si) => { const v = valueAt(s, Math.min(x1, now)); return v == null ? null : { s, si, v, y: Y(pv(s, v)) }; })
+  const ends = series.map((s, si) => { if (s.quiet) return null; const v = valueAt(s, Math.min(x1, now)); return v == null ? null : { s, si, v, y: Y(pv(s, v)) }; })
     .filter(Boolean).sort((a, b) => a.y - b.y).slice(0, 14);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
   const over = ends.length ? ends[ends.length - 1].y - (H - B - 4) : 0;
@@ -2814,6 +3186,15 @@ function renderTimelineGraph() {
     const shown = gain ? `+${(e.v - e.s.base).toLocaleString()}` : fmtV(e.v);
     g += `<g class="tlg-end" data-si="${e.si}"><circle cx="${W - R + 10}" cy="${e.y}" r="4" fill="${e.s.color}"/>
       <text x="${W - R + 18}" y="${e.y + 4}" class="tlg-label">${esc(e.s.display.length > 11 ? e.s.display.slice(0, 10) + "…" : e.s.display)} <tspan class="tlg-endv">${esc(shown)}</tspan></text></g>`;
+  }
+  const lg = $("tlgLegend");
+  if (lg) {
+    const val = s => { const v = valueAt(s, Math.min(x1, now)); return v == null ? "" : gain ? `+${(v - s.base).toLocaleString()}` : fmtV(v); };
+    lg.innerHTML = series.map((s, si) => ({ s, si })).filter(x => !x.s.quiet).sort((p, q) => q.s.count - p.s.count)
+      .map(({ s, si }) => `<${s.group ? "span" : "a"} class="tlg-chip" data-si="${si}"${s.group ? "" : ` data-player="${esc(s.display)}"`}><i style="background:${s.color}"></i>${esc(s.display)}<b>${esc(val(s))}</b></${s.group ? "span" : "a"}>`).join("")
+      + (quietN ? `<button class="tlg-chip tlg-more" id="tlgAll" title="Show every line in colour">+${quietN} more</button>`
+        : tlg.all && series.length > 8 ? `<button class="tlg-chip tlg-more" id="tlgAll">Show fewer</button>` : "");
+    const all = $("tlgAll"); if (all) all.onclick = () => { tlg.all = !tlg.all; renderTimelineGraph(); };
   }
   svg.innerHTML = g;
   // An item the wiki has no picture for: the collection log's icon instead of an empty ring.
@@ -2857,7 +3238,7 @@ function renderTimelineGraph() {
     cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.style.display = "";
     // The nearest dot within 12 px, else every line's total at that time.
     let best = null, bestD = 144;
-    for (const s of series) for (const e of s.marks) {
+    for (const s of series) for (const e of s.quiet ? [] : s.marks) {
       const v = valueAt(s, e.t); if (v == null) continue;
       const d = (X(e.t) - px) ** 2 + (Y(pv(s, v)) - py) ** 2; if (d < bestD) { bestD = d; best = { s, e }; }
     }
@@ -2865,7 +3246,7 @@ function renderTimelineGraph() {
     tip.innerHTML = best
       ? `<div class="tlg-tip-head">${esc(new Date(best.e.t * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div>
          <div><i style="background:${best.s.color}"></i><b>${esc(best.e.display)}</b> ${esc(best.e.text)}${best.e.first ? " · server first" : ""}</div>`
-      : `<div class="tlg-tip-head">${esc(when)}</div>` + series.map(s => [s, valueAt(s, t)]).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1])
+      : `<div class="tlg-tip-head">${esc(when)}</div>` + series.filter(s => !s.quiet).map(s => [s, valueAt(s, t)]).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1])
           .map(([s, v]) => `<div><i style="background:${s.color}"></i>${esc(s.display)} <b>${esc(quests ? `+${(v - s.base).toLocaleString()}` : fmtV(v))}</b>${gain && !quests ? ` <span class="hint">(+${(v - s.base).toLocaleString()})</span>` : ""}</div>`).join("");
     tip.style.display = "block";
     const wr = wrap.getBoundingClientRect(), tw = tip.offsetWidth;
@@ -2952,6 +3333,10 @@ function serverStatus(d) {
   }
   // The hub's own sign-in to the server is still going (a few seconds at start): not the server being down.
   if (d.signingIn) return { cls: "updating", text: "Signing in…", tip: "Signing in to the Bot Scape server with your zazuosu account." };
+  // The server is up (the website sees it), only this PC isn't getting the hub's answers: not "offline" (forum-reported
+  // 2026-12-03: the offline notice blocked the hub while players could log in and play).
+  if (d.serverUp) return { cls: "updating", text: "Server online · reconnecting the hub…",
+    tip: "The Bot Scape server is up (you can play), but this PC isn't getting its answers for the hub right now. It keeps trying by itself; a firewall or VPN blocking port 7780 can cause this." };
   return { cls: "off", text: "Server offline · reconnecting…", tip: "The Bot Scape server isn't answering right now. The hub reconnects by itself." };
 }
 function renderHeader() {
@@ -2998,8 +3383,10 @@ async function refresh() {
   }
   renderHeader();
   // Offline for two refreshes in a row (not one dropped request): the notice over the live map, until it's back.
-  window.offlineCount = data.online === false ? (window.offlineCount || 0) + 1 : 0;
-  $("mapDown").hidden = window.offlineCount < 2;
+  // Only when the server is really down: not while signing in, and not when the website sees it up.
+  window.offlineCount = data.online === false && !data.signingIn && !data.serverUp ? (window.offlineCount || 0) + 1 : 0;
+  // Not over the sign-in or setup screens: signed out, the server can't be asked yet, which isn't it being down.
+  $("mapDown").hidden = window.offlineCount < 2 || $("signin").classList.contains("show") || $("setup").classList.contains("show");
   if (!$("mapDown").hidden) {
     const v = serverStatus(data), up = v.cls === "updating";
     $("mapDown").querySelector(".offline-card").classList.toggle("updating", up);
@@ -3021,6 +3408,8 @@ async function refresh() {
 $("tabs").onclick = e => {
   const tab = e.target.closest(".tab"); if (!tab) return;
   view = tab.dataset.view;
+  // Remembered for a reload (user-requested 2026-11-29: Ctrl+R always went back to Scripts); the website does the same.
+  try { localStorage.setItem("ui.lastTab", view); } catch (err) { /* no storage: Scripts next time */ }
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === tab));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
   if (view === "output") renderConsole();
@@ -3070,9 +3459,9 @@ async function loadSignInNews() {
   } catch (e) { siNewsLoaded = false; /* the news is a nice extra: try again next time */ }
 }
 var websiteOnly = false;   // var: refresh() reads it and can run before this line
-function websiteSignIn(why) {
+function websiteSignIn(why, title) {
   websiteOnly = true;
-  $("signin").querySelector("h2").textContent = "Sign in to post";
+  $("signin").querySelector("h2").textContent = title || "Sign in to post";
   $("signin").querySelector(".hint").textContent = why || "Your zazuosu account (the same as on zazuosu.com): News and Forum posts are made with it.";
   $("signinRegister").hidden = true; $("signinCancel").hidden = false;
   $("signinError").textContent = "";
@@ -3147,7 +3536,11 @@ for (const id of ["logo"]) {
   const img = new Image(); img.onload = () => $(id).src = img.src; img.src = "/brand/hub-64.png";
 }
 refresh().then(() => {
-  const tab = document.querySelector(`.tab[data-view="${location.hash.slice(1)}"]`);
+  let last = "";
+  try { last = localStorage.getItem("ui.lastTab") || ""; } catch (e) { /* no storage */ }
+  // The live map the first time (user-requested 2026-11-29: "fallback to live map"), as the website.
+  const tab = document.querySelector(`.tab[data-view="${location.hash.slice(1)}"]`) ||
+    (last && document.querySelector(`.tab[data-view="${last}"]`)) || document.querySelector('.tab[data-view="map"]');
   if (tab) tab.click();
 });
 setInterval(refresh, 1500); pollOutput();
@@ -3186,6 +3579,7 @@ function pickAvatar() {
   });
 }
 async function changeAvatar() {
+  if (data && !data.zazuosuSignedIn) return websiteSignIn("Your zazuosu account (the same as on zazuosu.com): the profile picture is its picture.", "Sign in to change your picture");
   let image;
   try { image = await pickAvatar(); } catch (e) { return toast(e.message); }
   if (!image) return;
@@ -3223,9 +3617,9 @@ document.addEventListener("click", e => {
     { html: `<div class="ctx-head"><div><b>${esc(p.name || "")}</b><span>${data && data.embedded ? "zazuosu account" : "Bot Scape account"}</span></div></div>` },
     // User-requested: check for a new Bot Scape version by hand (the hub also checks every 10 minutes).
     ...(data && data.version ? [{ label: `Check for updates`, kbd: `v${data.version}`, run: checkForUpdates }] : []),
-    // User-requested: change the profile picture (a zazuosu sign-in only: it's the zazuosu account's picture).
-    ...(data && data.embedded ? [{ label: p.avatar ? "Change profile picture" : "Add a profile picture", run: changeAvatar }] : []),
-    { label: "OSRS look (bank, backpack, gear)", kbd: osrsLook() ? "On" : "Off", run: () => toggleLook() },
+    // User-requested: change the profile picture, like on the website (it's the zazuosu account's picture:
+    // without a zazuosu sign-in the hub asks for one first).
+    { label: p.avatar ? "Change profile picture" : "Add a profile picture", run: changeAvatar },
     { label: "Log out", run: () => post("logout") },
   ], r.right - 200, r.bottom + 6);
 });

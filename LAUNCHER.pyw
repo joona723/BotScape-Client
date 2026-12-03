@@ -180,10 +180,20 @@ def server_updating():
     if time.time() - UPDATING["at"] > 15:
         UPDATING["at"] = time.time()
         try:
-            UPDATING["value"] = (http("GET", "https://zazuosu.com/osrs/api/status", timeout=5, auth=False) or {}).get("updating") or False
+            st = http("GET", "https://zazuosu.com/osrs/api/status", timeout=5, auth=False) or {}
+            UPDATING["value"] = st.get("updating") or False
+            UPDATING["online"] = st.get("online") is True
         except Exception:  # noqa: BLE001 - the website is down too: plain offline
             UPDATING["value"] = False
+            UPDATING["online"] = False
     return UPDATING["value"]
+
+
+def server_up_elsewhere():
+    """Whether the website (next to the game server) sees the server up, from the last server_updating() call. Forum-
+    reported 2026-12-03: the hub said 'Server offline' and covered the screen while players could log in and play: their
+    PC didn't reach the server's hub port (7780) in time, or at all, but the server was up."""
+    return bool(UPDATING.get("online"))
 
 
 def news_admin():
@@ -212,7 +222,37 @@ def post_news(body):
     return None
 
 
+HUB_VERSION = {}
+
+
+def hub_version():
+    """This hub's version for the server's login log: the package's version.txt, a git clone's commit ("git 1a2b3c4"),
+    else "dev" (a development folder)."""
+    if "v" not in HUB_VERSION or time.time() - HUB_VERSION.get("at", 0) > 60:
+        HUB_VERSION["v"] = installed_version() or "dev"
+        HUB_VERSION["at"] = time.time()
+    return HUB_VERSION["v"]
+
+
 def installed_version():
+    # A git clone of BotScape-Client runs GitHub's files (Open-HUB.bat resets them to main); a version.txt there is
+    # BotScape.exe's from installing Python once, not what runs (user-reported 2026-12-03: the hub said 2026.12.03.1449
+    # and "up to date" while running the 2026-11-23 files). Its commit, read from .git (no git process every refresh).
+    if git_clone():
+        try:
+            head = (ROOT / ".git" / "HEAD").read_text(encoding="utf-8").strip()
+            if head.startswith("ref: "):
+                ref = head[5:]
+                f = ROOT / ".git" / ref
+                if f.exists():
+                    head = f.read_text(encoding="utf-8").strip()
+                else:
+                    packed = (ROOT / ".git" / "packed-refs").read_text(encoding="utf-8")
+                    head = next((l.split()[0] for l in packed.splitlines() if l.endswith(" " + ref)), "")
+            if head:
+                return "git-" + head[:7]
+        except OSError:
+            pass
     try:
         return (ROOT / "version.txt").read_text(encoding="utf-8").strip()
     except OSError:
@@ -659,7 +699,8 @@ def http_send(method, url, data, headers, timeout):
 
 def http(method, url, body=None, timeout=5, auth=True, _retry=True):
     data = None if body is None else json.dumps(body).encode()
-    headers = {"Content-Type": "application/json", "X-BotScape-Via": "hub"}   # the server's login log (user-requested)
+    # The server's login log (user-requested): "hub" and its version (the monitor's Logins, user-asked 2026-12-03).
+    headers = {"Content-Type": "application/json", "X-BotScape-Via": "hub", "X-BotScape-Hub": hub_version()}
     if auth and url.startswith(gateway_url()):
         headers.update(auth_headers())
     status, raw = http_send(method, url, data, headers, timeout)
@@ -699,8 +740,33 @@ def script_skill(name):
     return None
 
 
+SERVER_CATALOG_CACHE = {}
+
+
+def server_catalog():
+    """User-asked 2026-12-03: the Bot Scape scripts that run on the game server (.kt) have no Python file any more
+    (moved to scripts/botscape-python-backup): server_scripts.json lists them, with their descriptions and options."""
+    f = ROOT / "scripts" / "botscape" / "server_scripts.json"
+    try:
+        mtime = f.stat().st_mtime
+        if SERVER_CATALOG_CACHE.get("mtime") != mtime:
+            SERVER_CATALOG_CACHE.update(mtime=mtime, data=json.loads(f.read_text(encoding="utf-8")))
+        return SERVER_CATALOG_CACHE["data"]
+    except (OSError, ValueError):
+        return {}
+
+
+def catalogued(path):
+    """A Bot Scape script listed in server_scripts.json and not on disk: its entry, else None."""
+    if path is None or path.exists() or path.parent.resolve() != PACKAGED_SCRIPTS.resolve():
+        return None
+    return server_catalog().get(path.stem)
+
+
 def describe(path):
     """First line of the script's docstring."""
+    if (c := catalogued(path)) is not None:
+        return c.get("line") or ""
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -718,12 +784,17 @@ PACKAGED_SCRIPTS = ROOT / "scripts" / "botscape"   # ship with Bot Scape (update
 def script_entries(folder, source):
     entries = []
     if folder.is_dir():
-        for path in sorted(folder.glob("*.py"), key=lambda p: p.stem.lower()):
+        paths = list(folder.glob("*.py"))
+        # The server scripts with no Python file (server_scripts.json), Bot Scape's own folder only.
+        if source == "botscape":
+            paths += [folder / f"{n}.py" for n in server_catalog() if not (folder / f"{n}.py").exists()]
+        for path in sorted(paths, key=lambda p: p.stem.lower()):
             if path.name.startswith("_") or path.name == "rs.py":
                 continue
             entries.append({"id": f"{source}/{path.name}", "name": path.stem, "file": path.name,
                             "source": source, "description": describe(path), "skill": script_skill(path.stem),
-                            "options": script_options(path), "icon": script_icon(path)})
+                            "options": script_options(path), "icon": script_icon(path),
+                            **({"serverOnly": True} if catalogued(path) is not None else {})})
     return entries
 
 
@@ -732,6 +803,8 @@ OPTIONS_CACHE = {}   # path -> (mtime, declared options)
 
 def declared_options(path):
     """A script's OPTIONS = {"name": ("label", default), ...} (read without running it)."""
+    if (c := catalogued(path)) is not None:
+        return list(c.get("options") or [])
     mtime = path.stat().st_mtime
     cached = OPTIONS_CACHE.get(path)
     if cached and cached[0] == mtime:
@@ -752,6 +825,8 @@ def declared_options(path):
 
 def script_icon(path):
     """A script's ICON = "botscape" (the Bot Scape emblem: a Bot Scape original) or a skill's name."""
+    if (c := catalogued(path)) is not None:
+        return c.get("icon")
     try:
         for node in ast.parse(path.read_text(encoding="utf-8")).body:
             if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "ICON" for t in node.targets):
@@ -785,7 +860,7 @@ def script_options(path):
 
 def set_script_option(body):
     path = script_path(body.get("script", ""))
-    if path is None or not path.exists():
+    if path is None or (not path.exists() and catalogued(path) is None):
         return "That script wasn't found."
     key = str(body.get("key", ""))
     option = next((o for o in declared_options(path) if o["key"] == key), None)
@@ -1038,16 +1113,40 @@ def remove_retired_scripts():
             pass
 
 
+METHODS_ASKED = [0.0]   # when the skill scripts' methods were last asked for (list_scripts)
+
+
 def list_scripts():
     """Bot Scape's own scripts first, then the player's (bots/<main>/*.py). Vote-shop scripts carry whether
     this account has unlocked them (locked, cost, shopId), as on the website."""
     remove_retired_scripts()
     packaged = [e for e in script_entries(PACKAGED_SCRIPTS, "botscape") if e["file"] not in RETIRED_SCRIPTS]
     shop = vote_state()["shop"]
+    # Each skill script's methods for its Auto / Choose method (user-requested 2026-12-01, as on the website): the
+    # server's list, asked in the background (refresh_votes).
+    sb = _server_bots()
+    known = sb.METHODS if sb else {}
+    if sb and not known and time.time() - METHODS_ASKED[0] > 60:
+        METHODS_ASKED[0] = time.time()
+        threading.Thread(target=lambda: sb.methods(gateway_url(), AUTH["token"]), daemon=True).start()
+    for entry in packaged:
+        stem = Path(entry["file"]).stem
+        if known.get(stem):
+            entry["methods"] = [{"name": m["name"], "level": m["level"]} for m in known[stem]]
     for entry in packaged:
         item = shop.get(entry["name"])
         if item:
             entry.update(shop=True, locked=bool(item.get("locked")), cost=item.get("cost"), shopId=item.get("shopId"))
+    # User-requested 2026-11-26: the AIO Quester (Auto / Choose quests, as on the website). It runs on the game server,
+    # which decides the quests (players: the released free ones), so a player's hub lists it without the .py file.
+    quester = VOTES.get("quester")
+    if quester:
+        entry = next((e for e in packaged if e["file"] == "AIOQuester.py"), None)
+        if entry is None:
+            entry = {"id": "botscape/AIOQuester.py", "file": "AIOQuester.py", "source": "botscape", "skill": None,
+                     "options": [], "icon": "botscape", "serverOnly": True}
+            packaged.insert(0, entry)
+        entry.update(name="AIO Quester", description=quester.get("description") or "", quester=True, locked=False)
     # Bot Scape scripts this account doesn't get yet aren't listed (user-requested 2026-11-11: hide the "Coming later"
     # cards); locked_reason still refuses them by name.
     return packaged + script_entries(bot_dir(), "mine")
@@ -1056,7 +1155,7 @@ def list_scripts():
 # User-requested (2026-11-09): the hub has the website's vote shop. Some Bot Scape scripts are unlocked with vote
 # points; the website says which (its /api/scripts, which also knows the host's exempt accounts) and keeps the
 # points. Asked in the background at most every 30 s. Not signed in to zazuosu or the website down: none locked.
-VOTES = {"at": 0.0, "busy": False, "shop": {}, "votes": None}
+VOTES = {"at": 0.0, "busy": False, "shop": {}, "votes": None, "quester": None}
 
 
 def refresh_votes():
@@ -1064,6 +1163,11 @@ def refresh_votes():
         scripts = website("GET", "api/scripts", timeout=8)
         if isinstance(scripts.get("scripts"), list):
             VOTES["shop"] = {s["id"]: s for s in scripts["scripts"] if s.get("shopId")}
+            # User-requested 2026-11-26: the AIO Quester card, when the game server opens quests to this account.
+            VOTES["quester"] = next((s for s in scripts["scripts"] if s.get("quester")), None)
+        sb = _server_bots()
+        if sb and not sb.METHODS:
+            sb.methods(gateway_url(), AUTH["token"])
         votes = website("GET", "api/votes", timeout=8)
         if "points" in votes:
             VOTES["votes"] = {k: votes.get(k) for k in ("points", "nextVoteInMs", "unlocks")}
@@ -1088,6 +1192,8 @@ def locked_reason(script):
     """Why `script` ('botscape/Lumby Cow Killer.py') can't run here: a vote-shop script not unlocked yet, or a Bot
     Scape script that isn't available to this account yet."""
     source, _, name = script.rpartition("/")
+    if source == "botscape" and Path(name).stem == "AIOQuester" and VOTES.get("quester"):
+        return None   # the game server decides its quests
     if source == "botscape" and Path(name).stem in {i.get("name") for i in BOTSCAPE_SYNC["locked"]}:
         return f"{Path(name).stem} is coming later: it isn't available yet."
     item = VOTES["shop"].get(Path(name).stem) if source == "botscape" else None
@@ -1215,6 +1321,8 @@ class Runner:
     def __init__(self):
         self.procs = {}       # character -> (script, process, started)
         self.scripts = {}     # character -> the script id it last ran ("botscape/X.py")
+        self.quests = {}      # character -> the AIO Quester's chosen quests ([]: Auto)
+        self.method_args = {}  # character -> a skill script's chosen method's args ([]: Auto), SkillMethods.kt
         self.resume = {}      # character -> script id to restart once the server is back
         self.client_wait = {}  # character -> since when its resume waits for its game client
         self.held = set()     # characters stopped by hand: Auto doesn't restart them
@@ -1237,7 +1345,21 @@ class Runner:
             return {who: {"script": s, "started": started} for who, (s, p, started) in self.procs.items()
                     if p.poll() is None}
 
-    def run(self, who, script):
+    def run(self, who, script, quests=None, method=None):
+        """quests: the AIO Quester's chosen quests ([] for Auto); None keeps the last ones (a resumed run).
+        method: a skill script's chosen method by name ("" for Auto); None keeps the last one (a resumed run)."""
+        if quests is None:
+            quests = self.quests.get(who, [])
+        self.quests[who] = list(quests)
+        if method is not None:
+            # User-requested 2026-12-01: every skill script's Auto / Choose method, as on the website.
+            sb = _server_bots()
+            chosen = sb.method_args(Path(script).stem, method, gateway_url(), AUTH["token"]) if (sb and method) else None
+            if method and chosen is None:
+                msg = f"{Path(script).stem} has no method called {method}."
+                self.add(who, f"Not started: {msg}", "error")
+                return msg
+            self.method_args[who] = chosen or []
         locked = locked_reason(script)
         if locked:
             self.add(who, f"Not started: {locked}", "error")
@@ -1260,7 +1382,8 @@ class Runner:
                 return msg
         self.stop(who, quiet=True)
         path = script_path(script)
-        if path is None or not path.exists():
+        quester = path is not None and path.stem == "AIOQuester" and bool(VOTES.get("quester"))
+        if path is None or (not path.exists() and not quester and catalogued(path) is None):
             return f"No script {script}"
         python = sys.executable.replace("pythonw.exe", "python.exe")
         env = dict(os.environ, BOT_GATEWAY=gateway_url(), BOT_ACTIVITY=map_url() + "/api/activity",
@@ -1280,13 +1403,27 @@ class Runner:
                 # The AIO brain on the server can't read this PC: the Run window's choices go along (server_bots.aio_settings).
                 proc = server_bots.ServerProc(gateway_url(), who, path.stem, SETTINGS["main"],
                                               read_env().get("PASSWORD") or "", AUTH["token"],
-                                              args=server_bots.aio_settings(path) if path.stem == "AIO" else ())
+                                              args=server_bots.aio_settings(path) if path.stem == "AIO"
+                                              else self.quests.get(who, []) if path.stem == "AIOQuester"
+                                              else self.method_args.get(who, []))
             except RuntimeError as e:
                 # The server said no (not for this group yet, or it couldn't start it): the Python script runs instead.
                 self.add(who, f"{path.stem}: not server-side ({e}); running the Python script", "start")
                 proc = None
+        # Not released yet for this player (user-asked 2026-12-03, like the website): no Python copy instead.
+        if (proc is None and script.startswith("botscape/") and server_bots
+                and server_bots.unreleased(path.stem, gateway_url(), AUTH["token"])):
+            msg = f"The {path.stem} isn't released yet."
+            self.add(who, f"Not started: {msg}", "error")
+            return msg
+        if proc is None and not path.exists():
+            # The server scripts have no Python copy here (the AIO Quester, and since 2026-12-03 every .kt one).
+            msg = f"The {'AIO Quester' if path.stem == 'AIOQuester' else path.stem} runs on the game server, which can't start it right now. Try again in a minute."
+            self.add(who, f"Not started: {msg}", "error")
+            return msg
         if proc is None:
-            proc = subprocess.Popen([python, "-u", str(path), who, "--main", SETTINGS["main"]], cwd=bot_dir(),
+            proc = subprocess.Popen([python, "-u", str(path), who, "--main", SETTINGS["main"]]
+                                    + (self.quests.get(who) or [] if path.stem == "AIOQuester" else []), cwd=bot_dir(),
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                     errors="replace", env=env, creationflags=NO_WINDOW)
         with self.lock:
@@ -1654,8 +1791,10 @@ class World:
                 # Not signed in to the game server yet (its zazuosu sign-in takes a few seconds at start): "Signing
                 # in", not "Server offline" (user-reported 2026-11-13: every start showed the server offline).
                 signing_in = not is_host() and not AUTH.get("token") and bool(zazuosu_token()) and ZAZUOSU.get("status") != "error"
+                up_elsewhere = not updating and server_up_elsewhere()
                 with self.lock:
                     self.data = {"online": False, "updating": updating, "embedded": EMBEDDED, "signingIn": signing_in,
+                                 "serverUp": up_elsewhere,
                                  "zazuosu": {k: ZAZUOSU[k] for k in ("status", "error")}}
             return
         self.misses = 0
@@ -1674,6 +1813,7 @@ class World:
         bot_status = {b["name"]: b for b in bots or []}
         running = RUNNER.running()
         remote = self.share_running(running)
+        server_runs = family.get("serverRuns") or {}
         characters = []
         names = [(main, "main", True)] + [(c["name"], f"member {c['index']}", c.get("unlocked", True))
                                          for c in family.get("clones", [])]
@@ -1692,6 +1832,13 @@ class World:
                 entry["started"] = running[name]["started"]
             elif name.lower() in remote:
                 entry["remote"] = remote[name.lower()]
+            elif name.lower() in server_runs:
+                # A run on the game server this hub didn't start (the server brought it back after an update, or the host
+                # started it): shown exactly like this hub's own, Stop included (user-asked 2026-12-03).
+                run = server_runs[name.lower()]
+                entry["script"] = run.get("script")
+                entry["started"] = run.get("started")
+                entry["onServer"] = True
             # User-reported: an offline character kept its script's last line ("Thieving: No XP...")
             # for a few minutes after it stopped. Only show what it's doing while it does something.
             if status != "online" and not entry.get("script") and not entry.get("remote"):
@@ -1817,6 +1964,7 @@ class World:
         data["hasAccount"] = bool(read_env().get("PASSWORD"))   # also while the server is offline
         data["zazuosuPending"] = bool(zazuosu_token()) and not signed_in
         data["profile"] = {"name": PROFILE["name"] or SETTINGS["main"], "avatar": PROFILE["avatar"]}
+        data["zazuosuSignedIn"] = bool(zazuosu_token())
         data["host"] = is_host()
         data["mapUrl"] = map_url() + "/map"
         return data
@@ -1971,7 +2119,7 @@ def stop_server():
     return None
 
 
-def run_here(who, script):
+def run_here(who, script, quests=(), method=""):
     """Run a script here, unless the game client or another hub already runs one on the character:
     two scripts on one character walk it back and forth (it happened, user-reported)."""
     other = next((c.get("remote") for c in WORLD.get().get("characters", []) if c["name"] == who and c.get("remote")), None)
@@ -1979,7 +2127,7 @@ def run_here(who, script):
         where = "the game client" if "game client" in str(other.get("pc", "")) else "another PC"
         RUNNER.add(who, f"Not started: {other.get('script')} already runs on {who} in {where} (stop it first)", "error")
         return f"{other.get('script')} already runs on {who} in {where}: stop it first."
-    return RUNNER.run(who, script)
+    return RUNNER.run(who, script, [str(q)[:80] for q in (quests or []) if isinstance(q, str)][:80], str(method or ""))
 
 
 def stop_everyone():
@@ -2050,6 +2198,14 @@ def stop_character(who):
     if who in RUNNER.running():
         RUNNER.stop(who)
         return None
+    # A run on the game server this hub didn't start (serverRuns): the server stops it.
+    with WORLD.lock:
+        on_server = who.lower() in ((WORLD.data.get("family") or {}).get("serverRuns") or {})
+    if on_server:
+        answer = gw("POST", f"/bots/{urllib.parse.quote(who.lower())}/serverbot_stop", {}, timeout=10) or {}
+        if answer.get("stopped"):
+            RUNNER.add(who, "Stopped its script on the game server", "stop")
+            return None
     try:
         http("POST", map_url() + "/api/stop", {"name": who.lower()}, timeout=3)
     except Exception:
@@ -2112,9 +2268,9 @@ def setup_account(main, password):
 ACTIONS = {
     "news": post_news,
     "forum": lambda b: website("POST", "api/forum", b).get("error"),
-    "run": lambda b: run_here(b["character"], b["script"]),
+    "run": lambda b: run_here(b["character"], b["script"], b.get("quests"), b.get("method")),
     "stop": lambda b: stop_character(b["character"]),
-    "run-team": lambda b: [run_here(c["name"], b["script"]) for c in WORLD.get().get("characters", [])
+    "run-team": lambda b: [run_here(c["name"], b["script"], b.get("quests"), b.get("method")) for c in WORLD.get().get("characters", [])
                            if c.get("unlocked")] and None,
     "stop-all": lambda b: stop_everyone(),
     "restart-all": lambda b: restart_everyone(),
@@ -2195,6 +2351,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, gw("GET", url.path.replace("/api", "", 1) + (f"?{url.query}" if url.query else ""), timeout=10) or {})
             except Exception:
                 return self.send(200, {"error": "Server offline"})
+        if url.path == "/api/quester":
+            # The AIO Quester's picker (the website's api/quester: the quests open to this account, with progress).
+            try:
+                return self.send(200, website("GET", "api/quester" + (f"?{url.query}" if url.query else ""), timeout=10))
+            except Exception:  # noqa: BLE001 - offline
+                return self.send(200, {"quests": [], "error": "Couldn't reach the website."})
         if url.path == "/api/quest-journal":
             q = urllib.parse.parse_qs(url.query)
             who, quest = q.get("character", [""])[0], q.get("quest", [""])[0]

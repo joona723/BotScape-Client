@@ -58,6 +58,9 @@ CONTENT = [
       ("Lumby Cow Killer", "Lumby Thiever", "Lumby Fisher", "Lumby Cowhide Crafter", "Lumby Cooker")],
     ("scripts/botscape/lib/__init__.py", "scripts/botscape/lib/__init__.py"),
     ("scripts/botscape/lib/lumby.py", "scripts/botscape/lib/lumby.py"),
+    # lumby.py's bank() runs the backpack cleanup (2026-12-01), which rubs lamps with lamps.py.
+    ("scripts/botscape/lib/inventory_cleanup.py", "scripts/botscape/lib/inventory_cleanup.py"),
+    ("scripts/botscape/lib/lamps.py", "scripts/botscape/lib/lamps.py"),
     ("scripts/templates", "scripts/templates"),
     ("assets/icons", "assets/icons"),
     ("assets/brand", "assets/brand"),
