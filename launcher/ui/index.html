@@ -699,6 +699,13 @@
   .tlg-wrap { position: relative; width: 100%; box-sizing: border-box; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px 4px 0; }
   .tlg-wrap svg { display: block; width: 100%; height: auto; cursor: grab; user-select: none; touch-action: none; }
   .tlg-wrap svg:active { cursor: grabbing; }
+  .tlg-ov { margin-top: 6px; }
+  .tlg-ov svg { display: block; width: 100%; height: auto; user-select: none; touch-action: none; cursor: pointer; }
+  .tlg-ov-bg { fill: var(--panel); stroke: var(--border); }
+  .tlg-ov-shade { fill: var(--page); fill-opacity: .6; pointer-events: none; }
+  .tlg-ov-win { fill: var(--gold); fill-opacity: .10; stroke: var(--gold); stroke-width: 1.5; pointer-events: none; }
+  .tlg-ov-grip { fill: var(--gold); pointer-events: none; }
+  .tlg-ov-ax { font-size: 10px; opacity: .7; pointer-events: none; }
   .tlg-grid { stroke: #232831; stroke-width: 1; } .tlg-base { stroke: var(--border); stroke-width: 1; }
   .tlg-ax { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
   .tlg-label { fill: var(--text); font-size: 11.5px; font-variant-numeric: tabular-nums; }
@@ -2869,10 +2876,15 @@ function tlBar() {
   // Show: one dropdown of checkboxes; none ticked = everything.
   const shown = TL_TYPES.filter(([k]) => tl.types.has(k));
   const showLabel = !shown.length || shown.length === TL_TYPES.length ? "All" : shown.length === 1 ? shown[0][1] : `${shown.length} kinds`;
-  const wasOpen = !!(types.querySelector("details") || {}).open;
-  setHtml(types, `<details class="tl-show"><summary>${showLabel}</summary><div class="tl-show-menu">${TL_TYPES.map(([k, label]) =>
-    `<label><input type="checkbox" data-type="${k}" ${!tl.types.size || tl.types.has(k) ? "checked" : ""}>${label}</label>`).join("")}</div></details>`);
-  if (wasOpen) types.querySelector("details").open = true;
+  // Built once, then only its label and ticks change (user-reported 2026-12-04: "the Show panel ... isn't responsive
+  // at all": every tick rebuilt the menu and redrew the whole timeline).
+  if (!types.querySelector("details.tl-show")) {
+    types.innerHTML = `<details class="tl-show"><summary></summary><div class="tl-show-menu">${TL_TYPES.map(([k, label]) =>
+      `<label><input type="checkbox" data-type="${k}">${label}</label>`).join("")}</div></details>`;
+    delete types.dataset.html;
+  }
+  types.querySelector("summary").textContent = showLabel;
+  types.querySelectorAll("[data-type]").forEach(b => { b.checked = !tl.types.size || tl.types.has(b.dataset.type); });
   mode.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
     tl.mode = b.dataset.mode; try { localStorage.setItem("tlMode", tl.mode); } catch (e) { /* just this time */ }
     if (tl.mode === "list") tl.key = "";
@@ -2882,18 +2894,18 @@ function tlBar() {
   $("tlPlayerSel").onchange = e => { tl.player = e.target.value || null; loadTimeline(); };
   $("tlLineSel").onchange = e => {
     tlg.metric = e.target.value; try { localStorage.setItem("tlMetric2", tlg.metric); } catch (err) { /* just this time */ }
-    tlg.key = ""; tlg.view = null; loadTimelineGraph();
+    tlg.key = ""; tlg.view = null; tlg.yview = null; tlg.baseT = null; loadTimelineGraph();
   };
   $("tlBySel").onchange = e => {
     tlg.by = e.target.value; try { localStorage.setItem("tlBy", tlg.by); } catch (err) { /* just this time */ }
-    tlg.view = null; renderTimelineGraph();
+    tlg.view = null; tlg.yview = null; tlg.baseT = null; renderTimelineGraph();
   };
   types.querySelectorAll("[data-type]").forEach(b => b.onchange = () => {
     // From "everything" (none picked), unticking one means all the others.
     if (!tl.types.size) TL_TYPES.forEach(([k]) => tl.types.add(k));
     b.checked ? tl.types.add(b.dataset.type) : tl.types.delete(b.dataset.type);
     if (tl.types.size === TL_TYPES.length) tl.types.clear();
-    if (tl.mode === "graph") { tlBar(); renderTimelineGraph(); } else loadTimeline();
+    if (tl.mode === "graph") { tlBar(); tlgRedraw(); } else loadTimeline();
   });
 }
 function renderTimeline() {
@@ -3084,11 +3096,20 @@ function tlTicks(a, b, n) {
   for (let t = Math.ceil((a - off) / step) * step + off; t <= b; t += step) out.push(t);
   return out;
 }
-function renderTimelineGraph() {
-  tlBar();
+// Zoom and drag redraw at most once a frame, the graph only (user-asked 2026-12-04: "more responsive to like zoom
+// in out, pan ... its pretty chunky"): every wheel step and drag move rebuilt the whole timeline box before.
+let tlgFrame = 0;
+function tlgRedraw() {
+  if (tlgFrame) return;
+  tlgFrame = requestAnimationFrame(() => { tlgFrame = 0; renderTimelineGraph(true); });
+}
+function renderTimelineGraph(fast) {
   const box = $("timeline");
-  if (tlg.error && !tlg.events.length) { box.innerHTML = tlHead() + `<div class="empty"><h3>Timeline unavailable</h3><div>${esc(tlg.error)}</div></div>`; return tlBindHead(box); }
+  fast = !!fast && !!$("tlgSvg");
+  if (!fast) tlBar();
+  if (!fast && tlg.error && !tlg.events.length) { box.innerHTML = tlHead() + `<div class="empty"><h3>Timeline unavailable</h3><div>${esc(tlg.error)}</div></div>`; return tlBindHead(box); }
   const { series, more } = tlSeries();
+  if (!series.length && fast) return renderTimelineGraph();
   if (!series.length) {
     // The metric switch stays, so an empty level graph can still go to the wealth one (and back).
     box.innerHTML = tlHead() + `<div class="tlg-tools">${tlgMetricBar()}</div><div class="empty">${tlg.loading ? `<div class="tlg-spin"></div>` : ""}<h3>${tlg.loading ? "Loading the timeline…" : "Nothing to draw yet"}</h3>${tlg.loading ? "<div>Reading everyone's levels, quests and kills.</div>"
@@ -3107,18 +3128,18 @@ function renderTimelineGraph() {
   const [x0, x1] = tlg.view || full;
   const fmtV = v => tlg.metric === "wealth" ? gpShort(v) : v.toLocaleString();
   const legend = series.length > 1 ? `<div class="tlg-legend" id="tlgLegend"></div>` : "";
-  box.innerHTML = tlHead() + `<div class="tlg-tools">${tlgMetricBar()}
-      <span class="tlg-zoom"><button data-z="in" title="Zoom in">+</button><button data-z="out" title="Zoom out">−</button><button data-z="reset">All</button></span></div>
+  if (!fast) box.innerHTML = tlHead() + `<div class="tlg-tools">${tlgMetricBar()}
+      <span class="tlg-zoom"><button data-z="86400" title="The last 24 hours">Day</button><button data-z="604800" title="The last 7 days">Week</button><button data-z="2592000" title="The last 30 days">Month</button><button data-z="all" title="Everything">All</button><button data-z="in" title="Zoom in">+</button><button data-z="out" title="Zoom out">−</button></span></div>
     <div class="hint tlg-hint">${tlg.metric === "wealth" ? "Each group's total wealth (everything owned, at GE prices) · dots: notable items, wealth milestones"
         : tlg.metric === "gain" ? `Levels gained since the left edge (everyone starts at 0)${tlg.by === "group" && !tl.player ? ", each group's members added up" : ""} · icons: quests, items, kills, clues`
         : tlg.metric === "quests" ? "Quest points gained since the left edge (everyone starts at 0) · icons: quests"
-        : "Total level over time · icons: quests, items, kills, clues"} · scroll to zoom, drag to move, double-click to see it all</div>`
-    + legend + `<div class="tlg-wrap" id="tlgWrap"><svg id="tlgSvg"></svg><div class="tlg-tip" id="tlgTip"></div></div>`;
-  tlBindHead(box);
+        : "Total level over time · icons: quests, items, kills, clues"} · scroll to zoom, drag to move; the strip below shows everything: drag its box</div>`
+    + legend + `<div class="tlg-wrap" id="tlgWrap"><svg id="tlgSvg"></svg><div class="tlg-tip" id="tlgTip"></div></div><div class="tlg-ov"><svg id="tlgOvSvg"></svg></div>`;
+  if (!fast) tlBindHead(box);
   const wrap = $("tlgWrap"), svg = $("tlgSvg"), tip = $("tlgTip");
   // Full width and as tall as the window allows (user-requested 2026-11-20: responsive, full width of the client/site).
   const W = wrap.clientWidth || 800, L = 52, R = 132, T = 26, B = 28;
-  const H = Math.round(Math.max(300, Math.min(W * 0.6, window.innerHeight - wrap.getBoundingClientRect().top - 32)));
+  const H = Math.round(Math.max(300, Math.min(W * 0.6, window.innerHeight - wrap.getBoundingClientRect().top - 100)));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
   // y fits what's visible (so zooming in on a week shows that week's climb).
   const valueAt = (s, t) => { let v = null; for (const p of s.pts) { if (p.t <= t) v = p.v; else break; } return v; };
@@ -3126,7 +3147,10 @@ function renderTimelineGraph() {
   // their climb (user-reported 2026-11-20: one high total flattened everyone else to the floor).
   // Quest points count from 0 at the left edge too.
   const quests = tlg.metric === "quests", gain = tlg.metric === "gain" || quests;
-  for (const s of series) { const b = valueAt(s, x0); s.base = gain ? (b != null ? b : (s.pts.find(p => p.t >= x0) || s.pts[0]).v) : 0; }
+  // While zooming and panning, "gained" counts from where it did when the moving started (re-counting from each new
+  // left edge made every line jump: user-reported 2026-12-04 "it just loses the pos").
+  const bt = tlg.baseT != null ? tlg.baseT : x0;
+  for (const s of series) { const b = valueAt(s, bt); s.base = gain ? (b != null ? b : (s.pts.find(p => p.t >= bt) || s.pts[0]).v) : 0; }
   const pv = (s, v) => v - s.base;
   let lo = Infinity, hi = -Infinity;
   for (const s of series) {
@@ -3135,7 +3159,7 @@ function renderTimelineGraph() {
   }
   if (gain) { lo = Math.min(lo, 0); hi = Math.max(hi, 5); }
   if (!isFinite(lo)) { lo = 0; hi = 100; }
-  const pad = Math.max(2, (hi - lo) * 0.08); lo = Math.max(0, Math.floor(lo - pad)); hi = Math.ceil(hi + pad);
+  const pad = Math.max(2, (hi - lo) * 0.08); lo = gain ? Math.floor(lo - pad) : Math.max(0, Math.floor(lo - pad)); hi = Math.ceil(hi + pad);
   const X = t => L + (t - x0) / (x1 - x0) * (W - L - R), Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   let g = "";
   // A round step for about 5 lines (levels: 5, 10, 25...; wealth: 1K, 2.5M...).
@@ -3146,7 +3170,7 @@ function renderTimelineGraph() {
   for (const t of tlTicks(x0, x1, Math.max(3, Math.floor((W - L - R) / 110))))
     g += `<text x="${X(t)}" y="${H - 8}" class="tlg-ax" text-anchor="middle">${esc(tlFmtTime(t, x1 - x0))}</text>`;
   g += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="tlg-base"/>`;
-  g += `<clipPath id="tlgClip"><rect x="${L}" y="0" width="${W - L - R}" height="${H}"/></clipPath><g clip-path="url(#tlgClip)">`;
+  g += `<clipPath id="tlgClip"><rect x="${L}" y="0" width="${W - L - R}" height="${H - B}"/></clipPath><g clip-path="url(#tlgClip)">`;
   const marks = [];
   series.forEach((s, si) => {
     let d = "", prev = null;
@@ -3154,7 +3178,8 @@ function renderTimelineGraph() {
     d += `H${X(Math.min(now, x1 + (x1 - x0)))}`;
     g += s.quiet ? `<path class="tlg-line quiet" data-si="${si}" d="${d}" fill="none" stroke="#8b95a3" stroke-opacity=".28" stroke-width="1.2" stroke-linejoin="round"/>`
       : `<path class="tlg-line" data-si="${si}" d="${d}" fill="none" stroke="${s.color}" stroke-width="${series.length > 12 ? 2 : 2.5}" stroke-linejoin="round" stroke-linecap="round"/>`;
-    for (const e of s.quiet ? [] : s.marks) {
+    // Every line's achievements, the quiet (grey) lines' too (user-reported 2026-12-04: half the quests never showed).
+    for (const e of s.marks) {
       if (e.t < x0 || e.t > x1) continue;
       const v = valueAt(s, e.t); if (v == null) continue;
       marks.push({ s, si, e, cx: X(e.t), cy: Y(pv(s, v)) });
@@ -3162,23 +3187,28 @@ function renderTimelineGraph() {
   });
   // Each achievement as its icon in a ring of the player's colour (thicker for a server first).
   marks.sort((a, b) => tlRank(a.e) - tlRank(b.e));
-  for (const m of marks.slice(0, 80).reverse())
-    g += `<g class="tlg-mark" data-si="${m.si}"><circle cx="${m.cx}" cy="${m.cy}" r="11" fill="var(--card)" stroke="${m.s.color}" stroke-width="${m.e.first ? 3 : 1.8}"/>
+  for (const m of marks.slice(0, 300).reverse())
+    g += `<g class="tlg-mark" data-si="${m.si}"><circle cx="${m.cx}" cy="${m.cy}" r="11" fill="var(--card)" stroke="${m.s.quiet ? "#8b95a3" : m.s.color}" stroke-width="${m.e.first ? 3 : 1.8}"/>
       <image href="${tlIcon(m.e)}" x="${m.cx - 8}" y="${m.cy - 8}" width="16" height="16" preserveAspectRatio="xMidYMid meet"/></g>`;
-  // A short label over the most notable ones, only where it fits (never on top of another).
-  const placed = [];
-  for (const m of marks.slice(0, 40)) {
-    const text = tlShort(m.e); if (!text) continue;
-    const w = text.length * 6.2 + 8, x = Math.min(Math.max(m.cx - w / 2, L), W - R - w), y = m.cy - 30;
-    if (y < 2 || placed.some(p => x < p.x + p.w && p.x < x + w && Math.abs(p.y - y) < 15)) continue;
+  // A name by every icon that has room: above it, below it, or a row further out, never on another name or icon
+  // (user-reported 2026-12-04: the quest names were hidden; it was 14 names at most). Zooming in makes room for more.
+  const placed = [], icons = marks.slice(0, 300).map(m => ({ x: m.cx - 12, y: m.cy - 12, w: 24, h: 24 }));
+  const hits = (x, y, w) => placed.some(p => x < p.x + p.w && p.x < x + w && Math.abs(p.y - y) < 14)
+    || icons.some(i => x < i.x + i.w && i.x < x + w && y + 13 > i.y && y < i.y + i.h);
+  for (const m of marks.slice(0, 300)) {
+    let text = tlShort(m.e); if (!text) continue;
+    if (text.length > 28) text = text.slice(0, 27) + "…";
+    const w = text.length * 6.2 + 8, x = Math.min(Math.max(m.cx - w / 2, L), W - R - w);
+    const y = [m.cy - 30, m.cy + 14, m.cy - 45, m.cy + 29].find(y => y > 2 && y < H - B - 12 && !hits(x, y, w));
+    if (y == null) continue;
     placed.push({ x, y, w });
     g += `<text x="${x + w / 2}" y="${y + 11}" class="tlg-mlabel" data-si="${m.si}" text-anchor="middle">${esc(text)}</text>`;
-    if (placed.length >= 14) break;
+    if (placed.length >= 120) break;
   }
   g += `</g><line id="tlgCross" class="tlg-cross" y1="${T}" y2="${H - B}" style="display:none"/>`;
   // Every line's name and value at its right end, pushed apart so they don't overlap.
   const ends = series.map((s, si) => { if (s.quiet) return null; const v = valueAt(s, Math.min(x1, now)); return v == null ? null : { s, si, v, y: Y(pv(s, v)) }; })
-    .filter(Boolean).sort((a, b) => a.y - b.y).slice(0, 14);
+    .filter(Boolean).map(e => (e.y = Math.max(T, Math.min(H - B - 4, e.y)), e)).sort((a, b) => a.y - b.y).slice(0, 14);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
   const over = ends.length ? ends[ends.length - 1].y - (H - B - 4) : 0;
   if (over > 0) ends.forEach(e => e.y -= over);
@@ -3205,31 +3235,105 @@ function renderTimelineGraph() {
   svg.querySelectorAll(".tlg-end").forEach(n => { n.onmouseenter = () => focus(n.dataset.si); n.onmouseleave = () => focus(null); });
   box.querySelectorAll(".tlg-legend [data-player]").forEach(a => a.onclick = () => openJourney(a.dataset.player));
   tlgBindMetric(box);
-  // Zoom around a time; never wider than everything, never under 10 minutes.
-  const zoom = (factor, at) => {
-    const span = Math.min(full[1] - full[0], Math.max(600, (x1 - x0) * factor));
-    let a = at - (at - x0) * span / (x1 - x0); a = Math.max(full[0], Math.min(a, full[1] - span));
-    tlg.view = span >= full[1] - full[0] - 1 ? null : [a, a + span];
-    renderTimelineGraph();
+  // Redesigned (user-reported 2026-12-04: "even more messed up when I'm scrolling backward"): zooming and dragging move
+  // the time only, and the height always fits what's in view; the up-and-down zoom had no limits and lost its place.
+  // "Gained" keeps its start while a gesture lasts, then counts from the new left edge.
+  const span0 = full[1] - full[0];
+  const release = () => { if (!tlg.drag && !tlg.ovDrag && !tlg.pinch && tlg.baseT != null) { tlg.baseT = null; tlgRedraw(); } };
+  const settle = () => { clearTimeout(tlg.settle); tlg.settle = setTimeout(release, 350); };
+  const setView = (a, span) => {
+    span = Math.min(span0, Math.max(600, span));
+    a = Math.max(full[0], Math.min(a, full[1] - span));
+    tlg.view = span >= span0 - 1 ? null : [a, a + span];
+    if (tlg.baseT == null) tlg.baseT = bt;
+    settle(); tlgRedraw();
   };
-  const timeAt = clientX => { const r = svg.getBoundingClientRect(); return x0 + ((clientX - r.left) * W / r.width - L) / (W - L - R) * (x1 - x0); };
-  svg.onwheel = ev => { ev.preventDefault(); zoom(ev.deltaY < 0 ? 1 / 1.4 : 1.4, timeAt(ev.clientX)); };
-  svg.ondblclick = () => { tlg.view = null; renderTimelineGraph(); };
+  const zoom = (factor, at) => { const [v0, v1] = tlg.view || full; const span = (v1 - v0) * factor; setView(at - (at - v0) * span / (v1 - v0), span); };
+  const timeAt = clientX => { const [v0, v1] = tlg.view || full; const r = svg.getBoundingClientRect(); return v0 + ((clientX - r.left) * W / r.width - L) / (W - L - R) * (v1 - v0); };
+  // Smooth: the zoom follows how far the wheel or touchpad moved; sideways scrolling pans.
+  svg.onwheel = ev => {
+    ev.preventDefault();
+    const unit = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1;
+    const [v0, v1] = tlg.view || full;
+    if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return setView(v0 + ev.deltaX * unit / (W - L - R) * (v1 - v0), v1 - v0);
+    zoom(Math.exp(Math.max(-1, Math.min(1, ev.deltaY * unit * 0.002))), timeAt(ev.clientX));
+  };
+  svg.ondblclick = () => { tlg.view = null; tlg.baseT = null; renderTimelineGraph(true); };
   box.querySelectorAll(".tlg-zoom [data-z]").forEach(b => b.onclick = () => {
-    if (b.dataset.z === "reset") { tlg.view = null; return renderTimelineGraph(); }
-    zoom(b.dataset.z === "in" ? 1 / 1.6 : 1.6, (x0 + x1) / 2);
+    const z = b.dataset.z;
+    if (z === "all") { tlg.view = null; tlg.baseT = null; return renderTimelineGraph(true); }
+    if (z === "in" || z === "out") return zoom(z === "in" ? 1 / 1.6 : 1.6, (x0 + x1) / 2);
+    setView(full[1] - +z, +z);   // the latest day, week or month
   });
-  svg.onpointerdown = ev => { tlg.drag = { x: ev.clientX, view: [x0, x1] }; svg.setPointerCapture(ev.pointerId); };
-  svg.onpointerup = () => { tlg.drag = null; };
+  // The overview strip: everything, with the part in view boxed. Drag the box to move, its edges to resize, or click
+  // anywhere on the strip to jump there.
+  const ov = $("tlgOvSvg");
+  if (ov) {
+    const OH = 56, OW = W;
+    const OX = t => L + (t - full[0]) / span0 * (OW - L - R);
+    let o = `<rect x="${L}" y="2" width="${OW - L - R}" height="${OH - 4}" rx="6" class="tlg-ov-bg"/>`;
+    for (const s of series) {
+      if (s.quiet || !s.pts.length) continue;
+      let a = Infinity, b = -Infinity; for (const p of s.pts) { a = Math.min(a, p.v); b = Math.max(b, p.v); }
+      const oy = v => OH - 6 - (b > a ? (v - a) / (b - a) : 0.5) * (OH - 14);
+      let d = ""; s.pts.forEach((p, i) => { d += i ? `H${OX(p.t)}V${oy(p.v)}` : `M${OX(p.t)},${oy(p.v)}`; });
+      o += `<path d="${d}H${OX(full[1])}" fill="none" stroke="${s.color}" stroke-opacity=".75" stroke-width="1.3"/>`;
+    }
+    const wx0 = OX(x0), wx1 = Math.max(OX(x1), wx0 + 4);
+    o += `<rect x="${L}" y="2" width="${Math.max(0, wx0 - L)}" height="${OH - 4}" class="tlg-ov-shade"/><rect x="${wx1}" y="2" width="${Math.max(0, OW - R - wx1)}" height="${OH - 4}" class="tlg-ov-shade"/>`;
+    o += `<rect x="${wx0}" y="1" width="${wx1 - wx0}" height="${OH - 2}" rx="4" class="tlg-ov-win"/>`
+      + `<rect x="${wx0 - 2}" y="${OH / 2 - 9}" width="4" height="18" rx="2" class="tlg-ov-grip"/><rect x="${wx1 - 2}" y="${OH / 2 - 9}" width="4" height="18" rx="2" class="tlg-ov-grip"/>`;
+    for (const t of tlTicks(full[0], full[1], Math.max(2, Math.floor((OW - L - R) / 160))))
+      o += `<text x="${OX(t)}" y="${OH - 6}" class="tlg-ax tlg-ov-ax" text-anchor="middle">${esc(tlFmtTime(t, span0))}</text>`;
+    ov.setAttribute("viewBox", `0 0 ${OW} ${OH}`); ov.setAttribute("width", OW); ov.setAttribute("height", OH);
+    ov.innerHTML = o;
+    const ovTime = clientX => { const r = ov.getBoundingClientRect(); return full[0] + ((clientX - r.left) * OW / r.width - L) / (OW - L - R) * span0; };
+    const ovMode = clientX => {
+      const t = ovTime(clientX), [v0, v1] = tlg.view || full, edge = 8 / (OW - L - R) * span0;
+      return Math.abs(t - v0) < edge ? "left" : Math.abs(t - v1) < edge ? "right" : t > v0 && t < v1 ? "move" : "jump";
+    };
+    ov.onpointerdown = ev => {
+      ov.setPointerCapture(ev.pointerId);
+      let mode = ovMode(ev.clientX);
+      if (mode === "jump") { const [v0, v1] = tlg.view || full; setView(ovTime(ev.clientX) - (v1 - v0) / 2, v1 - v0); mode = "move"; }
+      tlg.ovDrag = { mode, t: ovTime(ev.clientX), view: (tlg.view || full).slice() };
+    };
+    ov.onpointermove = ev => {
+      const d = tlg.ovDrag;
+      if (!d) { const m = ovMode(ev.clientX); ov.style.cursor = m === "left" || m === "right" ? "ew-resize" : m === "move" ? "grab" : "pointer"; return; }
+      const dt = ovTime(ev.clientX) - d.t, [v0, v1] = d.view;
+      if (d.mode === "move") setView(v0 + dt, v1 - v0);
+      else if (d.mode === "left") { const a = Math.max(full[0], Math.min(v0 + dt, v1 - 600)); setView(a, v1 - a); }
+      else { const e = Math.min(full[1], Math.max(v1 + dt, v0 + 600)); setView(v0, e - v0); }
+    };
+    ov.onpointerup = ov.onpointercancel = () => { tlg.ovDrag = null; settle(); };
+  }
+  // Drag to pan; two fingers pinch to zoom (phones).
+  const touches = tlg.touches || (tlg.touches = new Map());
+  svg.onpointerdown = ev => {
+    touches.set(ev.pointerId, ev.clientX); svg.setPointerCapture(ev.pointerId);
+    if (touches.size === 2) {
+      const xs = [...touches.values()];
+      tlg.pinch = { d: Math.abs(xs[0] - xs[1]) || 1, view: (tlg.view || full).slice(), at: timeAt((xs[0] + xs[1]) / 2) }; tlg.drag = null;
+    } else tlg.drag = { x: ev.clientX, view: (tlg.view || full).slice() };
+  };
+  svg.onpointerup = svg.onpointercancel = ev => { touches.delete(ev.pointerId); tlg.drag = null; if (touches.size < 2) tlg.pinch = null; settle(); };
   const cross = svg.querySelector("#tlgCross");
   svg.onpointerleave = () => { if (!tlg.drag) { tip.style.display = "none"; cross.style.display = "none"; } };
   svg.onpointermove = ev => {
     const r = svg.getBoundingClientRect();
+    if (touches.has(ev.pointerId)) touches.set(ev.pointerId, ev.clientX);
+    if (tlg.pinch && touches.size === 2) {
+      const xs = [...touches.values()], d = Math.abs(xs[0] - xs[1]) || 1, pv0 = tlg.pinch.view;
+      const span = (pv0[1] - pv0[0]) * tlg.pinch.d / d;
+      setView(tlg.pinch.at - (tlg.pinch.at - pv0[0]) * span / (pv0[1] - pv0[0]), span);
+      return;
+    }
     if (tlg.drag) {
-      const dt = (ev.clientX - tlg.drag.x) * W / r.width / (W - L - R) * (tlg.drag.view[1] - tlg.drag.view[0]);
-      const span = tlg.drag.view[1] - tlg.drag.view[0];
-      const a = Math.max(full[0], Math.min(tlg.drag.view[0] - dt, full[1] - span));
-      if (Math.abs(ev.clientX - tlg.drag.x) > 2) { tlg.view = [a, a + span]; const keep = tlg.drag; renderTimelineGraph(); tlg.drag = keep; }
+      if (Math.abs(ev.clientX - tlg.drag.x) > 2) {
+        const span = tlg.drag.view[1] - tlg.drag.view[0];
+        setView(tlg.drag.view[0] - (ev.clientX - tlg.drag.x) * W / r.width / (W - L - R) * span, span);
+      }
       return;
     }
     const px = (ev.clientX - r.left) * W / r.width, py = (ev.clientY - r.top) * H / r.height;
@@ -3238,7 +3342,8 @@ function renderTimelineGraph() {
     cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.style.display = "";
     // The nearest dot within 12 px, else every line's total at that time.
     let best = null, bestD = 144;
-    for (const s of series) for (const e of s.quiet ? [] : s.marks) {
+    for (const s of series) for (const e of s.marks) {
+      if (e.t < x0 || e.t > x1) continue;
       const v = valueAt(s, e.t); if (v == null) continue;
       const d = (X(e.t) - px) ** 2 + (Y(pv(s, v)) - py) ** 2; if (d < bestD) { bestD = d; best = { s, e }; }
     }
