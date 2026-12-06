@@ -3450,12 +3450,12 @@ function downFor(secs) {
 function downText(dn) {
   if (!dn || !dn.why) return null;
   const f = downFor(dn.secs), since = f ? ` · for ${f}` : " · reconnecting…";
-  if (dn.why === "starting") return { cls: "updating", title: "Server starting up", detail: "Back in about a minute",
-    text: "Server starting up · back in about a minute", tip: "The game server is restarting. It comes back by itself in about a minute." };
-  if (dn.why === "busy") return { cls: "updating", title: "Server busy", detail: "Reconnecting",
-    text: "Server busy · reconnecting…", tip: "The game server is running but slow to answer right now. This reconnects by itself." };
-  if (dn.why === "stuck") return { cls: "off", title: "Server not responding", detail: `Not responding${since}`,
-    text: `Server not responding${since}`, tip: "The game server is running but has stopped responding. It needs a restart; your bots carry on when it's back. The forum still works." };
+  // Only Online, Offline or Updating (user-asked 2026-12-06); the reason after "Server offline".
+  if (dn.why === "starting") return { cls: "off", title: "Server offline", detail: "Starting up, back in about a minute",
+    text: "Server offline · starting up, back in about a minute", tip: "The game server is restarting. It comes back by itself in about a minute." };
+  if (dn.why === "busy") return null;
+  if (dn.why === "stuck") return { cls: "off", title: "Server offline", detail: `Not responding${since}`,
+    text: `Server offline · not responding${since}`, tip: "The game server is running but has stopped responding. It needs a restart; your bots carry on when it's back. The forum still works." };
   if (dn.why === "failed") return { cls: "off", title: "Server offline", detail: `An update failed${since}`,
     text: `Server offline · an update failed${since}`, tip: "A server update didn't work and the game is down until it's fixed. The forum still works." };
   return { cls: "off", title: "Server offline", detail: `Offline${since}`,
