@@ -2368,13 +2368,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"threads": [], "me": None, "error": "Couldn't reach the forum."})
         if url.path == "/api/news":
             # User-requested: the website's News in the hub too (zazuosu.com/osrs/api/news, cached a minute).
-            if time.time() - NEWS["at"] > 60:
+            # Signed in: the website's own answer says whether this account may write (the same one the web page uses;
+            # the hub's separate /api/me check left zazu without "Write a post" while the website had it, 2026-12-06).
+            if time.time() - NEWS["at"] > 60 or (zazuosu_token() and NEWS.get("adminAt", 0) < time.time() - 60):
                 try:
-                    NEWS["posts"] = (http("GET", NEWS_URL, timeout=8, auth=False) or {}).get("posts") or NEWS["posts"]
+                    got = website("GET", "api/news", timeout=8) if zazuosu_token() else (http("GET", NEWS_URL, timeout=8, auth=False) or {})
+                    NEWS["posts"] = got.get("posts") or NEWS["posts"]
                     NEWS["at"] = time.time()
+                    if "newsAdmin" in got:
+                        NEWS_ADMIN["value"] = bool(got["newsAdmin"])
+                        NEWS["adminAt"] = time.time()
                 except Exception:  # noqa: BLE001 - offline: the last ones
                     pass
-            return self.send(200, {"posts": NEWS["posts"], "newsAdmin": news_admin()})
+            return self.send(200, {"posts": NEWS["posts"], "newsAdmin": NEWS_ADMIN["value"] if zazuosu_token() else False})
         if url.path == "/api/hiscores":
             try:
                 return self.send(200, gw("GET", "/hiscores", timeout=10) or {})
