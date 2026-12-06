@@ -180,7 +180,8 @@ def server_updating():
     if time.time() - UPDATING["at"] > 15:
         UPDATING["at"] = time.time()
         try:
-            st = http("GET", "https://zazuosu.com/osrs/api/status", timeout=5, auth=False) or {}
+            # 10 s: the website waits up to 2 s on the stopping game; 5 s left the hub on "Server offline" mid-update (2026-12-06).
+            st = http("GET", "https://zazuosu.com/osrs/api/status", timeout=10, auth=False) or {}
             UPDATING["value"] = st.get("updating") or False
             UPDATING["online"] = st.get("online") is True
         except Exception:  # noqa: BLE001 - the website is down too: plain offline
@@ -199,11 +200,19 @@ def update_coming():
     if time.time() - COMING["at"] > 30:
         COMING["at"] = time.time()
         try:
-            st = http("GET", "https://zazuosu.com/osrs/api/status", timeout=5, auth=False) or {}
+            st = http("GET", "https://zazuosu.com/osrs/api/status", timeout=10, auth=False) or {}
             COMING["value"] = st.get("updateComing") or False
+            COMING["updating"] = st.get("updating") or False
         except Exception:  # noqa: BLE001 - the website is down: nothing to say
             COMING["value"] = False
+            COMING["updating"] = False
     return COMING["value"]
+
+
+def updating_while_online():
+    """The website's "updating" while the game still answers (it's saving everyone before the update's restart), from the
+    last update_coming() call: the pill says updating then, not online."""
+    return COMING.get("updating") or False
 
 
 def server_up_elsewhere():
@@ -1878,7 +1887,7 @@ class World:
             entry["xp"] = XP.report(name)
             characters.append(entry)
         overview = {
-            "online": True, "ms": ms, "updateComing": update_coming(), "main": main, "server": server_host(), "host": is_host(),
+            "online": True, "ms": ms, "updateComing": update_coming(), "updating": updating_while_online(), "main": main, "server": server_host(), "host": is_host(),
             "family": family, "familyReady": family_ready, "characters": characters, "autoClone": SETTINGS.get("auto_clone", False),
             "skills": family_state["stats"] if family_state else None,
             "bank": family_state["bank"] if family_state else None,

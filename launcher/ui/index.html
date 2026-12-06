@@ -3429,6 +3429,12 @@ function hiscoreGroups(hs, me) {
 
 // --- header, settings, setup -------------------------------------------------------------------
 // Same words as the web page's status pill (user-requested parity): online, updating (step, time left), offline.
+// The game still answering while the update stops it (saving everyone): told as updating, gold, not "online".
+function updatingText(u) {
+  const mins = Math.max(1, Math.ceil((u.left || 0) / 60));
+  return { text: `Server updating · ${u.phase || "Updating"} · ${u.left > 0 ? `~${mins} min left` : "almost done"}`,
+    tip: "A new version of Bot Scape is being installed. The server is down for about a minute or two; your bots carry on when it's back." };
+}
 function updateComingText(u) {
   const mins = Math.max(1, Math.ceil((u.left || 0) / 60)), down = Math.max(1, Math.round((u.down || 90) / 60));
   return { text: `Server update coming · restarts in ~${mins} min`,
@@ -3436,6 +3442,7 @@ function updateComingText(u) {
 }
 function serverStatus(d) {
   // An update being built while the game still runs (user-asked 2026-12-06): told before the restart, same words as the web page.
+  if (d && d.online && d.updating) return { cls: "on", soon: true, ...updatingText(d.updating) };
   if (d && d.online && d.updateComing) return { cls: "on", soon: true, ...updateComingText(d.updateComing) };
   if (!d || d.online) return { cls: "on", text: `Server online${d && d.ms != null ? ` · ${d.ms} ms` : ""}`, tip: "" };
   const up = d.updating;
