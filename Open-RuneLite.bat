@@ -22,8 +22,9 @@ if "%SERVER%"=="" set "SERVER=botscape.zazuosu.com"
 if not exist "%ROOT%tools\runelite\lib\botscape-injected-anyhost-client.jar" (
     "%PY%" "%ROOT%launcher\fetch_runelite.py"
 )
-rem A copy cloned from the BotScape-Client repository has the plugin's source only: build it (or download it).
-if not exist "%ROOT%tools\runelite\lib\botscape-plugin.jar" if exist "%ROOT%launcher\build_plugin.py" (
+rem A copy cloned from the BotScape-Client repository has the plugin's source only: build it (or download it), and
+rem again when an update changed that source (build_plugin.py checks; quick when nothing changed).
+if exist "%ROOT%launcher\build_plugin.py" if exist "%ROOT%client-plugin\src" (
     "%PY%" "%ROOT%launcher\build_plugin.py"
 )
 

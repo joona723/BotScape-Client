@@ -74,9 +74,48 @@ def download():
     JAR.write_bytes(data)
 
 
+# The source the jar was last made from (a hash of client-plugin/src and res), next to the jar. A git clone updates the
+# source with every hub update; the jar was only made when missing, so clones kept the plugin they were installed with
+# (user-reported 2026-12-06: the client didn't reopen itself after an update; its plugin was days old).
+STAMP = JAR.with_suffix(".src-hash")
+
+
+def source_hash():
+    import hashlib
+    h = hashlib.sha1()
+    for base in (SRC, RES):
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if path.is_file():
+                h.update(path.relative_to(ROOT).as_posix().encode())
+                h.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()
+
+
 def main():
+    # Up to date: the jar is there and made from this source (a download install has no source: its jar comes with the
+    # hub's updates).
+    current = source_hash() if SRC.is_dir() else None
     if JAR.exists() and "--force" not in sys.argv:
-        return 0
+        if current is None:
+            return 0
+        try:
+            if STAMP.read_text(encoding="utf-8").strip() == current:
+                return 0
+        except OSError:
+            pass
+        print("The plugin's source changed since the plugin was made: making it again.")
+    result = make()
+    if result == 0 and current is not None:
+        try:
+            STAMP.write_text(current, encoding="utf-8")
+        except OSError:
+            pass
+    return result
+
+
+def make():
     if not any(LIB.glob("*.jar")):
         print("The game client isn't downloaded yet (run launcher/fetch_runelite.py first).")
         return 1

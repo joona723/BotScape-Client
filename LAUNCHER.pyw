@@ -2094,12 +2094,32 @@ CLIENT_SETUP = {"text": ""}
 CLIENT_LIB = ROOT / "tools" / "runelite" / "lib"
 
 
+def plugin_source_changed():
+    """A git clone's plugin source differs from what its plugin jar was made from (launcher/build_plugin.py's stamp)."""
+    src = ROOT / "client-plugin" / "src"
+    if not src.is_dir():
+        return False
+    try:
+        sys.path.insert(0, str(ROOT / "launcher"))
+        import build_plugin
+        stamp = build_plugin.STAMP.read_text(encoding="utf-8").strip() if build_plugin.STAMP.exists() else ""
+        return stamp != build_plugin.source_hash()
+    except Exception:  # noqa: BLE001 - can't tell: leave the plugin as it is
+        return False
+    finally:
+        if sys.path and sys.path[0] == str(ROOT / "launcher"):
+            sys.path.pop(0)
+
+
 def prepare_client():
     """Download RuneLite and make the Bot Scape plugin if they're missing, showing progress. False if it failed."""
     steps = []
     if not (CLIENT_LIB / "botscape-injected-anyhost-client.jar").exists():
         steps.append(("fetch_runelite.py", "Downloading the game client"))
-    if not (CLIENT_LIB / "botscape-plugin.jar").exists() and (ROOT / "launcher" / "build_plugin.py").exists():
+    # Missing, or a git clone whose plugin source changed with an update (build_plugin.py compares its stamp; a clone
+    # kept the plugin it was installed with, 2026-12-06).
+    if (ROOT / "launcher" / "build_plugin.py").exists() and (not (CLIENT_LIB / "botscape-plugin.jar").exists()
+                                                             or plugin_source_changed()):
         steps.append(("build_plugin.py", "Making the Bot Scape plugin"))
     if not steps:
         return True
