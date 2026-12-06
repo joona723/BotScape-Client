@@ -185,8 +185,14 @@ def server_updating():
             UPDATING["value"] = st.get("updating") or False
             UPDATING["online"] = st.get("online") is True
         except Exception:  # noqa: BLE001 - the website is down too: plain offline
-            UPDATING["value"] = False
+            # ...unless it said "updating" under 2 min ago: one slow answer mid-update flipped the hub to "Server
+            # offline" (user-reported 2026-12-06). The website itself restarts for a few seconds on some pushes.
+            if not (UPDATING["value"] and time.time() - UPDATING.get("seen", 0) < 120):
+                UPDATING["value"] = False
             UPDATING["online"] = False
+            return UPDATING["value"]
+        if UPDATING["value"]:
+            UPDATING["seen"] = time.time()
     return UPDATING["value"]
 
 

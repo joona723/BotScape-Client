@@ -3446,12 +3446,7 @@ function serverStatus(d) {
   if (d && d.online && d.updateComing) return { cls: "on", soon: true, ...updateComingText(d.updateComing) };
   if (!d || d.online) return { cls: "on", text: `Server online${d && d.ms != null ? ` · ${d.ms} ms` : ""}`, tip: "" };
   const up = d.updating;
-  if (up) {
-    const mins = Math.max(1, Math.ceil((up.left || 0) / 60));
-    const pct = Math.min(97, Math.round(100 * (up.elapsed || 0) / Math.max(1, up.expected || 300)));
-    return { cls: "updating", text: `Server updating · ${up.phase || "Updating"} · ${up.left > 0 ? `~${mins} min left` : "almost done"}`,
-      tip: `A new version of Bot Scape is being installed (${pct}%). Scripts and clients carry on when it's back.` };
-  }
+  if (up) return { cls: "updating", ...updatingText(up) };
   // The hub's own sign-in to the server is still going (a few seconds at start): not the server being down.
   if (d.signingIn) return { cls: "updating", text: "Signing in…", tip: "Signing in to the Bot Scape server with your zazuosu account." };
   // The server is up (the website sees it), only this PC isn't getting the hub's answers: not "offline" (forum-reported
