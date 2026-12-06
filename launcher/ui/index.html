@@ -168,6 +168,8 @@
   .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
   .pill.on { color: #7fdca2; border-color: var(--green-dim); }
   .pill.on .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .pill.on.soon { color: #f0c46a; border-color: #5c4a20; }
+  .pill.on.soon .dot { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
   .pill.off { color: #f0938d; border-color: #5c2a27; }
   .pill.off .dot { background: var(--red); }
   .pill.updating { color: #f0c46a; border-color: #5c4a20; }
@@ -3427,7 +3429,14 @@ function hiscoreGroups(hs, me) {
 
 // --- header, settings, setup -------------------------------------------------------------------
 // Same words as the web page's status pill (user-requested parity): online, updating (step, time left), offline.
+function updateComingText(u) {
+  const mins = Math.max(1, Math.ceil((u.left || 0) / 60)), down = Math.max(1, Math.round((u.down || 90) / 60));
+  return { text: `Server update coming · restarts in ~${mins} min`,
+    tip: `A new version of Bot Scape is being built. The server restarts in about ${mins} min and is down for about ${down} min; scripts and clients carry on when it's back.` };
+}
 function serverStatus(d) {
+  // An update being built while the game still runs (user-asked 2026-12-06): told before the restart, same words as the web page.
+  if (d && d.online && d.updateComing) return { cls: "on", soon: true, ...updateComingText(d.updateComing) };
   if (!d || d.online) return { cls: "on", text: `Server online${d && d.ms != null ? ` · ${d.ms} ms` : ""}`, tip: "" };
   const up = d.updating;
   if (up) {
@@ -3456,7 +3465,7 @@ function renderHeader() {
   $("mainName").textContent = data.main ? "· " + data.main : "";
   const pill = $("serverPill");
   const v = serverStatus(data);
-  pill.className = "pill " + v.cls;
+  pill.className = "pill " + v.cls + (v.soon ? " soon" : "");
   $("serverText").textContent = v.text; pill.title = v.tip;
   $("clientBtn").innerHTML = `<img src="/play-16.png" alt="" style="filter:brightness(0)">Play ${esc(selected || data.main || "")}`;
   // Embedded in the Zazuosu launcher: it shows the brand and owns sign-in (zazuosu account).

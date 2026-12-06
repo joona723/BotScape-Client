@@ -189,6 +189,23 @@ def server_updating():
     return UPDATING["value"]
 
 
+COMING = {"at": 0.0, "value": False}
+
+
+def update_coming():
+    """While the game server answers: is an update being built ({left, down} seconds, from the website's status, which
+    reads the server PC's update marker), asked at most every 30 s. User-asked 2026-12-06: the hub tells players before
+    the game restarts for an update, like the web page."""
+    if time.time() - COMING["at"] > 30:
+        COMING["at"] = time.time()
+        try:
+            st = http("GET", "https://zazuosu.com/osrs/api/status", timeout=5, auth=False) or {}
+            COMING["value"] = st.get("updateComing") or False
+        except Exception:  # noqa: BLE001 - the website is down: nothing to say
+            COMING["value"] = False
+    return COMING["value"]
+
+
 def server_up_elsewhere():
     """Whether the website (next to the game server) sees the server up, from the last server_updating() call. Forum-
     reported 2026-12-03: the hub said 'Server offline' and covered the screen while players could log in and play: their
@@ -1861,7 +1878,7 @@ class World:
             entry["xp"] = XP.report(name)
             characters.append(entry)
         overview = {
-            "online": True, "ms": ms, "main": main, "server": server_host(), "host": is_host(),
+            "online": True, "ms": ms, "updateComing": update_coming(), "main": main, "server": server_host(), "host": is_host(),
             "family": family, "familyReady": family_ready, "characters": characters, "autoClone": SETTINGS.get("auto_clone", False),
             "skills": family_state["stats"] if family_state else None,
             "bank": family_state["bank"] if family_state else None,
