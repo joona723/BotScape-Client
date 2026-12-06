@@ -1,6 +1,9 @@
 package net.runelite.client.plugins.botscape;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.inject.Inject;
@@ -639,6 +642,7 @@ public class BotScapePlugin extends Plugin
 			case LOGGED_IN:
 				autoLogin = false;
 				reconnecting = false;
+				rememberCacheVersion();
 				restoreDisplaySettings();
 				// The panels are for the group this client was opened for (see BotScapeData.foreign).
 				data.loggedIn(client.getUsername());
@@ -718,6 +722,7 @@ public class BotScapePlugin extends Plugin
 		{
 			// The login failed (server still restarting?): try again in a few seconds.
 			retries++;
+			checkForNewCache();
 			long at = System.currentTimeMillis() + RETRY_MILLIS;
 			clientThread.invokeLater(() ->
 			{
@@ -734,6 +739,100 @@ public class BotScapePlugin extends Plugin
 				return true;
 			});
 		}
+	}
+
+	// --- reopening after an update that changed the game files (user-requested 2026-12-06) ------------
+	// The client loads the game cache once, when it opens. When a server update changes the cache, the login refuses
+	// the old one ("RuneScape has been updated") and the player had to restart the client. Now: the cache version is
+	// noted at every login (it matches what this client loaded), and while logging back in after a lost connection the
+	// server's version is checked; a new one reopens the client (same settings, its scripts carried over).
+
+	/** The server's cache version when this client last logged in: the cache this client has. */
+	private volatile String loadedCache;
+	private volatile long cacheCheckedAt;
+	private volatile boolean reopening;
+
+	private void rememberCacheVersion()
+	{
+		Thread t = new Thread(() ->
+		{
+			String v = Gateway.cacheVersion();
+			if (v != null)
+			{
+				loadedCache = v;
+			}
+		}, "botscape-cache-version");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private void checkForNewCache()
+	{
+		long now = System.currentTimeMillis();
+		if (reopening || loadedCache == null || now - cacheCheckedAt < 15_000)
+		{
+			return;
+		}
+		cacheCheckedAt = now;
+		Thread t = new Thread(() ->
+		{
+			String v = Gateway.cacheVersion();
+			if (v == null || v.equals(loadedCache) || reopening)
+			{
+				return;
+			}
+			log.info("Bot Scape: the server's game files changed ({} -> {}): reopening the client", loadedCache, v);
+			reopen();
+		}, "botscape-cache-check");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	/** Starts a new client with this one's Java, settings and arguments, then closes this one. */
+	private void reopen()
+	{
+		List<String> cmd = new ArrayList<>();
+		String exe = System.getProperty("os.name", "").toLowerCase().contains("win") ? "javaw.exe" : "java";
+		Path javaExe = Path.of(System.getProperty("java.home"), "bin", exe);
+		cmd.add(Files.exists(javaExe) ? javaExe.toString() : Path.of(System.getProperty("java.home"), "bin", "java").toString());
+		cmd.addAll(java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
+		cmd.add("-cp");
+		cmd.add(System.getProperty("java.class.path"));
+		String command = System.getProperty("sun.java.command", "").strip();
+		if (command.isEmpty() || command.endsWith(".jar"))
+		{
+			log.warn("Bot Scape: can't tell how this client was started; restart it to play on");
+			reopening = true;   // said once
+			return;
+		}
+		cmd.addAll(Arrays.asList(command.split(" ")));
+		reopening = true;
+		// The new client needs the server's client config (RuneLite stops with a fatal error without it).
+		for (int i = 0; i < 60 && !Gateway.answers(Gateway.configBase() + "/jav_config.ws"); i++)
+		{
+			try
+			{
+				Thread.sleep(5000);
+			}
+			catch (InterruptedException e)
+			{
+				return;
+			}
+		}
+		try
+		{
+			scripts.stopForReopen();
+			// Its output goes nowhere: this client's pipes close with it.
+			new ProcessBuilder(cmd).directory(Path.of(System.getProperty("user.dir")).toFile())
+				.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+		}
+		catch (IOException e)
+		{
+			log.warn("Bot Scape: couldn't reopen the client: {}", e.toString());
+			reopening = false;
+			return;
+		}
+		System.exit(0);
 	}
 
 	private static final int MAX_RETRIES = 180;   // 15 minutes: a server update takes about 5

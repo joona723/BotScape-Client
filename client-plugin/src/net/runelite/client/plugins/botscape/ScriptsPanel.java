@@ -289,12 +289,32 @@ class ScriptsPanel extends PluginPanel
 		return out.toString();
 	}
 
+	/** Set when the client reopens itself after an update: its scripts carry on in the new client. */
+	private volatile boolean reopening;
+
 	void shutdown()
 	{
 		ticker.stop();
 		watcher.stop();
-		running.keySet().forEach(this::forget);
+		if (!reopening)
+		{
+			running.keySet().forEach(this::forget);
+		}
 		running.values().forEach(r -> r.process.destroy());
+	}
+
+	/**
+	 * The client is reopening itself (the server's game files changed): the scripts stop but stay remembered, so the
+	 * new client continues them once it's logged in (continueAfterUpdate).
+	 */
+	void stopForReopen()
+	{
+		reopening = true;
+		for (Running r : running.values())
+		{
+			r.process.descendants().forEach(ProcessHandle::destroy);
+			r.process.destroy();
+		}
 	}
 
 	// --- carrying a script over an update (user-requested) -----------------------------------

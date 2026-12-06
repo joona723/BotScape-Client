@@ -94,6 +94,26 @@ final class Gateway {
         return Json.parse(HTTP.send(req, HttpResponse.BodyHandlers.ofString()).body());
     }
 
+    /** The server's game cache version (public GET /version), or null when the server doesn't answer. */
+    static String cacheVersion() {
+        try {
+            String v = str(map(getUrl(BASE + "/version")).get("cache"));
+            return v.isEmpty() ? null : v;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** True when the url answers 200 (any body). */
+    static boolean answers(String url) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5)).GET().build();
+            return HTTP.send(req, HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** A POST to any url (the map server's /api/running and /api/stop). */
     static Object postUrl(String url, Map<String, ?> body) throws Exception {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(3))
