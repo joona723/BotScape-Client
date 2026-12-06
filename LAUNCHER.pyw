@@ -171,6 +171,23 @@ def website(method, path, body=None, timeout=10):
 
 
 UPDATING = {"at": 0.0, "value": False}
+# The website's list of Bot Scape's parts, online or not (game, bots & hub, sign-in, live map, website), from its status
+# (web_portal.py service_parts). User-asked 2026-12-06: the hub tells which parts are online, like the website.
+PARTS = {"value": None, "siteDown": False}
+
+
+def note_parts(st):
+    """Keeps the parts list from a website status answer (st), or None: the website didn't answer."""
+    if st is None:
+        PARTS["siteDown"] = True
+        return
+    PARTS["siteDown"] = False
+    if isinstance(st.get("parts"), list):
+        PARTS["value"] = st["parts"]
+
+
+def hub_parts():
+    return {"parts": PARTS["value"], "siteDown": PARTS["siteDown"]}
 
 
 def server_updating():
@@ -182,11 +199,13 @@ def server_updating():
         try:
             # 10 s: the website waits up to 2 s on the stopping game; 5 s left the hub on "Server offline" mid-update (2026-12-06).
             st = http("GET", "https://zazuosu.com/osrs/api/status", timeout=10, auth=False) or {}
+            note_parts(st)
             UPDATING["value"] = st.get("updating") or False
             UPDATING["online"] = st.get("online") is True
             # Why it's down when it isn't an update (starting, stuck, offline for N min): the website's down_reason().
             UPDATING["down"] = st.get("down") if st.get("online") is False else None
         except Exception:  # noqa: BLE001 - the website is down too: plain offline
+            note_parts(None)
             UPDATING["down"] = None
             # ...unless it said "updating" under 2 min ago: one slow answer mid-update flipped the hub to "Server
             # offline" (user-reported 2026-12-06). The website itself restarts for a few seconds on some pushes.
@@ -210,9 +229,11 @@ def update_coming():
         COMING["at"] = time.time()
         try:
             st = http("GET", "https://zazuosu.com/osrs/api/status", timeout=10, auth=False) or {}
+            note_parts(st)
             COMING["value"] = st.get("updateComing") or False
             COMING["updating"] = st.get("updating") or False
         except Exception:  # noqa: BLE001 - the website is down: nothing to say
+            note_parts(None)
             COMING["value"] = False
             COMING["updating"] = False
     return COMING["value"]
@@ -1830,7 +1851,7 @@ class World:
                 with self.lock:
                     self.data = {"online": False, "updating": updating, "embedded": EMBEDDED, "signingIn": signing_in,
                                  "serverUp": up_elsewhere, "down": None if updating or up_elsewhere else UPDATING.get("down"),
-                                 "zazuosu": {k: ZAZUOSU[k] for k in ("status", "error")}}
+                                 "zazuosu": {k: ZAZUOSU[k] for k in ("status", "error")}, **hub_parts()}
             return
         self.misses = 0
         ms = int((time.time() - start) * 1000)
@@ -1888,7 +1909,8 @@ class World:
                                   "runEnergy": p.get("runEnergy"), "stats": state["stats"],
                                   "inventory": state.get("inventory", []), "equipment": state.get("equipment", []),
                                   # The Character tab's quest list (user-requested), like the web page's.
-                                  "quests": [{k: q.get(k) for k in ("name", "status", "quest_points")}
+                                  "quests": [{k: q.get(k) for k in ("name", "status", "quest_points", "members", "difficulty", "difficulty_rank",
+                                                                "length", "length_rank", "released", "miniquest")}
                                              for q in (state.get("quests") or {}).get("list", [])],
                                   "collection": state.get("collection")})
                     XP.update(name, state["stats"])
@@ -1896,7 +1918,7 @@ class World:
             entry["xp"] = XP.report(name)
             characters.append(entry)
         overview = {
-            "online": True, "ms": ms, "updateComing": update_coming(), "updating": updating_while_online(), "main": main, "server": server_host(), "host": is_host(),
+            "online": True, "ms": ms, "updateComing": update_coming(), "updating": updating_while_online(), **hub_parts(), "main": main, "server": server_host(), "host": is_host(),
             "family": family, "familyReady": family_ready, "characters": characters, "autoClone": SETTINGS.get("auto_clone", False),
             "skills": family_state["stats"] if family_state else None,
             "bank": family_state["bank"] if family_state else None,

@@ -555,6 +555,22 @@
     background: #000; border: 1px solid #5b4f3d; box-shadow: none; padding: 0; line-height: 1.15;
     color: #ffff00; font: 700 11px Tahoma, Verdana, sans-serif; text-shadow: 1px 1px 0 #000; }
   /* A quest's journal (user-requested): the game's parchment page, dark red title, dark blue text. */
+  /* The quest list's sort order (user-asked 2026-12-06: "like in osrs, a clean dropdown ... only what order we show the
+     quests"): one drop-down in the game's brown and orange. The same in the map, the hub and the website. */
+  .ql-bar { position: relative; padding: 3px 4px 6px; }
+  .ql-drop { display: inline-flex; align-items: center; gap: 5px; background: #3e3529; color: #ff981f; border: 1px solid #5a4d3c;
+    border-radius: 4px; padding: 2px 8px; font: 12px system-ui, sans-serif; cursor: pointer; text-shadow: 1px 1px 0 #000;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+  .ql-drop b { color: #ffff00; font-weight: 600; }
+  .ql-drop:hover, .ql-drop.open { border-color: #8a7350; background: #4a3f30; }
+  .ql-caret { font-size: 10px; color: #c8b28a; }
+  .ql-menu { position: absolute; top: calc(100% - 3px); left: 4px; z-index: 50; min-width: 150px; padding: 3px; background: #2b251d;
+    border: 1px solid #5a4d3c; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.55); }
+  .ql-item { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 3px; padding: 4px 8px;
+    color: #ff981f; font: 12px system-ui, sans-serif; cursor: pointer; text-shadow: 1px 1px 0 #000; }
+  .ql-item:hover { background: #4a3f30; color: #fff; }
+  .ql-item.on { color: #ffff00; }
+  .ql-item.on::before { content: "✓ "; }
   .qt-list .q[data-quest] { cursor: pointer; }
   .journal-back { position: fixed; inset: 0; z-index: 3000; background: #0008; display: grid; place-items: center; }
   .journal { position: relative; width: min(520px, 92vw); max-height: 80vh; display: flex; flex-direction: column;
@@ -955,6 +971,21 @@
   .qrow .qst { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid currentColor; }
   .qrow .qst.done { color: #6fcf7f; } .qrow .qst.started { color: var(--gold, #d6a84a); }
   .qrow .qnote { flex-basis: 100%; font-size: 11.5px; color: var(--muted, #8b919c); padding-left: 24px; line-height: 1.4; }
+  /* Bot Scape's parts, online or not: the status pill's panel (same in the hub and on the website) */
+  #serverPill, #siStatus { cursor: pointer; }
+  .parts-pop { position: fixed; z-index: 9999; width: min(320px, calc(100vw - 16px)); padding: 10px; border-radius: 12px;
+    background: #15181d; border: 1px solid #2a2f37; box-shadow: 0 10px 30px rgba(0,0,0,.45); color: #e6e8eb; font-size: 13px; }
+  .parts-title { font-weight: 700; padding: 2px 4px 8px; color: #8b919c; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .parts-empty { padding: 4px; color: #8b919c; }
+  .part { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center; padding: 7px 4px; border-top: 1px solid #22262d; }
+  .part b { display: block; font-weight: 600; }
+  .part small { display: block; color: #8b919c; font-size: 11.5px; margin-top: 1px; }
+  .part .dot { width: 8px; height: 8px; border-radius: 50%; background: #5d6470; }
+  .part.on .dot { background: #3fb96b; } .part.off .dot { background: #e05a52; }
+  .part.slow .dot, .part.updating .dot { background: #e0a83a; }
+  .part-state { font-size: 11.5px; font-weight: 700; color: #8b919c; }
+  .part.on .part-state { color: #3fb96b; } .part.off .part-state { color: #e05a52; }
+  .part.slow .part-state, .part.updating .part-state { color: #e0a83a; }
 </style>
 </head>
 <body>
@@ -963,7 +994,7 @@
   <header>
     <div class="brand"><img id="logo" src="/brand/hub-32.png" alt=""><span class="name">BOTSCAPE HUB</span>
       <span class="who" id="mainName"></span></div>
-    <span class="pill" id="serverPill"><span class="dot"></span><span id="serverText">Connecting…</span></span>
+    <span class="pill" id="serverPill" onclick="toggleParts(this, event)"><span class="dot"></span><span id="serverText">Connecting…</span></span>
     <button class="btn gold small" id="updateBtn" style="display:none" title="Installs the new version and opens Bot Scape again (running scripts stop)"></button>
     <div class="spacer"></div>
     <button class="btn" id="folderBtn" title="Open the scripts folder"><img src="/open-client-16.png" alt="">Scripts folder</button>
@@ -2384,12 +2415,56 @@ function renderSkills() {
 // The Character tab as equal panels (user-requested): Inventory, Worn equipment and Skills on the first row,
 // Quest List and Collection Log on the second. Each panel is redrawn only when its
 // own contents change (user-reported: the inventory flickered every second with the xp clock).
+// The quest list's sort order (user-asked 2026-12-06: "show the quest buttons like they are in osrs, like a clean
+// dropdown ... only need in what order we show the quests"): one drop-down, no filters. The facts come from the cache's
+// quest table (the game server's QuestMeta). The same code in the live map, the hub and the website; the choice is
+// remembered. The open/closed state is kept here, so the list redrawing every few seconds doesn't close it.
+const QL_SORTS = [["name", "Name"], ["progress", "Progress"], ["free", "Free first"], ["released", "Release date"],
+  ["difficulty", "Difficulty"], ["length", "Length"]];
+let qlView = { sort: "name" }, qlOpen = false;
+try {
+  const saved = JSON.parse(localStorage.getItem("questListView") || "{}");
+  if (QL_SORTS.some(([v]) => v === saved.sort)) qlView.sort = saved.sort;
+} catch (e) { /* no storage */ }
+function qlSet(v) {
+  qlView.sort = v; qlOpen = false;
+  try { localStorage.setItem("questListView", JSON.stringify(qlView)); } catch (e) { /* no storage */ }
+  qlRedraw();
+}
+function qlToggle(e) { e.stopPropagation(); qlOpen = !qlOpen; qlRedraw(); }
+document.addEventListener("click", () => { if (qlOpen) { qlOpen = false; qlRedraw(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && qlOpen) { qlOpen = false; qlRedraw(); } });
+function qlApply(qs, isDone, isStarted) {
+  const key = { progress: q => isDone(q) ? 2 : isStarted(q) ? 0 : 1, free: q => q.members ? 1 : 0,
+    released: q => q.released || "9999", difficulty: q => q.difficulty_rank ?? 99, length: q => q.length_rank ?? 99 }[qlView.sort];
+  return qs.sort((a, b) => {
+    if (key) { const x = key(a), y = key(b); if (x < y) return -1; if (x > y) return 1; }
+    return a.name.localeCompare(b.name);
+  });
+}
+function qlBar() {
+  const label = (QL_SORTS.find(([v]) => v === qlView.sort) || QL_SORTS[0])[1];
+  return `<div class="ql-bar"><button class="ql-drop${qlOpen ? " open" : ""}" onclick="qlToggle(event)" title="The order of the quests">` +
+    `Sort: <b>${label}</b><span class="ql-caret">▼</span></button>` +
+    (qlOpen ? `<div class="ql-menu" onclick="event.stopPropagation()">` + QL_SORTS.map(([v, l]) =>
+      `<button class="ql-item${v === qlView.sort ? " on" : ""}" onclick="qlSet('${v}')">${l}</button>`).join("") + `</div>` : "") + `</div>`;
+}
+function qlFacts(q) {
+  return [q.miniquest ? "Miniquest" : null, q.members == null ? null : q.members ? "Members" : "Free", q.difficulty, q.length,
+    q.released ? "released " + q.released : null].filter(Boolean).join(" · ");
+}
+let qlLast = null;
+function qlRedraw() {
+  const el = document.querySelector(".p-quests");
+  if (el && qlLast) el.innerHTML = questPanel(...qlLast);
+}
 function questPanel(quests, who) {
   if (!quests || !quests.length) return "";
+  qlLast = [quests, who];
   const points = quests.reduce((t, q) => t + (q.status === "done" ? q.quest_points || 0 : 0), 0);
   const max = quests.reduce((t, q) => t + (q.quest_points || 0), 0);
-  return `<div class="panel opanel"><div class="panel-title">Quest List<span>${points}/${max} QP</span></div><div class="ob qt-list">`
-    + quests.map(q => `<div class="q ${esc(q.status || "")}" data-quest="${esc(q.name)}" data-who="${esc(who || "")}" title="${esc(q.name)}: ${q.status === "done" ? "completed" : q.status === "started" ? "started" : "not started"} · ${q.quest_points || 0} QP. Click for the journal">${esc(q.name)}</div>`).join("")
+  return `<div class="panel opanel"><div class="panel-title">Quest List<span>${points}/${max} QP</span></div>${qlBar()}<div class="ob qt-list">`
+    + qlApply(quests.slice(), q => q.status === "done", q => q.status === "started").map(q => `<div class="q ${esc(q.status || "")}" data-quest="${esc(q.name)}" data-who="${esc(who || "")}" title="${esc(q.name)}: ${q.status === "done" ? "completed" : q.status === "started" ? "started" : "not started"} · ${q.quest_points || 0} QP${qlFacts(q) ? " · " + esc(qlFacts(q)) : ""}. Click for the journal">${esc(q.name)}</div>`).join("")
     + `</div></div>`;
 }
 const JOURNAL_API = "/api/quest-journal";
@@ -3461,11 +3536,74 @@ function downText(dn) {
   return { cls: "off", title: "Server offline", detail: `Offline${since}`,
     text: `Server offline${since}`, tip: "The game server isn't running. It usually restarts by itself within a minute. The forum still works." };
 }
+// Bot Scape's parts, online or not (user-asked 2026-12-06, after the gateway jammed while the game ran: "the hub tells
+// what parts are online / offline. So we dont get confusion to players! dont show the ports"). The website checks them
+// (web_portal.py service_parts) and the hub shows the same list. Click the status pill to see it. Same in the hub and
+// on the website.
+const PART_WORD = { on: "Online", slow: "Slow", off: "Offline", updating: "Updating", unknown: "Unknown" };
+let partsLast = null, partsAnchor = null;
+function partsDown(parts) { return (parts || []).filter(p => p.state === "off" || p.state === "slow"); }
+function partsNote(parts) {
+  const down = partsDown(parts);
+  if (!down.length) return "";
+  return down.length > 2 ? `${down.length} parts down` : down.map(p => `${p.name} ${p.state === "slow" ? "slow" : "down"}`).join(", ");
+}
+function partsHtml(parts) {
+  const clean = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  if (!parts || !parts.length) return `<div class="parts-title">Bot Scape</div><div class="parts-empty">Can't check the parts right now. Trying again…</div>`;
+  return `<div class="parts-title">Bot Scape's parts</div>` + parts.map(p =>
+    `<div class="part ${clean(p.state)}"><span class="dot"></span><div><b>${clean(p.name)}</b><small>${clean(p.note)}</small></div>` +
+    `<span class="part-state">${PART_WORD[p.state] || clean(p.state)}</span></div>`).join("");
+}
+function showParts(parts) {
+  partsLast = parts;
+  const pop = document.getElementById("partsPop");
+  if (pop && !pop.hidden) pop.innerHTML = partsHtml(parts);
+}
+function toggleParts(anchor, e) {
+  if (e) e.stopPropagation();
+  let pop = document.getElementById("partsPop");
+  if (!pop) {
+    pop = document.createElement("div"); pop.id = "partsPop"; pop.className = "parts-pop"; pop.hidden = true;
+    pop.onclick = ev => ev.stopPropagation();
+    document.body.appendChild(pop);
+    document.addEventListener("click", () => { pop.hidden = true; });
+    document.addEventListener("keydown", ev => { if (ev.key === "Escape") pop.hidden = true; });
+  }
+  if (!pop.hidden && partsAnchor === anchor) { pop.hidden = true; return; }
+  partsAnchor = anchor;
+  pop.innerHTML = partsHtml(partsLast);
+  pop.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  pop.style.top = `${Math.round(r.bottom + 6)}px`;
+  pop.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)))}px`;
+}
+// The hub's view of the parts: the website's list, and what this PC sees itself (it reaches the bots directly; when the
+// website doesn't answer, the other parts can't be checked from here).
+function hubParts(d) {
+  if (!d) return null;
+  let parts = Array.isArray(d.parts) ? d.parts.map(p => ({ ...p })) : null;
+  if (d.siteDown) {
+    parts = (parts || [{ id: "game", name: "Game" }, { id: "bots", name: "Bots & hub" }, { id: "signin", name: "Sign-in" },
+      { id: "map", name: "Live map" }, { id: "web", name: "Website & forum" }]).map(p =>
+      p.id === "web" ? { ...p, state: "off", note: "Can't be reached from this PC" }
+        : p.id === "bots" ? p : { ...p, state: "unknown", note: "Can't check while the website doesn't answer" });
+  }
+  if (!parts) return null;
+  const bots = parts.find(p => p.id === "bots");
+  if (bots && d.online === true && bots.state !== "updating") Object.assign(bots, { state: "on", note: "Scripts, your group and the hub work" });
+  else if (bots && d.online === false && !d.signingIn && !d.updating) Object.assign(bots, { state: "off", note: "This PC can't reach your characters right now" });
+  return parts;
+}
 function serverStatus(d) {
   // An update being built while the game still runs (user-asked 2026-12-06): told before the restart, same words as the web page.
   if (d && d.online && d.updating) return { cls: "on", soon: true, ...updatingText(d.updating) };
   if (d && d.online && d.updateComing) return { cls: "on", soon: true, ...updateComingText(d.updateComing) };
-  if (!d || d.online) return { cls: "on", text: `Server online${d && d.ms != null ? ` · ${d.ms} ms` : ""}`, tip: "" };
+  if (!d || d.online) {
+    const n = partsNote(hubParts(d));   // a part down while the game runs (the sign-in, the live map...): said on the pill
+    return { cls: "on", soon: !!n, text: `Server online${d && d.ms != null ? ` · ${d.ms} ms` : ""}${n ? ` · ${n}` : ""}`,
+      tip: n ? "Some parts of Bot Scape aren't working. Click to see which." : "Click to see every part of Bot Scape." };
+  }
   const up = d.updating;
   if (up) return { cls: "updating", ...updatingText(up) };
   // The hub's own sign-in to the server is still going (a few seconds at start): not the server being down.
@@ -3490,6 +3628,7 @@ function renderHeader() {
   $("mainName").textContent = data.main ? "· " + data.main : "";
   const pill = $("serverPill");
   const v = serverStatus(data);
+  showParts(hubParts(data));
   pill.className = "pill " + v.cls + (v.soon ? " soon" : "");
   $("serverText").textContent = v.text; pill.title = v.tip;
   $("clientBtn").innerHTML = `<img src="/play-16.png" alt="" style="filter:brightness(0)">Play ${esc(selected || data.main || "")}`;
