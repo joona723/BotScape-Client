@@ -184,7 +184,10 @@ def server_updating():
             st = http("GET", "https://zazuosu.com/osrs/api/status", timeout=10, auth=False) or {}
             UPDATING["value"] = st.get("updating") or False
             UPDATING["online"] = st.get("online") is True
+            # Why it's down when it isn't an update (starting, stuck, offline for N min): the website's down_reason().
+            UPDATING["down"] = st.get("down") if st.get("online") is False else None
         except Exception:  # noqa: BLE001 - the website is down too: plain offline
+            UPDATING["down"] = None
             # ...unless it said "updating" under 2 min ago: one slow answer mid-update flipped the hub to "Server
             # offline" (user-reported 2026-12-06). The website itself restarts for a few seconds on some pushes.
             if not (UPDATING["value"] and time.time() - UPDATING.get("seen", 0) < 120):
@@ -1826,7 +1829,7 @@ class World:
                 up_elsewhere = not updating and server_up_elsewhere()
                 with self.lock:
                     self.data = {"online": False, "updating": updating, "embedded": EMBEDDED, "signingIn": signing_in,
-                                 "serverUp": up_elsewhere,
+                                 "serverUp": up_elsewhere, "down": None if updating or up_elsewhere else UPDATING.get("down"),
                                  "zazuosu": {k: ZAZUOSU[k] for k in ("status", "error")}}
             return
         self.misses = 0

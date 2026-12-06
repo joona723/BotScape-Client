@@ -3440,6 +3440,27 @@ function updateComingText(u) {
   return { text: `Server update coming · restarts in ~${mins} min`,
     tip: `A new version of Bot Scape is being built. The server restarts in about ${mins} min and is down for about ${down} min; scripts and clients carry on when it's back.` };
 }
+// Why the server is down when it isn't an update (user-asked 2026-12-06: show whether it's really offline): from the
+// website's status (web_portal.py down_reason). Same words in the hub and on the website.
+function downFor(secs) {
+  if (secs == null) return "";
+  const m = Math.max(1, Math.round(secs / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+function downText(dn) {
+  if (!dn || !dn.why) return null;
+  const f = downFor(dn.secs), since = f ? ` · for ${f}` : " · reconnecting…";
+  if (dn.why === "starting") return { cls: "updating", title: "Server starting up", detail: "Back in about a minute",
+    text: "Server starting up · back in about a minute", tip: "The game server is restarting. It comes back by itself in about a minute." };
+  if (dn.why === "busy") return { cls: "updating", title: "Server busy", detail: "Reconnecting",
+    text: "Server busy · reconnecting…", tip: "The game server is running but slow to answer right now. This reconnects by itself." };
+  if (dn.why === "stuck") return { cls: "off", title: "Server not responding", detail: `Not responding${since}`,
+    text: `Server not responding${since}`, tip: "The game server is running but has stopped responding. It needs a restart; your bots carry on when it's back. The forum still works." };
+  if (dn.why === "failed") return { cls: "off", title: "Server offline", detail: `An update failed${since}`,
+    text: `Server offline · an update failed${since}`, tip: "A server update didn't work and the game is down until it's fixed. The forum still works." };
+  return { cls: "off", title: "Server offline", detail: `Offline${since}`,
+    text: `Server offline${since}`, tip: "The game server isn't running. It usually restarts by itself within a minute. The forum still works." };
+}
 function serverStatus(d) {
   // An update being built while the game still runs (user-asked 2026-12-06): told before the restart, same words as the web page.
   if (d && d.online && d.updating) return { cls: "on", soon: true, ...updatingText(d.updating) };
@@ -3453,6 +3474,8 @@ function serverStatus(d) {
   // 2026-12-03: the offline notice blocked the hub while players could log in and play).
   if (d.serverUp) return { cls: "updating", text: "Server online · reconnecting the hub…",
     tip: "The Bot Scape server is up (you can play), but this PC isn't getting its answers for the hub right now. It keeps trying by itself; a firewall or VPN blocking port 7780 can cause this." };
+  const dn = downText(d.down);
+  if (dn) return dn;
   return { cls: "off", text: "Server offline · reconnecting…", tip: "The Bot Scape server isn't answering right now. The hub reconnects by itself." };
 }
 function renderHeader() {
@@ -3506,8 +3529,8 @@ async function refresh() {
   if (!$("mapDown").hidden) {
     const v = serverStatus(data), up = v.cls === "updating";
     $("mapDown").querySelector(".offline-card").classList.toggle("updating", up);
-    $("mapDownTitle").textContent = up ? "Server updating" : "Server offline";
-    $("mapDownText").textContent = (up ? v.text.replace(/^Server updating · /, "") + ". " : "") +
+    $("mapDownTitle").textContent = v.title || (up ? "Server updating" : "Server offline");
+    $("mapDownText").textContent = (v.detail ? v.detail + ". " : up ? v.text.replace(/^Server updating · /, "") + ". " : "") +
       "The live map shows your characters again as soon as the server is back.";
   }
   if (data.characters) renderTeam();
