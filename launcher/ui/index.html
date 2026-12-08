@@ -2732,6 +2732,7 @@ async function loadHiscores() {
 async function loadHiscoresQuiet() { hsData = await (await fetch("/api/hiscores")).json(); hsLoaded = Date.now(); }
 async function tlFetch(query) { return await (await fetch("/api/timeline?" + query)).json(); }
 async function tlWealthFetch(query) { return await (await fetch("/api/timeline/wealth?" + query)).json(); }
+async function tlGraphFetch(query) { return await (await fetch("/api/timeline/graph?" + query)).json(); }
 function tlMe() { return (data && data.main) || ""; }
 // User-requested: "Simba's group", never "simba's group" (group keys are lowercase account names).
 function capName(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
@@ -2819,7 +2820,7 @@ function renderHiscores() {
 // --- timeline -----------------------------------------------------------------------------------
 // User-requested 2026-11-19: each player's journey (every level, quests, collection log, boss kills, clues), the
 // whole server's or one group's or one player's, newest first. The same on the web page and in the hub.
-const TL_TYPES = [["level", "Levels", "level,total,combat"], ["quest", "Quests", "quest"], ["collection", "Collection log", "collection"],
+const TL_TYPES = [["level", "Levels", "level,total,combat"], ["quest", "Quests", "quest"], ["collection", "Collection log", "collection,pet"],
   ["kc", "Bosses", "kc"], ["clue", "Clues", "clue"], ["item", "Notable items", "item"], ["wealth", "Wealth", "wealth"]];
 let tl = { scope: "all", player: null, types: new Set(), events: [], more: false, loading: false, error: "", at: 0, key: "",
   mode: (() => { try { return localStorage.getItem("tlMode") || "graph"; } catch (e) { return "graph"; } })() };
@@ -2894,6 +2895,7 @@ function tlIcon(e) {
     case "kc": return skillIcon("slayer");
     case "clue": return wikiFile("Clue_scroll");
     case "item": return wikiFile((e.itemName || "Coins_10000").replace(/ /g, "_"));
+    case "pet": return wikiFile((e.itemName || "Pet_list").replace(/ /g, "_"));
     case "wealth": return wikiFile("Coins_10000");
     default: return wikiFile("Collection_log");
   }
@@ -2909,7 +2911,7 @@ function tlRow(e) {
   const time = new Date(e.t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const who = tl.player ? "" : `<a class="tl-who" data-player="${esc(e.display)}">${esc(e.display)}</a> `;
   const group = tl.player || tlScopeGroup() ? "" : `<span class="hint tl-group">${esc(e.groupName || "")}</span>`;
-  const big = (e.type === "level" && e.level >= 90) || e.type === "quest" || e.first;
+  const big = (e.type === "level" && e.level >= 90) || e.type === "quest" || (e.type === "pet" && !e.duplicate) || e.first;
   return `<div class="tl-row ${big ? "big" : ""} t-${esc(e.type)}"><img class="tl-ic" src="${tlIcon(e)}" alt="" onerror="this.src='${wikiFile("Collection_log")}'">
     <div class="tl-text">${who}${esc(e.text)}${e.first ? ` <span class="chip main" title="The first on the server">server first</span>` : ""}${group}</div>
     <span class="tl-time">${time}</span></div>`;
@@ -3041,92 +3043,89 @@ async function tlRecent(target, params, n) {
 const TL_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"];
 // Past the 8 palette colours (Everyone draws every player): hues spread by the golden angle.
 const tlColor = i => i < TL_COLORS.length ? TL_COLORS[i] : `hsl(${Math.round((i * 137.508) % 360)} 62% 62%)`;
-const TL_MARK_TYPES = new Set(["quest", "collection", "kc", "clue", "item", "wealth"]);
+const TL_MARK_TYPES = new Set(["quest", "collection", "kc", "clue", "item", "pet", "wealth"]);
 // User-requested 2026-11-20: the graph shows total level or total wealth (each group's, every 10 minutes).
-let tlg = { key: "", events: [], wealth: [], loading: false, error: "", view: null, drag: null, at: 0,
+let tlg = { key: "", full: null, detail: null, loading: false, error: "", view: null, drag: null, at: 0,
   metric: (() => { try { return localStorage.getItem("tlMetric2") || "gain"; } catch (e) { return "gain"; } })(),
   // User-requested 2026-11-27 ("a group lines... so we dont track the multiple group accounts... put it as default"):
   // one line per group (its members added up), or one per player.
   by: (() => { try { return localStorage.getItem("tlBy") || "group"; } catch (e) { return "group"; } })() };
-// Everything in the scope (no type filter: the lines need the levels), newest first, up to 1000.
-async function loadTimelineGraph() {
-  const p = new URLSearchParams({ limit: "200" });
-  // Quest points: only quest events, so the 1,000 reach much further back than with every level-up.
-  if (tlg.metric === "quests") p.set("types", "quest");
+// User-asked 2026-12-08 ("show like past in history too but like so it wouldnt lag"): the server works the lines out
+// from the whole history and sends them thinned (about 800 steps a line, the best 300 icons); zoomed in, the window
+// is asked for again in finer detail (tlgWantDetail), so the graph stays light however long the history gets.
+function tlgParams() {
+  const p = new URLSearchParams({ metric: tlg.metric === "quests" ? "quests" : tlg.metric === "wealth" ? "wealth" : "level",
+    by: tlg.by, points: "800", marks: "300" });
   if (tl.player) p.set("player", tl.player); else if (tlScopeGroup()) p.set("group", tlScopeGroup());
-  const key = p.toString() + "|" + tlg.metric;
+  if (tl.types.size) p.set("types", [...tl.types].map(t => TL_TYPES.find(x => x[0] === t)[2]).join(","));
+  return p;
+}
+// The wealth lines: the player's group, else My group's (or the picked one), else the 20 wealthiest.
+function tlgWealthQuery() {
+  const g = tl.player ? (((hsData && hsData.overall || []).find(r => r.name.toLowerCase() === tl.player.toLowerCase()) || {}).group || tl.player)
+    : tlScopeGroup();
+  return (g ? "group=" + encodeURIComponent(g.toLowerCase()) : "top=20") + "&points=800";
+}
+async function loadTimelineGraph() {
+  const key = tlgParams().toString();
   if (key === tlg.key && Date.now() - tlg.at < 15000) { if (!$("tlgSvg")) renderTimelineGraph(); return; }
   if (tlg.loading) return;
   tlg.loading = true;
-  if (key !== tlg.key) { tlg.events = []; tlg.view = null; renderTimelineGraph(); }
-  // User-reported: the first open said "Nothing to draw yet". Players without a "journey so far" get their line from
-  // the highscores, which weren't loaded unless the Highscores tab had been opened: they come along now.
-  const scores = hsData ? null : loadHiscoresQuiet().catch(() => {});
+  if (key !== tlg.key) { tlg.full = null; tlg.detail = null; tlg.view = null; renderTimelineGraph(); }
   try {
-    let all = [], before = null;
-    for (let page = 0; page < 5; page++) {
-      const q = new URLSearchParams(p); if (before) q.set("before", String(before));
-      const r = await tlFetch(q.toString());
-      if (r.error) throw new Error(r.error);
-      all = all.concat(r.events || []);
-      if (!r.more || !(r.events || []).length) break;
-      before = r.events[r.events.length - 1].t;
-    }
-    if (tlg.metric === "wealth") {
-      // The player's group (their events say it), else My group's, else the 8 wealthiest.
-      const g = tl.player ? ((all[0] && all[0].group) || ((hsData && hsData.overall || []).find(r => r.name.toLowerCase() === tl.player.toLowerCase()) || {}).group || tl.player)
-        : tlScopeGroup();
-      const w = await tlWealthFetch(g ? "group=" + encodeURIComponent(g.toLowerCase()) : "top=20");
-      tlg.wealth = (w && w.groups) || [];
-    }
-    await scores;
-    tlg.events = all; tlg.key = key; tlg.error = ""; tlg.at = Date.now();
+    if (tlg.metric === "wealth" && tl.player && !hsData) { try { await loadHiscoresQuiet(); } catch (e) { /* the 20 wealthiest then */ } }
+    const [r, w] = await Promise.all([tlGraphFetch(key), tlg.metric === "wealth" ? tlWealthFetch(tlgWealthQuery()) : null]);
+    if (r.error) throw new Error(r.error);
+    tlg.full = { series: r.series || [], marks: r.marks || [], wealth: (w && w.groups) || [], tMin: r.tMin };
+    tlg.detail = null; tlg.key = key; tlg.error = ""; tlg.at = Date.now();
   } catch (e) { tlg.error = e.message || "Server offline"; }
   tlg.loading = false;
   renderTimelineGraph();
 }
-// Each player's total level as steps over time: from their "journey so far" forward, else back from the highscores.
+// Zoomed in to under half of everything: the window (and as much again each side, for panning) in finer detail,
+// asked for once the zooming or dragging has stopped for a moment.
+let tlgDetailTimer = 0;
+function tlgWantDetail(x0, x1) {
+  const f = tlg.full;
+  if (!f || !tlg.view || tlg.loading) return;
+  if (x1 - x0 > (Date.now() / 1000 - f.tMin) * 0.5) return;
+  const d = tlg.detail;
+  if (d && d.from <= x0 && d.to >= x1 && d.to - d.from <= (x1 - x0) * 4) return;
+  clearTimeout(tlgDetailTimer);
+  tlgDetailTimer = setTimeout(async () => {
+    const span = x1 - x0, from = Math.floor(x0 - span), to = Math.ceil(x1 + span), key = tlg.key;
+    const p = tlgParams(); p.set("from", String(from)); p.set("to", String(to));
+    try {
+      const [r, w] = await Promise.all([tlGraphFetch(p.toString()),
+        tlg.metric === "wealth" ? tlWealthFetch(tlgWealthQuery() + `&from=${from}&to=${to}`) : null]);
+      if (r.error || tlg.key !== key) return;
+      tlg.detail = { from, to, series: r.series || [], marks: r.marks || [], wealth: (w && w.groups) || [] };
+      tlgRedraw();
+    } catch (e) { /* the coarse lines stay */ }
+  }, 300);
+}
+// The lines to draw: the whole history's, with the zoomed window's finer steps and icons put in.
 function tlSeries() {
+  const f = tlg.full;
+  if (!f) return { series: [], more: 0 };
+  const d = tlg.detail;
+  const pts = arr => (arr || []).map(([t, v]) => ({ t, v }));
+  const merge = (full, det) => d && det ? full.filter(p => p.t < d.from).concat(det, full.filter(p => p.t > d.to)) : full;
+  const marks = (d ? f.marks.filter(e => e.t < d.from || e.t > d.to).concat(d.marks) : f.marks)
+    .filter(e => !tl.types.size || tl.types.has(e.type)).sort((a, b) => a.t - b.t);
+  let series;
   if (tlg.metric === "wealth") {
-    let series = tlg.wealth.filter(g => (g.points || []).length).map(g => ({
-      name: g.key, display: g.name, group: true, pts: g.points.map(([t, v]) => ({ t, v })),
-      marks: tlg.events.filter(e => e.group === g.key && TL_MARK_TYPES.has(e.type) && (!tl.types.size || tl.types.has(e.type))), count: g.points.length,
-    }));
+    const dw = new Map(((d && d.wealth) || []).map(g => [g.key, g]));
+    series = f.wealth.filter(g => (g.points || []).length).map(g => ({ name: g.key, display: g.name, group: true,
+      pts: merge(pts(g.points), dw.has(g.key) ? pts(dw.get(g.key).points) : null), marks: marks.filter(e => e.group === g.key), count: g.points.length }));
     series = series.sort((a, b) => a.display.localeCompare(b.display));
     series.forEach((s, i) => s.color = tlColor(i));
     return { series, more: 0 };
   }
-  const byName = new Map();
-  for (const e of [...tlg.events].reverse()) {   // oldest first
-    if (!byName.has(e.name)) byName.set(e.name, { name: e.name, display: e.display, events: [] });
-    byName.get(e.name).events.push(e);
-  }
-  let series = [...byName.values()].map(s => {
-    // User-requested 2026-11-23: quest points, from 0 at the player's first loaded quest (the highscores have no
-    // quest points to start from).
-    if (tlg.metric === "quests") {
-      const qs = s.events.filter(e => e.type === "quest");
-      if (!qs.length) return null;
-      let qp = 0;
-      const pts = [{ t: qs[0].t, v: 0 }, ...qs.map(e => ({ t: e.t, v: qp += e.qp || 0 }))];
-      return { ...s, pts, marks: qs, count: qs.length };
-    }
-    const j = s.events.find(e => e.type === "journey");
-    let total, pts = [];
-    if (j) total = j.totalLevel;
-    else {
-      const row = (hsData && hsData.overall || []).find(r => r.name.toLowerCase() === s.display.toLowerCase());
-      if (!row) return null;
-      total = row.totalLevel - s.events.filter(e => e.type === "level").length;
-    }
-    for (const e of s.events) {
-      if (e.type === "level" && (!j || e.t >= j.t)) total++;
-      if (e.type === "journey" || e.type === "level" || !pts.length) pts.push({ t: e.t, v: total });
-    }
-    const marks = s.events.filter(e => TL_MARK_TYPES.has(e.type) && (!tl.types.size || tl.types.has(e.type)));
-    return { ...s, pts, marks, count: s.events.length };
-  }).filter(Boolean);
-  if (tlg.by === "group" && !tl.player) series = tlGroupSeries(series);
+  const ds = new Map(((d && d.series) || []).map(s => [s.name, s]));
+  series = f.series.map(s => ({ name: s.name, display: s.display, group: s.group, members: s.members, count: s.count,
+    pts: merge(pts(s.pts), ds.has(s.name) ? pts(ds.get(s.name).pts) : null),
+    marks: marks.filter(e => s.group ? e.group === s.groupKey : e.name === s.name) })).filter(s => s.pts.length);
   // Everyone (user-requested 2026-11-21: it showed only the 8 most active); the 8 most active keep the palette's
   // colours, by name order among them, the rest get spread hues.
   const top = new Set(series.slice().sort((a, b) => b.count - a.count).slice(0, TL_COLORS.length));
@@ -3135,30 +3134,6 @@ function tlSeries() {
   series.forEach((s, i) => s.color = tlColor(i));
   series = byNameOrder(series);
   return { series, more: 0 };
-}
-// A group's name as the highscores give it; a one-player group by that player's name.
-function tlGroupName(key, members) {
-  const row = (hsData && hsData.overall || []).find(r => (r.group || r.name).toLowerCase() === key && r.groupName);
-  if (row) return row.groupName;
-  return members.length === 1 ? members[0].display : capName(key) + "'s group";
-}
-// One line per group: its members' lines added up at every step (a member before their first point counts at their
-// first value, so a member joining the loaded window doesn't jump the line). Every member's icons sit on it; pointing
-// at one still says whose it is.
-function tlGroupSeries(series) {
-  const groups = new Map();
-  for (const s of series) {
-    const key = ((s.events.find(e => e.group) || {}).group || s.name).toLowerCase();
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(s);
-  }
-  const at = (m, t) => { let v = m.pts[0].v; for (const p of m.pts) { if (p.t <= t) v = p.v; else break; } return v; };
-  return [...groups.entries()].map(([key, ms]) => {
-    const times = [...new Set(ms.flatMap(m => m.pts.map(p => p.t)))].sort((a, b) => a - b);
-    return { name: key, display: tlGroupName(key, ms), group: true, members: ms.length, events: [],
-      pts: times.map(t => ({ t, v: ms.reduce((sum, m) => sum + at(m, t), 0) })),
-      marks: ms.flatMap(m => m.marks).sort((a, b) => a.t - b.t), count: ms.reduce((n, m) => n + m.count, 0) };
-  });
 }
 function tlFmtTime(t, span) {
   const d = new Date(t * 1000);
@@ -3184,7 +3159,7 @@ function renderTimelineGraph(fast) {
   const box = $("timeline");
   fast = !!fast && !!$("tlgSvg");
   if (!fast) tlBar();
-  if (!fast && tlg.error && !tlg.events.length) { box.innerHTML = tlHead() + `<div class="empty"><h3>Timeline unavailable</h3><div>${esc(tlg.error)}</div></div>`; return tlBindHead(box); }
+  if (!fast && tlg.error && !tlg.full) { box.innerHTML = tlHead() + `<div class="empty"><h3>Timeline unavailable</h3><div>${esc(tlg.error)}</div></div>`; return tlBindHead(box); }
   const { series, more } = tlSeries();
   if (!series.length && fast) return renderTimelineGraph();
   if (!series.length) {
@@ -3203,6 +3178,7 @@ function renderTimelineGraph(fast) {
   const tMin = Math.min(...series.map(s => s.pts[0].t)), tMax = Math.max(now, ...series.map(s => s.pts[s.pts.length - 1].t));
   const full = [tMin - Math.max(60, (tMax - tMin) * 0.02), tMax];
   const [x0, x1] = tlg.view || full;
+  tlgWantDetail(x0, x1);
   const fmtV = v => tlg.metric === "wealth" ? gpShort(v) : v.toLocaleString();
   const legend = series.length > 1 ? `<div class="tlg-legend" id="tlgLegend"></div>` : "";
   if (!fast) box.innerHTML = tlHead() + `<div class="tlg-tools">${tlgMetricBar()}
@@ -3440,7 +3416,7 @@ function renderTimelineGraph(fast) {
 function tlShort(e) {
   switch (e.type) {
     case "quest": return e.quest;
-    case "collection": case "item": return e.itemName;
+    case "collection": case "item": case "pet": return e.itemName;
     case "kc": return e.count === 1 ? `${e.activity} (1st)` : `${e.activity} ×${e.count}`;
     case "clue": return e.count === 1 ? `1st ${e.activity.replace("Clue Scrolls (", "").replace(")", "")} clue` : `${e.count} clues`;
     case "wealth": return gpShort(e.value || 0);
@@ -3449,7 +3425,7 @@ function tlShort(e) {
 }
 // Which icons get a label first: server firsts, then notable items by value, quests, wealth, kills, the rest.
 function tlRank(e) {
-  return (e.first ? 0 : 10) + ({ item: 1, quest: 2, wealth: 3, kc: 4, collection: 5, clue: 6 }[e.type] || 9) - Math.min(0.9, (e.value || 0) / 1e9);
+  return (e.first ? 0 : 10) + ({ pet: 0.5, item: 1, quest: 2, wealth: 3, kc: 4, collection: 5, clue: 6 }[e.type] || 9) - Math.min(0.9, (e.value || 0) / 1e9);
 }
 const TLG_METRICS = [["gain", "Levels gained"], ["level", "Total level"], ["quests", "Quest points"], ["wealth", "Wealth"]];
 // The Line menu lives in the toolbar now (tlBar); these stay for the graph box's layout.

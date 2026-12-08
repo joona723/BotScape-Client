@@ -2429,7 +2429,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 return self.send(200, {"error": "Server offline"})
         # User-requested 2026-11-19: the Timeline tab (the gateway's achievements feed; same on the web page).
-        if url.path in ("/api/timeline", "/api/timeline/wealth"):
+        if url.path in ("/api/timeline", "/api/timeline/wealth", "/api/timeline/graph"):
             try:
                 return self.send(200, gw("GET", url.path.replace("/api", "", 1) + (f"?{url.query}" if url.query else ""), timeout=10) or {})
             except Exception:

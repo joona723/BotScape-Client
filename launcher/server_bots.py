@@ -30,7 +30,7 @@ KNOWN_FLAGS = {"Hunter": {"--method", "Green salamander", "Orange salamander", "
                "Big net (Catherby)", "Slimy eels (Mort Myre)", "Frog spawn (Lumbridge Swamp Caves)", "Cave eels (Lumbridge Swamp Caves)",
                "Rainbow fish", "Barbarian fishing", "Lava eels (Taverley Dungeon)", "Karambwanji", "Karambwan", "Fishing Guild lobsters",
                "Fishing Guild swordfish", "Fishing Guild sharks", "Infernal eels (Mor Ul Rek)", "Anglerfish", "Minnows", "Dark crabs",
-               "Sacred eels (Zul-Andra)"}, "Magic": {"--spot", "dragons", "giants", "--bank-bones"}, "Cooking": {"--food"},
+               "Dark crabs (Resource Area)", "Sacred eels (Zul-Andra)"}, "Magic": {"--spot", "dragons", "giants", "--bank-bones"}, "Cooking": {"--food"},
                "Runecrafting": {"--team", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath"}, "Mining": {"--bronze", "--gold", "--coal", "--iron", "--essence", "--mithril", "--adamantite", "--runite", "--motherlode"},
                "Woodcutting": {"--tree", "Tree", "Oak", "Willow", "Teak", "Maple tree", "Mahogany", "Yew", "Magic tree"}}
 
