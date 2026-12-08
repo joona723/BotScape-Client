@@ -3073,7 +3073,9 @@ async function loadTimelineGraph() {
   tlg.loading = true;
   if (key !== tlg.key) { tlg.full = null; tlg.detail = null; tlg.view = null; renderTimelineGraph(); }
   try {
-    if (tlg.metric === "wealth" && tl.player && !hsData) { try { await loadHiscoresQuiet(); } catch (e) { /* the 20 wealthiest then */ } }
+    // The highscores fill the Group and Player menus (and find a player's group for Wealth): they come along if the
+    // Highscores tab hasn't been opened (user-reported 2026-12-08: "I cant select players anymore").
+    if (!hsData) { try { await loadHiscoresQuiet(); } catch (e) { /* the menus stay short */ } }
     const [r, w] = await Promise.all([tlGraphFetch(key), tlg.metric === "wealth" ? tlWealthFetch(tlgWealthQuery()) : null]);
     if (r.error) throw new Error(r.error);
     tlg.full = { series: r.series || [], marks: r.marks || [], wealth: (w && w.groups) || [], tMin: r.tMin };
