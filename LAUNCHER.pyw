@@ -1596,8 +1596,11 @@ class Runner:
 
 
 # Script output that means the server went away (not a bug in the script).
+# "is offline" / "No such bot": a restart saves and logs everyone out and the server answers that for a minute or two
+# before it stops; a player's own script that stopped there wasn't started again (pigeonscape, 2026-12-08).
 SERVER_GONE = re.compile(r"not reachable|WinError 1006[01]|ConnectionReset|RemoteDisconnected|Connection aborted"
-                         r"|Connection refused|timed out|server is offline|Server offline", re.I)
+                         r"|Connection refused|timed out|server is offline|Server offline"
+                         r"|\bis offline\b|Bot is offline|No such bot|is not online", re.I)
 
 
 CLIENTS_OPEN = {"names": set(), "at": 0.0}

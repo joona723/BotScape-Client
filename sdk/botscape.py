@@ -241,11 +241,13 @@ class Bot:
             CREDENTIALS = (self.account, password)
         self._state = None
         self._chat_seen = 0
+        self._logged_out = False   # the script's own logout(): not logged back in after it
 
     # --- session -----------------------------------------------------------------------------
 
     def login(self, timeout=60):
         """Sign in, log in (if not already online) and wait until the bot is in the world."""
+        self._logged_out = False
         if not TOKEN:
             if not self.password:
                 raise GatewayError(f"No password for {self.name}: put PASSWORD=... in bot.env")
@@ -275,7 +277,49 @@ class Bot:
         raise GatewayError(f"{self.name} did not log in within {timeout}s")
 
     def logout(self):
+        self._logged_out = True
         request("POST", f"/bots/{_q(self.name)}/logout")
+
+    # Seconds between login tries while the server is away (user-asked 2026-12-08: never give up, keep trying until
+    # we're in). 10 s: quick, and well under the gateway's flood limit.
+    RELOGIN_EVERY = 10
+    # Answers that won't change by trying again: stop, or the tries would lock the player's IP out (the 2026-11-09 lockout).
+    RELOGIN_FATAL = re.compile(r"password|banned|locked|not allowed|no such (character|account)", re.I)
+
+    @staticmethod
+    def _server_gone(message):
+        """The server went away or logged the character out (a restart or an update), not a script's mistake."""
+        return bool(re.search(r"not reachable|is offline|Bot is offline|No such bot|is not online", message or ""))
+
+    def _back_online(self, why):
+        """A restart or an update saves and logs everyone out, then the server answers "offline" for a minute or two
+        before it stops: a player's own script stopped there and the hub didn't start it again (pigeonscape's Giant
+        Frog Killer and Bone Burier after the 03:15 update, 2026-12-08). Waits for the server, logs in again and
+        carries on, however long the server is away (user-asked: never stop, keep logging in until we're in). Not after
+        the script's own logout(), nor when the server refuses the login itself (a wrong password, a ban). Whether it's
+        back online."""
+        if self._logged_out:
+            return False
+        print(f"{self.name} was logged out by the server ({why}): logging back in when it's back...", flush=True)
+        tries = 0
+        while True:
+            time.sleep(self.RELOGIN_EVERY)
+            tries += 1
+            try:
+                self.login()
+            except GatewayError as e:
+                if self.RELOGIN_FATAL.search(str(e)) and not self._server_gone(str(e)):
+                    print(f"{self.name}: the server won't let us back in ({e}): stopping.", flush=True)
+                    return False
+                if tries % 30 == 0:   # a line every 5 minutes, so the log shows it's still trying
+                    print(f"{self.name}: still waiting for the server ({tries * self.RELOGIN_EVERY // 60} min): {e}", flush=True)
+                continue
+            except OSError as e:   # anything the network throws while the server is down: try again
+                if tries % 30 == 0:
+                    print(f"{self.name}: still waiting for the server ({tries * self.RELOGIN_EVERY // 60} min): {e}", flush=True)
+                continue
+            print(f"{self.name} is back online: carrying on.", flush=True)
+            return True
 
     def status(self):
         for bot in request("GET", "/bots"):
@@ -287,9 +331,19 @@ class Bot:
 
     def state(self):
         """The latest snapshot (the server refreshes it every game tick)."""
-        data = request("GET", f"/bots/{_q(self.name)}/state")
-        if data["status"] != "online":
-            raise GatewayError(f"{self.name} is {data['status']}" + (f": {data['error']}" if data["error"] else ""))
+        for attempt in (1, 2):
+            try:
+                data = request("GET", f"/bots/{_q(self.name)}/state")
+            except GatewayError as e:
+                if attempt == 1 and self._server_gone(str(e)) and self._back_online(str(e)):
+                    continue
+                raise
+            if data["status"] == "online":
+                break
+            why = f"{self.name} is {data['status']}" + (f": {data['error']}" if data["error"] else "")
+            if attempt == 1 and data["status"] == "offline" and self._back_online(why):
+                continue
+            raise GatewayError(why)
         if data.get("lastActionError"):
             self.log(f"(action refused: {data['lastActionError']})")
         self._state = data["state"]
@@ -371,7 +425,13 @@ class Bot:
 
     def act(self, *actions):
         """Queue raw gateway actions for the next game tick."""
-        request("POST", f"/bots/{_q(self.name)}/action", list(actions))
+        try:
+            request("POST", f"/bots/{_q(self.name)}/action", list(actions))
+        except GatewayError as e:
+            # Logged out by a restart: back in, and the same click again.
+            if not (self._server_gone(str(e)) and self._back_online(str(e))):
+                raise
+            request("POST", f"/bots/{_q(self.name)}/action", list(actions))
 
     def walk(self, x, z):
         self.act({"type": "walk", "x": x, "z": z})
