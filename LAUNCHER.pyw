@@ -437,6 +437,16 @@ def report_failed_update():
             pass
 
 
+def scripts_to_carry_on():
+    """The scripts an update brings back in the new hub: the running ones and the ones still waiting to come back after
+    a server restart. Only the running ones were kept: pigeonscape's Air Runecrafters, waiting after the 2026-12-09
+    00:12 server update, were dropped for good when the hub updated itself at 00:22."""
+    with RUNNER.lock:
+        waiting = {who: script for who, script in RUNNER.resume.items() if script}
+    running = {who: RUNNER.scripts.get(who) for who in RUNNER.running()}
+    return {**waiting, **{who: script for who, script in running.items() if script}}
+
+
 def git_update_now():
     """A git clone: fetch + match GitHub's main, then this hub restarts on the new files (scripts carry on, clients stay)."""
     # The tracked files are all ours (a player's own scripts live in bots/, which git ignores), and the script sync
@@ -451,7 +461,7 @@ def git_update_now():
     if pulled.returncode:
         why = (pulled.stderr or pulled.stdout).strip().splitlines()
         return "The update from GitHub didn't work" + (f": {why[-1]}" if why else "") + " (run git pull in the folder yourself)."
-    scripts = {who: RUNNER.scripts.get(who) for who in RUNNER.running()}
+    scripts = scripts_to_carry_on()
     RUNNER.stop_all()
     try:
         REOPEN_FILE.write_text(json.dumps({"clients": [], "scripts": scripts}), encoding="utf-8")
@@ -475,7 +485,7 @@ def update_now(_body):
     stub = ROOT / "BotScape.exe"
     if not stub.exists():
         return "BotScape.exe is missing: reinstall Bot Scape."
-    scripts = {who: RUNNER.scripts.get(who) for who in RUNNER.running()}
+    scripts = scripts_to_carry_on()
     RUNNER.stop_all()
     # The game clients get the new client too: close them now, reopen them after the update; the
     # scripts that were running carry on in the new version.
@@ -1522,7 +1532,9 @@ class Runner:
                 del self.procs[who]
         # User-requested: a script the server dropped (a restart, an update) carries on by itself
         # once the server is back.
-        if ours and code and (lost or not server_reachable()):
+        # Whatever its exit code: a user's own script may end "cleanly" when the connection drops. pigeonscape's three
+        # Air Runecrafters stayed off after the 2026-12-09 00:12 server update while its Ardougne Baker came back.
+        if ours and (lost or not server_reachable()):
             with self.lock:
                 self.resume[who] = self.scripts.get(who)
             self.add(who, f"The server went away: {script} continues when it's back", "start")
@@ -1560,7 +1572,9 @@ class Runner:
                             online = set()
                     if who.lower() not in online:
                         waited = self.client_wait.setdefault(who, time.time())
-                        if time.time() - waited < 600:      # up to 10 minutes for the client
+                        # Up to 2 minutes for the client (10 before): a client that came back on its login screen kept
+                        # the player's scripts waiting the whole 10 (pigeonscape, 2026-12-09 00:12-00:22).
+                        if time.time() - waited < 120:
                             continue
                 with self.lock:
                     self.resume.pop(who, None)
