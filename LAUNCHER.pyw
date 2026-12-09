@@ -1199,8 +1199,22 @@ def list_scripts():
         stem = Path(entry["file"]).stem
         if known.get(stem):
             entry["methods"] = [{"name": m["name"], "level": m["level"]} for m in known[stem]]
+    # User-reported 2026-12-09 ("the unlocked scripts from voting show up only in the browser not the HUB"): the hub
+    # only listed scripts with a file here, and the server scripts (.kt, every one since 2026-12-03) have none on a
+    # player's PC: the server syncs only .py files. Every script the website lists for this account is listed too,
+    # as on the website (run on the game server, RUNNER.run).
+    have = {Path(e["file"]).stem for e in packaged}
+    for stem, item in VOTES.get("listed", {}).items():
+        if stem in have or item.get("quester") or "/" in stem or "\\" in stem or stem.startswith("."):
+            continue
+        packaged.append({"id": f"botscape/{stem}.py", "file": f"{stem}.py", "name": item.get("name") or stem,
+                         "source": "botscape", "description": item.get("description") or "",
+                         "skill": script_skill(stem), "options": list(item.get("options") or []), "icon": "botscape",
+                         "serverOnly": True, "locked": bool(item.get("locked")),
+                         **{k: item[k] for k in ("cost", "shopId", "trialUntil", "trialName", "methods") if k in item}})
+        have.add(stem)
     for entry in packaged:
-        item = shop.get(entry["name"])
+        item = shop.get(Path(entry["file"]).stem) or shop.get(entry["name"])
         if item:
             entry.update(shop=True, locked=bool(item.get("locked")), cost=item.get("cost"), shopId=item.get("shopId"))
     # User-requested 2026-11-26: the AIO Quester (Auto / Choose quests, as on the website). It runs on the game server,
@@ -1221,7 +1235,13 @@ def list_scripts():
 # User-requested (2026-11-09): the hub has the website's vote shop. Some Bot Scape scripts are unlocked with vote
 # points; the website says which (its /api/scripts, which also knows the host's exempt accounts) and keeps the
 # points. Asked in the background at most every 30 s. Not signed in to zazuosu or the website down: none locked.
-VOTES = {"at": 0.0, "busy": False, "shop": {}, "votes": None, "quester": None}
+VOTES = {"at": 0.0, "busy": False, "shop": {}, "listed": {}, "votes": None, "quester": None}
+
+
+def web_listed(stem):
+    """A Bot Scape script the website lists for this account (its /api/scripts): free, bought with votes, on trial or
+    locked in the shop. They run on the game server, so a player's PC has no file for them."""
+    return VOTES.get("listed", {}).get(stem)
 
 
 def refresh_votes():
@@ -1229,6 +1249,7 @@ def refresh_votes():
         scripts = website("GET", "api/scripts", timeout=8)
         if isinstance(scripts.get("scripts"), list):
             VOTES["shop"] = {s["id"]: s for s in scripts["scripts"] if s.get("shopId")}
+            VOTES["listed"] = {s["id"]: s for s in scripts["scripts"] if s.get("id")}
             # User-requested 2026-11-26: the AIO Quester card, when the game server opens quests to this account.
             VOTES["quester"] = next((s for s in scripts["scripts"] if s.get("quester")), None)
         sb = _server_bots()
@@ -1449,7 +1470,8 @@ class Runner:
         self.stop(who, quiet=True)
         path = script_path(script)
         quester = path is not None and path.stem == "AIOQuester" and bool(VOTES.get("quester"))
-        if path is None or (not path.exists() and not quester and catalogued(path) is None):
+        if path is None or (not path.exists() and not quester and catalogued(path) is None
+                            and not (path.parent.resolve() == PACKAGED_SCRIPTS.resolve() and web_listed(path.stem))):
             return f"No script {script}"
         python = sys.executable.replace("pythonw.exe", "python.exe")
         env = dict(os.environ, BOT_GATEWAY=gateway_url(), BOT_ACTIVITY=map_url() + "/api/activity",
