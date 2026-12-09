@@ -16,13 +16,13 @@ import urllib.request
 
 # A new server script needs its name here too, or the web page and the hub run its Python file instead (Chinning,
 # 2026-11-25: set up but never ran). hosting/linux/update.sh restarts the web page when this file changes.
-SERVER_SCRIPTS = {"P2P Agility", "F2P Woodcutter", "P2P Woodcutter", "F2P Miner", "P2P Miner", "Mining", "Woodcutting", "Fishing", "Cooking", "Smithing", "Firemaking", "Fletching", "Prayer", "Thieving", "Agility", "Herblore", "Crafting", "Runecrafting", "Hunter", "Magic", "Construction", "Farming", "AIOFighter", "Slayer", "Wintertodt", "PestControl", "GearUp", "Collect", "BuyForTeam", "Unstuck", "Upgrade", "Clues", "Jewellery", "FightCaves", "Bosses", "Gauntlet", "AIOQuester", "Gather", "AIO", "Inferno", "Chinning", "ChaosAltar", "F2P Fisher", "P2P Fisher", "F2P Cooker", "P2P Cooker", "F2P Smither", "P2P Smither", "F2P Burner", "P2P Burner", "F2P Crafter", "P2P Crafter", "QuickChop", "QuickMine", "PyramidPlunder"}
+SERVER_SCRIPTS = {"P2P Agility", "F2P Woodcutter", "P2P Woodcutter", "F2P Miner", "P2P Miner", "Mining", "Woodcutting", "Fishing", "Cooking", "Smithing", "Firemaking", "Fletching", "Prayer", "Thieving", "Agility", "Herblore", "Crafting", "Runecrafting", "Hunter", "Magic", "Construction", "Farming", "AIOFighter", "Slayer", "Wintertodt", "PestControl", "GearUp", "Collect", "BuyForTeam", "Unstuck", "Upgrade", "Clues", "Jewellery", "FightCaves", "Bosses", "Gauntlet", "AIOQuester", "Gather", "AIO", "Inferno", "Chinning", "ChaosAltar", "F2P Fisher", "P2P Fisher", "F2P Cooker", "P2P Cooker", "F2P Smither", "P2P Smither", "F2P Burner", "P2P Burner", "F2P Crafter", "P2P Crafter", "QuickChop", "QuickMine", "PyramidPlunder", "Cox"}
 POLL_SECONDS = 2
 HANDS_OVER = 9   # a server-side script's exit for "run the Python script instead" (ServerBotContext.handOver)
 
 
 # Scripts whose server-side version takes the Python script's arguments (AIOFighter.py Cow --train Strength).
-ARG_SCRIPTS = {"QuickChop", "QuickMine", "PyramidPlunder", "AIOFighter", "Slayer", "Wintertodt", "PestControl", "Collect", "BuyForTeam", "Upgrade", "FightCaves", "Bosses", "Gauntlet", "AIOQuester", "Gather", "AIO", "Inferno", "Chinning", "ChaosAltar"}
+ARG_SCRIPTS = {"QuickChop", "QuickMine", "PyramidPlunder", "AIOFighter", "Slayer", "Wintertodt", "PestControl", "Collect", "BuyForTeam", "Upgrade", "FightCaves", "Bosses", "Gauntlet", "AIOQuester", "Gather", "AIO", "Inferno", "Chinning", "ChaosAltar", "Cox"}
 # The AIO brain's flags a server-side version understands (or that change nothing there: --aio, --food only lift
 # the level target, which server scripts don't have).
 KNOWN_FLAGS = {"Hunter": {"--method", "Green salamander", "Orange salamander", "Red salamander", "Black salamander"}, "Thieving": {"--aio", "--coins"}, "Fishing": {"--food", "--method", "Monkfish",

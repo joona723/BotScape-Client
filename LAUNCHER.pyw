@@ -1051,8 +1051,25 @@ def sync_scripts():
     SYNC.update(status="synced", at=time.time())
 
 
-LOG_FOLDERS = (".aio-logs", ".quest-logs")
+LOG_FOLDERS = (".aio-logs", ".quest-logs", ".hub-logs")
 LOG_CHUNK = 2_000_000
+HUB_LOG_TAIL = 6
+
+
+def hub_log(who, kind, text, tail=()):
+    """User-requested 2026-12-09: what this hub decides about its scripts (started, stopped and the script's last
+    words, the server gone and back, a resume not started and why) goes to .hub-logs/<date>.log, which sync_logs
+    sends to the server. pigeonscapey's Lumby Thiever stayed off after a server restart and nothing on the server
+    could tell why: no login was even tried."""
+    try:
+        folder = bot_dir() / ".hub-logs"
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%H:%M:%S")
+        lines = [f"{stamp} {who} {kind}: {text}"] + [f"{stamp} {who}   | {t}" for t in tail]
+        with open(folder / (time.strftime("%Y-%m-%d") + ".log"), "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    except Exception:  # noqa: BLE001 - the log never stops a script
+        pass
 
 
 def sync_logs():
@@ -1416,12 +1433,18 @@ class Runner:
         self.lines = deque(maxlen=3000)
         self.next_id = 1
         self.lock = threading.Lock()
+        self.tails = {}   # character -> its script's last output lines (why it stopped, for the hub log)
 
     def add(self, who, text, kind="out"):
         with self.lock:
             self.lines.append({"id": self.next_id, "who": who, "text": text, "kind": kind,
                                "time": time.strftime("%H:%M:%S")})
             self.next_id += 1
+            if kind == "out":
+                self.tails.setdefault(who, deque(maxlen=HUB_LOG_TAIL)).append(text)
+                return
+            tail = list(self.tails.pop(who, ())) if kind == "stop" else []
+        hub_log(who, kind, text, tail)
 
     def since(self, after):
         with self.lock:
