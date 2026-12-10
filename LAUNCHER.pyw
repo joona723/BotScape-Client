@@ -1645,6 +1645,18 @@ class Runner:
             if not quiet:
                 self.add(who, f"{entry[0]} stopped", "stop")
 
+    def stop_local(self):
+        """The scripts running on this PC only: closing the hub leaves the server-side ones running on the game server
+        (user-reported 2026-12-10: "when they close hub their account LOGS OFF AND SCRIPT STOP"), as closing the
+        website does. Reopened, the hub lists them as the group's server runs (serverRuns) and can stop them."""
+        with self.lock:
+            local = [who for who, entry in self.procs.items() if not getattr(entry[1], "server", False)]
+        threads = [threading.Thread(target=self.stop, args=(who,), daemon=True) for who in local]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+
     def stop_all(self):
         # All at once (user-reported: STOP ALL felt chunky: each taskkill waited for the one before).
         threads = [threading.Thread(target=self.stop, args=(who,), daemon=True) for who in list(self.procs)]
@@ -2620,13 +2632,13 @@ def open_window():
 
 
 def watch_parent(pid):
-    """Embedded mode: exit (stopping our scripts) when the Zazuosu launcher closes."""
+    """Embedded mode: exit (stopping the scripts on this PC) when the Zazuosu launcher closes."""
     import ctypes
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
     if handle:
         kernel32.WaitForSingleObject(handle, 0xFFFFFFFF)
-    RUNNER.stop_all()
+    RUNNER.stop_local()   # the server-side scripts keep running on the game server
     os._exit(0)
 
 
@@ -2698,8 +2710,9 @@ def main():
     # launcher window to be gone, not just the process we started.
     while launcher_windows_open():
         time.sleep(3)
-    # The window closed: stop the scripts this launcher started, then exit.
-    RUNNER.stop_all()
+    # The window closed: stop the scripts this launcher runs on this PC, then exit. Server-side ones keep running on the
+    # game server (they don't need this PC), as when the website's tab is closed.
+    RUNNER.stop_local()
     server.shutdown()
 
 
@@ -2720,7 +2733,7 @@ def server_thread_wait():
         while True:
             time.sleep(3600)
     except KeyboardInterrupt:
-        RUNNER.stop_all()
+        RUNNER.stop_local()
 
 
 if __name__ == "__main__":
