@@ -3819,7 +3819,12 @@ function pickAvatar() {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file"; input.accept = "image/png,image/jpeg,image/webp,image/gif";
+    // In the page (hidden), not loose: some of the hub's window engines never open the file picker, or never report
+    // the pick, for an input that isn't in the page (user-reported 2026-12-10: some players couldn't add a picture).
+    input.style.display = "none";
+    document.body.appendChild(input);
     input.onchange = () => {
+      input.remove();
       const file = input.files && input.files[0];
       if (!file) return resolve(null);
       const url = URL.createObjectURL(file), img = new Image();

@@ -158,11 +158,7 @@ def website(method, path, body=None, timeout=10):
             # The zazuosu sign-in is gone (live server 2026-11-14: the move to Ubuntu brought the accounts from before
             # this sign-in, so News and Forum posts failed with no way to sign in again). Forget it: the page then
             # offers the zazuosu login.
-            ZAZUOSU["token"] = None
-            try:
-                ZAZUOSU_SESSION_FILE.unlink()
-            except OSError:
-                pass
+            forget_zazuosu_token(zazuosu_token())
             return {"error": "Your zazuosu sign-in has expired: sign in again to post.", "status": 401}
         try:
             return json.loads(e.read() or b"{}") | {"status": e.code}
@@ -563,11 +559,32 @@ ZAZUOSU_WEB = os.environ.get("BOTSCAPE_ZAZUOSU_URL", "https://zazuosu.com").rstr
 ZAZUOSU_SESSION_FILE = ROOT / "launcher" / "zazuosu-session.txt"
 
 
+# zazuosu.com turned these down (401): never sent again, so the hub asks for a new sign-in. A token given by the
+# Zazuosu launcher (ZAZUOSU_TOKEN / the argument) can't be forgotten any other way (user-reported 2026-12-10: some
+# players couldn't change their profile picture and were never asked to sign in again).
+EXPIRED_TOKENS = set()
+
+
 def zazuosu_token():
-    token = os.environ.get("ZAZUOSU_TOKEN", "") or ZAZUOSU_ARG or ZAZUOSU.get("token") or ""
-    if not token and ZAZUOSU_SESSION_FILE.exists():
+    for token in (os.environ.get("ZAZUOSU_TOKEN", ""), ZAZUOSU_ARG, ZAZUOSU.get("token")):
+        if token and token not in EXPIRED_TOKENS:
+            return token
+    if ZAZUOSU_SESSION_FILE.exists():
         token = ZAZUOSU_SESSION_FILE.read_text(encoding="utf-8").strip()
-    return token
+        if token and token not in EXPIRED_TOKENS:
+            return token
+    return ""
+
+
+def forget_zazuosu_token(token):
+    """zazuosu.com said the sign-in is gone: forget it, so the page offers the zazuosu login."""
+    if token:
+        EXPIRED_TOKENS.add(token)
+    ZAZUOSU["token"] = None
+    try:
+        ZAZUOSU_SESSION_FILE.unlink()
+    except OSError:
+        pass
 
 
 def zazuosu_login(body):
@@ -639,6 +656,10 @@ def set_avatar(body):
         with urllib.request.urlopen(req, timeout=20) as resp:
             json.loads(resp.read() or b"{}")
     except urllib.error.HTTPError as e:
+        if e.code == 401:
+            # "Login required.": the saved sign-in is gone. Before, the hub only showed that and kept sending it.
+            forget_zazuosu_token(token)
+            return "Your zazuosu sign-in has expired: sign in again, then pick your picture again."
         try:
             return json.loads(e.read() or b"{}").get("error") or f"zazuosu.com said {e.code}"
         except ValueError:
