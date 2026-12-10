@@ -1695,9 +1695,11 @@ function renderTeam() {
   const step = rules.levelsPerMember || 0;
   const total = f.totalLevel || 0, next = f.nextUnlockAt;
   // Locked members (more than the group's level allows) are hidden, so they don't count here.
-  const members = (f.members || f.clones || []).filter(c => c.unlocked !== false).length;
+  // The leader's own main counts too (user-requested 2026-12-10: "0/0 ... should be 1/1, we still have our main"):
+  // the members plus the main, out of the unlocked slots plus the main's, as on the website.
+  const members = (f.members || f.clones || []).filter(c => c.role !== "main" && c.unlocked !== false).length + 1;
   const unlimited = f.unlocked === -1;
-  const unlocked = unlimited ? Infinity : (f.unlocked || 0);
+  const unlocked = unlimited ? Infinity : (f.unlocked || 0) + 1;
   const prev = next != null && step ? next - step : total;
   const pct = next == null ? 100 : Math.max(0, Math.min(100, step ? (total - prev) * 100 / step : 100));
   const nextText = unlimited ? "Members need no levels" + (rules.maxMembers ? ` · at most ${rules.maxMembers}` : "")
