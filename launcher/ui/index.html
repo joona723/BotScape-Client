@@ -1022,6 +1022,8 @@
   .hof-rare .odds { margin-left: auto; font-size: 11px; padding: 2px 7px; border-radius: 99px; background: rgba(155,89,182,.3); color: #e3c8f0; }
   .hof-rare ul { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted, #8b919c); }
   .hof-rare li { padding: 2px 0; } .hof-rare li b { color: var(--text, #e6e8eb); font-weight: 500; }
+  .hof-av { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; vertical-align: -4px; margin-right: 5px; border: 1px solid rgba(224,168,58,.6); }
+  .hof-card img.hof-av { width: 18px; height: 18px; flex: none; }
   .hof-empty { color: var(--muted, #8b919c); padding: 10px 2px; }
 </style>
 </head>
@@ -2776,17 +2778,28 @@ async function tlGraphFetch(query) { return await (await fetch("/api/timeline/gr
 function tlMe() { return (data && data.main) || ""; }
 // User-requested: "Simba's group", never "simba's group" (group keys are lowercase account names).
 function capName(s) { return s ? s[0].toUpperCase() + s.slice(1) : s; }
-// User-requested: group leaders' zazuosu profile pictures on the hiscores (members aren't zazuosu
-// accounts). Names without a picture are remembered, so they aren't asked for again.
+// User-requested: zazuosu profile pictures on the hiscores. A group leader's picture on every member of its group too
+// (user-asked 2026-12-11, as on the live map). Names without a picture are remembered, so they aren't asked for again.
 const noAvatar = new Set();
+// Character name -> its group's leader, from the top groups' member lists (the skill tables give names only). A name
+// in two groups gets none (user-reported earlier: Test4's member called Test1 got the real Test1's picture).
+let hsGroupOfData = null, hsGroupOf = new Map();
+function hsLeaderOf(name) {
+  if (hsGroupOfData !== hsData) {
+    hsGroupOfData = hsData; hsGroupOf = new Map();
+    for (const g of (hsData && hsData.groups) || []) for (const m of g.players || []) {
+      const k = (m.name || "").toLowerCase();
+      hsGroupOf.set(k, hsGroupOf.has(k) && hsGroupOf.get(k) !== g.key ? null : g.key);
+    }
+  }
+  return hsGroupOf.get(name);
+}
 function hsName(r) {
   const key = (r.name || "").toLowerCase();
-  const leaders = new Set((hsData && hsData.overall || []).filter(o => !o.group || o.group.toLowerCase() === o.name.toLowerCase()).map(o => o.name.toLowerCase()));
-  // A row that says its group is the leader's own row only when the group is its name (user-reported: Test4's
-  // member called Test1 got the real Test1's picture).
-  const leader = r.group !== undefined ? !r.group || r.group.toLowerCase() === key : leaders.has(key);
-  const pic = leader && !noAvatar.has(key)
-    ? `<img class="hs-av" src="https://zazuosu.com/avatars/${encodeURIComponent(key)}.jpg" alt="" onerror="noAvatar.add('${key.replace(/[^a-z0-9_ ]/g, "")}'); this.remove()">` : "";
+  // A row that says its group: that group's leader; else the member lists; else the name itself if it leads a group.
+  const leader = r.group !== undefined ? (r.group || key).toLowerCase() : hsLeaderOf(key) ?? null;
+  const pic = leader && !noAvatar.has(leader)
+    ? `<img class="hs-av" src="https://zazuosu.com/avatars/${encodeURIComponent(leader)}.jpg" alt="" onerror="noAvatar.add('${leader.replace(/[^a-z0-9_ ]/g, "")}'); this.remove()">` : "";
   return pic + esc(r.name);
 }
 function renderHiscores() {
@@ -3068,6 +3081,11 @@ async function loadHallOfFame() {
   renderHallOfFame();
 }
 function hofDate(t) { return t ? new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : ""; }
+// The group leader's zazuosu picture by a group's name (user-asked 2026-12-11, as on the map and the highscores).
+function hofAv(group) {
+  const g = (group || "").toLowerCase();
+  return g && !noAvatar.has(g) ? `<img class="hof-av" src="https://zazuosu.com/avatars/${encodeURIComponent(g)}.jpg" alt="" onerror="noAvatar.add('${g.replace(/[^a-z0-9_ ]/g, "")}'); this.remove()">` : "";
+}
 function hofWho(w) {
   return `<a data-hof-player="${esc(w.name)}">${esc(w.display || w.name)}</a> · ${hofDate(w.t)}`;
 }
@@ -3075,7 +3093,7 @@ function hofCard(c) {
   const img = c.icon ? `<img src="${wikiFile(c.icon)}" alt="" onerror="this.style.visibility='hidden'">` : "";
   if (!c.who) return `<div class="hof-card open">${img}<div><div class="t">${esc(c.title)}</div><div class="g">Unclaimed</div>${c.note ? `<div class="m">${esc(c.note)}</div>` : ""}</div></div>`;
   return `<div class="hof-card" title="${esc(c.title)}: ${esc(c.who.groupName)}">${img}<div><div class="t">${esc(c.title)}</div>
-    <div class="g">${esc(c.who.groupName)}</div><div class="m">${hofWho(c.who)}</div>${c.note ? `<div class="m">${esc(c.note)}</div>` : ""}</div></div>`;
+    <div class="g">${hofAv(c.who.group)}${esc(c.who.groupName)}</div><div class="m">${hofWho(c.who)}</div>${c.note ? `<div class="m">${esc(c.note)}</div>` : ""}</div></div>`;
 }
 function renderHallOfFame() {
   const box = $("halloffame"); if (!box) return;
@@ -3084,8 +3102,8 @@ function renderHallOfFame() {
   const claimed = (d.sections || []).reduce((n, s) => n + s.cards.filter(c => c.who).length, 0);
   const rec = (d.records || []).map(r => {
     const h = r.holder;
-    const val = !h ? "Unclaimed" : h.odds ? `${esc(h.item)} (1/${Number(h.odds).toLocaleString()})` : `${esc(h.groupName)}`;
-    const who = !h ? "" : h.odds ? `${esc(h.groupName)} · ${hofWho(h)}` : `${h.count} so far`;
+    const val = !h ? "Unclaimed" : h.odds ? `${esc(h.item)} (1/${Number(h.odds).toLocaleString()})` : `${hofAv(h.group)}${esc(h.groupName)}`;
+    const who = !h ? "" : h.odds ? `${hofAv(h.group)}${esc(h.groupName)} · ${hofWho(h)}` : `${h.count} so far`;
     return `<div class="hof-rec"><div class="lab">${esc(r.title)}</div><div class="val">${val}</div><div class="who">${who}</div></div>`;
   }).join("");
   const sections = (d.sections || []).filter(s => s.cards.length).map(s =>
@@ -3093,7 +3111,7 @@ function renderHallOfFame() {
   const rares = (d.rares || []).map(r => `<div class="hof-rare"><div class="top"><img src="${wikiFile(r.item)}" alt="" onerror="this.style.visibility='hidden'">
       <div><div class="t" style="font-weight:600">${esc(r.item)}</div><div class="m" style="color:var(--muted,#8b919c);font-size:12px">${r.owners.length} found</div></div>
       ${r.odds ? `<span class="odds">1/${Number(r.odds).toLocaleString()}</span>` : ""}</div>
-      <ul>${r.owners.slice(0, 6).map(o => `<li><b>${esc(o.groupName)}</b> · ${hofWho(o)}</li>`).join("")}${r.owners.length > 6 ? `<li>and ${r.owners.length - 6} more</li>` : ""}</ul></div>`).join("");
+      <ul>${r.owners.slice(0, 6).map(o => `<li>${hofAv(o.group)}<b>${esc(o.groupName)}</b> · ${hofWho(o)}</li>`).join("")}${r.owners.length > 6 ? `<li>and ${r.owners.length - 6} more</li>` : ""}</ul></div>`).join("");
   box.innerHTML = `<div class="hof">
     <div class="hof-hero"><h2>Hall of Fame</h2><div class="sub">The server's firsts and its rarest finds, and the groups that got there first · ${claimed} claimed</div><div class="trophy">🏆</div></div>
     <div class="hof-records">${rec}</div>
