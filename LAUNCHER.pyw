@@ -2066,6 +2066,15 @@ class World:
                         timeout=15) or {}
             if not result.get("error"):
                 RUNNER.add(None, f"{result['name']} joined the group (member {result['index']})", "start")
+                # User-asked 2026-12-11: the new member starts the AIO Quester (Auto quests) straight away.
+                quester = next((s["id"] for s in list_scripts() if s.get("quester") and not s.get("locked")), None)
+                if quester:
+                    who = result["name"]
+                    self.auto_aio_at[who] = time.time()
+                    RUNNER.add(who, "Auto: starting the AIO Quester on the new member", "start")
+                    error = RUNNER.run(who, quester, quests=[])
+                    if error:
+                        RUNNER.add(who, error, "error")
                 return
         self.auto_clone_wait = time.time() + 600
 

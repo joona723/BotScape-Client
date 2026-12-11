@@ -1691,22 +1691,21 @@ function renderTeam() {
   }
   const f = data.family || {};
   // The server's group rules decide when member slots unlock (admin launcher: Group rules).
-  const rules = f.rules || { levelsPerMember: 100, maxMembers: 0 };
-  const step = rules.levelsPerMember || 0;
-  const total = f.totalLevel || 0, next = f.nextUnlockAt;
+  const rules = f.rules || { maxMembers: 0 };
+  // The group's summed total level opens the slots, each costing more than the last (user-asked 2026-12-11).
+  const total = f.totalLevel || 0, next = f.nextUnlockAt, prevAt = f.prevUnlockAt || 0;
   // Locked members (more than the group's level allows) are hidden, so they don't count here.
   // The leader's own main counts too (user-requested 2026-12-10: "0/0 ... should be 1/1, we still have our main"):
   // the members plus the main, out of the unlocked slots plus the main's, as on the website.
   const members = (f.members || f.clones || []).filter(c => c.role !== "main" && c.unlocked !== false).length + 1;
   const unlimited = f.unlocked === -1;
   const unlocked = unlimited ? Infinity : (f.unlocked || 0) + 1;
-  const prev = next != null && step ? next - step : total;
-  const pct = next == null ? 100 : Math.max(0, Math.min(100, step ? (total - prev) * 100 / step : 100));
-  const nextText = unlimited ? "Members need no levels" + (rules.maxMembers ? ` · at most ${rules.maxMembers}` : "")
-    : next == null ? "Your group is full" : `Next member at total level ${next} · ${Math.max(0, next - total)} to go`;
+  const pct = next == null ? 100 : Math.max(0, Math.min(100, next > prevAt ? (total - prevAt) * 100 / (next - prevAt) : 100));
+  const nextText = unlimited ? "Members need no levels"
+    : next == null ? `Your group is full (${(f.maxMembers || 23) + 1} characters)` : `Next member at group total ${next} · ${Math.max(0, next - total)} to go`;
   $("cloneCard").innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:baseline">
-      <div><div class="hint" title="Member slots unlock from the leader's own total level">Leader's total level</div><div class="big">${total}</div></div>
+      <div><div class="hint" title="Member slots unlock from the whole group's total level: each new slot needs more than the last, up to 23 members">Group total level</div><div class="big">${total}</div></div>
       <div style="text-align:right"><div class="hint">Members</div><div class="big" style="color:var(--text)">${members}<span class="hint"> / ${unlimited ? "∞" : unlocked}</span></div></div>
     </div>
     <div class="bar" style="margin:10px 0 6px"><div style="width:${pct}%;background:var(--gold)"></div></div>
