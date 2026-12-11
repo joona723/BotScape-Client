@@ -986,6 +986,43 @@
   .part-state { font-size: 11.5px; font-weight: 700; color: #8b919c; }
   .part.on .part-state { color: #3fb96b; } .part.off .part-state { color: #e05a52; }
   .part.slow .part-state, .part.updating .part-state { color: #e0a83a; }
+
+  /* Hall of Fame (user-asked 2026-12-11: the server's firsts by group, the rarest items; the same in the hub and on the website) */
+  .hof { max-width: 1180px; margin: 0 auto; padding: 4px 4px 30px; }
+  .hof-hero { position: relative; overflow: hidden; border-radius: 14px; padding: 22px 26px; margin-bottom: 18px;
+    background: radial-gradient(120% 140% at 0% 0%, rgba(224,168,58,.28), transparent 55%), linear-gradient(135deg, #22190b, #14171c 60%);
+    border: 1px solid rgba(224,168,58,.45); box-shadow: 0 0 0 1px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.35); }
+  .hof-hero h2 { margin: 0; font-size: 26px; letter-spacing: .5px; color: var(--gold, #e0a83a); text-shadow: 0 2px 12px rgba(224,168,58,.35); }
+  .hof-hero .sub { color: var(--muted, #8b919c); margin-top: 4px; }
+  .hof-hero .trophy { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); font-size: 64px; opacity: .9;
+    filter: drop-shadow(0 4px 14px rgba(224,168,58,.5)); }
+  .hof-records { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-bottom: 20px; }
+  .hof-rec { background: var(--card, #1d222a); border: 1px solid var(--border, #2a313b); border-radius: 10px; padding: 12px 14px; }
+  .hof-rec .lab { color: var(--muted, #8b919c); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+  .hof-rec .val { color: var(--gold, #e0a83a); font-size: 17px; font-weight: 600; margin-top: 3px; }
+  .hof-rec .who { color: var(--text, #e6e8eb); font-size: 13px; margin-top: 2px; }
+  .hof h3 { margin: 22px 0 10px; font-size: 15px; color: var(--text, #e6e8eb); display: flex; align-items: center; gap: 8px; }
+  .hof h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(224,168,58,.5), transparent); }
+  .hof h3 .n { color: var(--muted, #8b919c); font-weight: 400; font-size: 12px; }
+  .hof-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .hof-card { position: relative; display: flex; gap: 11px; align-items: center; padding: 11px 12px; border-radius: 10px;
+    background: linear-gradient(160deg, rgba(224,168,58,.12), var(--card, #1d222a) 55%); border: 1px solid rgba(224,168,58,.35); }
+  .hof-card.open { background: var(--card, #1d222a); border: 1px dashed var(--border, #2a313b); opacity: .55; }
+  .hof-card img { width: 34px; height: 34px; object-fit: contain; flex: none; image-rendering: auto; }
+  .hof-card .t { font-weight: 600; color: var(--text, #e6e8eb); font-size: 13px; line-height: 1.25; }
+  .hof-card .g { color: var(--gold, #e0a83a); font-size: 13px; margin-top: 2px; }
+  .hof-card .m { color: var(--muted, #8b919c); font-size: 11.5px; margin-top: 1px; }
+  .hof-card .m a, .hof-rare a { color: inherit; cursor: pointer; text-decoration: underline dotted; }
+  .hof-card.open .g { color: var(--faint, #5d6470); font-style: italic; }
+  .hof-rares { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .hof-rare { padding: 12px; border-radius: 10px; background: radial-gradient(120% 120% at 100% 0%, rgba(155,89,182,.22), var(--card, #1d222a) 60%);
+    border: 1px solid rgba(155,89,182,.45); }
+  .hof-rare .top { display: flex; align-items: center; gap: 10px; }
+  .hof-rare img { width: 38px; height: 38px; object-fit: contain; }
+  .hof-rare .odds { margin-left: auto; font-size: 11px; padding: 2px 7px; border-radius: 99px; background: rgba(155,89,182,.3); color: #e3c8f0; }
+  .hof-rare ul { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted, #8b919c); }
+  .hof-rare li { padding: 2px 0; } .hof-rare li b { color: var(--text, #e6e8eb); font-weight: 500; }
+  .hof-empty { color: var(--muted, #8b919c); padding: 10px 2px; }
 </style>
 </head>
 <body>
@@ -1021,6 +1058,7 @@
         <button class="tab" data-view="bank"><img class="tab-icon" src="/group-bank-16.png" onerror="this.src='/bank-16.png'" alt="">Group bank <span class="count" id="bankCount"></span></button>
         <button class="tab" data-view="hiscores"><img class="tab-icon" src="/hiscores-16.png" alt="">Highscores</button>
         <button class="tab" data-view="timeline"><img class="tab-icon" src="/timeline-16.png" onerror="this.onerror=null;this.src='/hiscores-16.png'" alt="">Timeline</button>
+        <button class="tab" data-view="halloffame"><span class="tab-icon" style="font-size:14px;line-height:16px">🏆</span>Hall of Fame</button>
         <button class="tab" data-view="output"><img class="tab-icon" src="/output-16.png" alt="">Output</button>
         <button class="tab" data-view="news" style="margin-left:auto"><img class="tab-icon" src="/output-16.png" alt="">News</button>
         <button class="tab" data-view="forum"><img class="tab-icon" src="/output-16.png" alt="">Forum</button>
@@ -1050,6 +1088,7 @@
         </div></div>
         <div id="hiscores"></div>
       </section>
+      <section class="view" id="view-halloffame"><div id="halloffame"></div></section>
       <section class="view" id="view-timeline">
         <div class="toolbar tl-bar"><div class="tl-grp"><span class="tl-lab">View</span><div class="tl-scope" id="tlMode"></div></div><div class="tl-grp"><span class="tl-lab">Who</span><div class="tl-scope" id="tlScope"></div></div><div class="tl-grp" id="tlLineGrp"><span class="tl-lab">Line</span><div class="tl-scope" id="tlLine"></div></div><div class="tl-grp" id="tlByGrp"><span class="tl-lab">Lines</span><div class="tl-scope" id="tlBy"></div></div><div class="tl-grp"><span class="tl-lab">Show</span><div class="tl-types" id="tlTypes"></div></div></div>
         <div id="timeline"></div>
@@ -2822,7 +2861,7 @@ function renderHiscores() {
 // User-requested 2026-11-19: each player's journey (every level, quests, collection log, boss kills, clues), the
 // whole server's or one group's or one player's, newest first. The same on the web page and in the hub.
 const TL_TYPES = [["level", "Levels", "level,total,combat"], ["quest", "Quests", "quest"], ["collection", "Collection log", "collection,pet"],
-  ["kc", "Bosses", "kc"], ["clue", "Clues", "clue"], ["item", "Notable items", "item"], ["wealth", "Wealth", "wealth"]];
+  ["kc", "Bosses", "kc"], ["clue", "Clues", "clue"], ["rare", "Rare items", "rare"], ["item", "Notable items", "item"], ["wealth", "Wealth", "wealth"]];
 let tl = { scope: "all", player: null, types: new Set(), events: [], more: false, loading: false, error: "", at: 0, key: "",
   mode: (() => { try { return localStorage.getItem("tlMode") || "graph"; } catch (e) { return "graph"; } })() };
 function tlParams(before) {
@@ -2897,6 +2936,7 @@ function tlIcon(e) {
     case "clue": return wikiFile("Clue_scroll");
     case "item": return wikiFile((e.itemName || "Coins_10000").replace(/ /g, "_"));
     case "pet": return wikiFile((e.itemName || "Pet_list").replace(/ /g, "_"));
+    case "rare": return wikiFile((e.itemName || "Coins").replace(/ /g, "_"));
     case "wealth": return wikiFile("Coins_10000");
     default: return wikiFile("Collection_log");
   }
@@ -2912,7 +2952,7 @@ function tlRow(e) {
   const time = new Date(e.t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const who = tl.player ? "" : `<a class="tl-who" data-player="${esc(e.display)}">${esc(e.display)}</a> `;
   const group = tl.player || tlScopeGroup() ? "" : `<span class="hint tl-group">${esc(e.groupName || "")}</span>`;
-  const big = (e.type === "level" && e.level >= 90) || e.type === "quest" || (e.type === "pet" && !e.duplicate) || e.first;
+  const big = (e.type === "level" && e.level >= 90) || e.type === "quest" || (e.type === "pet" && !e.duplicate) || e.type === "rare" || e.first;
   return `<div class="tl-row ${big ? "big" : ""} t-${esc(e.type)}"><img class="tl-ic" src="${tlIcon(e)}" alt="" onerror="this.src='${wikiFile("Collection_log")}'">
     <div class="tl-text">${who}${esc(e.text)}${e.first ? ` <span class="chip main" title="The first on the server">server first</span>` : ""}${group}</div>
     <span class="tl-time">${time}</span></div>`;
@@ -3012,6 +3052,58 @@ function renderTimeline() {
   const more = $("tlMore"); if (more) more.onclick = () => loadTimeline(true);
 }
 // From anywhere (a highscores row, a group card): that player's journey on the Timeline tab.
+
+// --- Hall of Fame (user-asked 2026-12-11: "servers first Inferno etc... super rare items like t bow, 3rd pick", "show whos
+// group did the first of what", "somewhere nice in the UI"). The same in the hub and on the website.
+let hof = { data: null, at: 0, error: "" };
+async function loadHallOfFame() {
+  const box = $("halloffame");
+  if (!hof.data && !hof.error) box.innerHTML = `<div class="ld"><div class="ld-ring"></div><div>Opening the Hall of Fame…</div></div>`;
+  if (hof.data && Date.now() - hof.at < 30000) return renderHallOfFame();
+  try {
+    const r = await (await fetch("/api/halloffame", { cache: "no-store" })).json();
+    if (r.error) throw new Error(r.error);
+    hof = { data: r, at: Date.now(), error: "" };
+  } catch (e) { hof.error = e.message || "The server didn't answer."; }
+  renderHallOfFame();
+}
+function hofDate(t) { return t ? new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : ""; }
+function hofWho(w) {
+  return `<a data-hof-player="${esc(w.name)}">${esc(w.display || w.name)}</a> · ${hofDate(w.t)}`;
+}
+function hofCard(c) {
+  const img = c.icon ? `<img src="${wikiFile(c.icon)}" alt="" onerror="this.style.visibility='hidden'">` : "";
+  if (!c.who) return `<div class="hof-card open">${img}<div><div class="t">${esc(c.title)}</div><div class="g">Unclaimed</div>${c.note ? `<div class="m">${esc(c.note)}</div>` : ""}</div></div>`;
+  return `<div class="hof-card" title="${esc(c.title)}: ${esc(c.who.groupName)}">${img}<div><div class="t">${esc(c.title)}</div>
+    <div class="g">${esc(c.who.groupName)}</div><div class="m">${hofWho(c.who)}</div>${c.note ? `<div class="m">${esc(c.note)}</div>` : ""}</div></div>`;
+}
+function renderHallOfFame() {
+  const box = $("halloffame"); if (!box) return;
+  if (hof.error && !hof.data) { box.innerHTML = `<div class="empty"><h3>Hall of Fame unavailable</h3><div>${esc(hof.error)}</div></div>`; return; }
+  const d = hof.data; if (!d) return;
+  const claimed = (d.sections || []).reduce((n, s) => n + s.cards.filter(c => c.who).length, 0);
+  const rec = (d.records || []).map(r => {
+    const h = r.holder;
+    const val = !h ? "Unclaimed" : h.odds ? `${esc(h.item)} (1/${Number(h.odds).toLocaleString()})` : `${esc(h.groupName)}`;
+    const who = !h ? "" : h.odds ? `${esc(h.groupName)} · ${hofWho(h)}` : `${h.count} so far`;
+    return `<div class="hof-rec"><div class="lab">${esc(r.title)}</div><div class="val">${val}</div><div class="who">${who}</div></div>`;
+  }).join("");
+  const sections = (d.sections || []).filter(s => s.cards.length).map(s =>
+    `<h3>${esc(s.title)} <span class="n">${s.cards.filter(c => c.who).length} / ${s.cards.length}</span></h3><div class="hof-grid">${s.cards.map(hofCard).join("")}</div>`).join("");
+  const rares = (d.rares || []).map(r => `<div class="hof-rare"><div class="top"><img src="${wikiFile(r.item)}" alt="" onerror="this.style.visibility='hidden'">
+      <div><div class="t" style="font-weight:600">${esc(r.item)}</div><div class="m" style="color:var(--muted,#8b919c);font-size:12px">${r.owners.length} found</div></div>
+      ${r.odds ? `<span class="odds">1/${Number(r.odds).toLocaleString()}</span>` : ""}</div>
+      <ul>${r.owners.slice(0, 6).map(o => `<li><b>${esc(o.groupName)}</b> · ${hofWho(o)}</li>`).join("")}${r.owners.length > 6 ? `<li>and ${r.owners.length - 6} more</li>` : ""}</ul></div>`).join("");
+  box.innerHTML = `<div class="hof">
+    <div class="hof-hero"><h2>Hall of Fame</h2><div class="sub">The server's firsts and its rarest finds, and the groups that got there first · ${claimed} claimed</div><div class="trophy">🏆</div></div>
+    <div class="hof-records">${rec}</div>
+    ${sections}
+    <h3>Rare items <span class="n">${(d.rares || []).length} kinds</span></h3>
+    ${rares ? `<div class="hof-rares">${rares}</div>` : `<div class="hof-empty">No rare drops yet: the first drop rarer than 1 in 1,000, or a raid or clue rare, lands here.</div>`}
+  </div>`;
+  box.querySelectorAll("[data-hof-player]").forEach(a => a.onclick = () => openJourney(a.dataset.hofPlayer));
+}
+
 function openJourney(name) {
   tl.player = name;
   if (view !== "timeline") switchView("timeline"); else loadTimeline();
@@ -3044,7 +3136,7 @@ async function tlRecent(target, params, n) {
 const TL_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"];
 // Past the 8 palette colours (Everyone draws every player): hues spread by the golden angle.
 const tlColor = i => i < TL_COLORS.length ? TL_COLORS[i] : `hsl(${Math.round((i * 137.508) % 360)} 62% 62%)`;
-const TL_MARK_TYPES = new Set(["quest", "collection", "kc", "clue", "item", "pet", "wealth"]);
+const TL_MARK_TYPES = new Set(["quest", "collection", "kc", "clue", "item", "pet", "rare", "wealth"]);
 // User-requested 2026-11-20: the graph shows total level or total wealth (each group's, every 10 minutes).
 let tlg = { key: "", full: null, detail: null, loading: false, error: "", view: null, drag: null, at: 0,
   metric: (() => { try { return localStorage.getItem("tlMetric2") || "gain"; } catch (e) { return "gain"; } })(),
@@ -3419,7 +3511,7 @@ function renderTimelineGraph(fast) {
 function tlShort(e) {
   switch (e.type) {
     case "quest": return e.quest;
-    case "collection": case "item": case "pet": return e.itemName;
+    case "collection": case "item": case "pet": case "rare": return e.itemName;
     case "kc": return e.count === 1 ? `${e.activity} (1st)` : `${e.activity} ×${e.count}`;
     case "clue": return e.count === 1 ? `1st ${e.activity.replace("Clue Scrolls (", "").replace(")", "")} clue` : `${e.count} clues`;
     case "wealth": return gpShort(e.value || 0);
@@ -3428,7 +3520,7 @@ function tlShort(e) {
 }
 // Which icons get a label first: server firsts, then notable items by value, quests, wealth, kills, the rest.
 function tlRank(e) {
-  return (e.first ? 0 : 10) + ({ pet: 0.5, item: 1, quest: 2, wealth: 3, kc: 4, collection: 5, clue: 6 }[e.type] || 9) - Math.min(0.9, (e.value || 0) / 1e9);
+  return (e.first ? 0 : 10) + ({ pet: 0.5, rare: 0.7, item: 1, quest: 2, wealth: 3, kc: 4, collection: 5, clue: 6 }[e.type] || 9) - Math.min(0.9, (e.value || 0) / 1e9);
 }
 const TLG_METRICS = [["gain", "Levels gained"], ["level", "Total level"], ["quests", "Quest points"], ["wealth", "Wealth"]];
 // The Line menu lives in the toolbar now (tlBar); these stay for the graph box's layout.
@@ -3672,6 +3764,7 @@ $("tabs").onclick = e => {
   if (view === "output") renderConsole();
   if (view === "hiscores") loadHiscores();
   if (view === "timeline") loadTimeline();
+  if (view === "halloffame") loadHallOfFame();
   if (view === "news") loadNews();
   if (view === "forum") loadForum();
   if (data) renderHeader();
