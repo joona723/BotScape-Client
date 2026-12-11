@@ -1015,6 +1015,18 @@
   .hof-card .m a, .hof-rare a { color: inherit; cursor: pointer; text-decoration: underline dotted; }
   .hof-card.open .g { color: var(--faint, #5d6470); font-style: italic; }
   .hof-rares { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .hof-ladder { display: flex; flex-direction: column; gap: 6px; }
+  .hof-step { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.04); }
+  .hof-step img { width: 32px; height: 32px; object-fit: contain; }
+  .hof-step .what { flex: 1; min-width: 0; }
+  .hof-step .t { font-weight: 600; }
+  .hof-step .m { color: var(--muted, #8b919c); font-size: 12px; }
+  .hof-step .odds { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: rgba(155,89,182,.3); color: #e3c8f0; }
+  .hof-step.top { background: rgba(241,196,15,.12); border: 1px solid rgba(241,196,15,.45); }
+  .hof-step.top .t { font-size: 15px; }
+  .hof-step.top .odds { background: rgba(241,196,15,.3); color: #fbe7a1; }
+  .hof-older summary { cursor: pointer; color: var(--muted, #8b919c); font-size: 12px; padding: 4px 2px; }
+  .hof-older[open] { display: flex; flex-direction: column; gap: 6px; }
   .hof-rare { padding: 12px; border-radius: 10px; background: radial-gradient(120% 120% at 100% 0%, rgba(155,89,182,.22), var(--card, #1d222a) 60%);
     border: 1px solid rgba(155,89,182,.45); }
   .hof-rare .top { display: flex; align-items: center; gap: 10px; }
@@ -3108,16 +3120,21 @@ function renderHallOfFame() {
   }).join("");
   const sections = (d.sections || []).filter(s => s.cards.length).map(s =>
     `<h3>${esc(s.title)} <span class="n">${s.cards.filter(c => c.who).length} / ${s.cards.length}</span></h3><div class="hof-grid">${s.cards.map(hofCard).join("")}</div>`).join("");
-  const rares = (d.rares || []).map(r => `<div class="hof-rare"><div class="top"><img src="${wikiFile(r.item)}" alt="" onerror="this.style.visibility='hidden'">
-      <div><div class="t" style="font-weight:600">${esc(r.item)}</div><div class="m" style="color:var(--muted,#8b919c);font-size:12px">${r.owners.length} found</div></div>
-      ${r.odds ? `<span class="odds">1/${Number(r.odds).toLocaleString()}</span>` : ""}</div>
-      <ul>${r.owners.slice(0, 6).map(o => `<li>${hofAv(o.group)}<b>${esc(o.groupName)}</b> · ${hofWho(o)}</li>`).join("")}${r.owners.length > 6 ? `<li>and ${r.owners.length - 6} more</li>` : ""}</ul></div>`).join("");
+  // The drop ladder (user-asked 2026-12-11): each drop beat the most valuable one before it; the top is today's record.
+  const ladderStep = (r, i) => `<div class="hof-step${i === 0 ? " top" : ""}"><img src="${wikiFile(r.item)}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="what"><div class="t">${i === 0 ? "👑 " : ""}${r.count > 1 ? `${Number(r.count).toLocaleString()} x ` : ""}${esc(r.item)}</div>
+      <div class="m">${hofAv(r.group)}<b>${esc(r.groupName)}</b> · ${hofWho(r)}</div></div>
+      <span class="odds" title="${r.odds ? `Dropped at 1/${Number(r.odds).toLocaleString()}` : "Its worth when it dropped"}">${gpShort(r.value)}</span></div>`;
+  // The newest 8 records shown, the older ones folded away (no clutter as the ladder grows).
+  const steps = d.dropLadder || [];
+  const ladder = steps.slice(0, 8).map(ladderStep).join("") + (steps.length > 8
+    ? `<details class="hof-older"><summary>Show the older ${steps.length - 8} records</summary>${steps.slice(8).map((r, i) => ladderStep(r, i + 8)).join("")}</details>` : "");
   box.innerHTML = `<div class="hof">
     <div class="hof-hero"><h2>Hall of Fame</h2><div class="sub">The server's firsts and its rarest finds, and the groups that got there first · ${claimed} claimed</div><div class="trophy">🏆</div></div>
     <div class="hof-records">${rec}</div>
     ${sections}
-    <h3>Rare items <span class="n">${(d.rares || []).length} kinds</span></h3>
-    ${rares ? `<div class="hof-rares">${rares}</div>` : `<div class="hof-empty">No rare drops yet: the first drop rarer than 1 in 1,000, or a raid or clue rare, lands here.</div>`}
+    <h3>Most valuable drop <span class="n">each one beat the drop before it · ${(d.dropLadder || []).length} records</span></h3>
+    ${ladder ? `<div class="hof-ladder">${ladder}</div>` : `<div class="hof-empty">No record drop yet: the first drop worth over 10K gp starts the ladder.</div>`}
   </div>`;
   box.querySelectorAll("[data-hof-player]").forEach(a => a.onclick = () => openJourney(a.dataset.hofPlayer));
 }
