@@ -1450,6 +1450,9 @@ class Runner:
         self.method_args = {}  # character -> a skill script's chosen method's args ([]: Auto), SkillMethods.kt
         self.resume = {}      # character -> script id to restart once the server is back
         self.client_wait = {}  # character -> since when its resume waits for its game client
+        self.back_at = {}      # character -> when its script was started again after a server restart
+        self.retries = {}      # character -> tries in a row after an error stop (the wait grows with it)
+        self.retry_at = {}     # character -> when its queued retry may start
         self.held = set()     # characters stopped by hand: Auto doesn't restart them
         self.lines = deque(maxlen=3000)
         self.next_id = 1
@@ -1479,6 +1482,11 @@ class Runner:
     def run(self, who, script, quests=None, method=None):
         """quests: the AIO Quester's chosen quests ([] for Auto); None keeps the last ones (a resumed run).
         method: a skill script's chosen method by name ("" for Auto); None keeps the last one (a resumed run)."""
+        if who not in getattr(self, "resuming", set()):
+            # Started by hand: its errors aren't retried (only a run a server restart brought back is).
+            self.back_at.pop(who, None)
+            self.retries.pop(who, None)
+            self.retry_at.pop(who, None)
         if quests is None:
             quests = self.quests.get(who, [])
         self.quests[who] = list(quests)
@@ -1569,10 +1577,13 @@ class Runner:
 
     def read(self, who, proc, script):
         lost = False
+        refused = False
+        started = time.time()
         for line in proc.stdout:
             line = line.rstrip("\n")
             kind = "error" if ("Traceback" in line or "Error" in line or line.startswith("Stopped")) else "out"
             lost = lost or bool(SERVER_GONE.search(line))
+            refused = refused or bool(LOGIN_REFUSED.search(line))
             self.add(who, line, kind)
         code = proc.wait()
         if getattr(proc, "server", False) and code == 9:
@@ -1604,6 +1615,22 @@ class Runner:
             with self.lock:
                 self.resume[who] = self.scripts.get(who)
             self.add(who, f"The server went away: {script} continues when it's back", "start")
+            return
+        # Stopped with an error after a server restart brought it back: tried again, and again, for as long as it takes
+        # (user-asked 2026-12-12: "tries it infinitely"). pigeonscapex's own prayer script was back at 17:21:50 after an
+        # update, stopped itself at 17:29 on "I can't reach that!" (the restart left it elsewhere) and stayed off all
+        # night. The wait grows (30 s, 1, 2, 5, then every 10 min) and starts over after a run of 30+ minutes. Never when
+        # the server refused the login (a wrong password, a ban, a lockout: no guessing), after a clean finish, or once
+        # the player pressed Stop. Only the script the player was running, on their own character, with its own login.
+        if ours and code and who in self.back_at and not refused:
+            n = 1 if time.time() - started >= 1800 else self.retries.get(who, 0) + 1
+            self.retries[who] = n
+            wait = (30, 60, 120, 300)[n - 1] if n <= 4 else 600
+            with self.lock:
+                self.retry_at[who] = time.time() + wait
+                self.resume[who] = self.scripts.get(who)
+            self.add(who, f"{script} stopped (exit {code}) after the server restart: trying again in "
+                          + (f"{wait} s" if wait < 60 else f"{wait // 60} min") + f" (try {n})", "start")
 
     def resume_loop(self):
         """Restarts the scripts the server dropped, once it answers again (and logins work)."""
@@ -1626,6 +1653,8 @@ class Runner:
             with self.lock:
                 todo = dict(self.resume)
             for who, script in todo.items():
+                if time.time() < self.retry_at.get(who, 0):
+                    continue
                 if not script or who in self.running():
                     with self.lock:
                         self.resume.pop(who, None)
@@ -1646,13 +1675,27 @@ class Runner:
                     self.resume.pop(who, None)
                 self.client_wait.pop(who, None)
                 self.add(who, "The server is back: continuing", "start")
-                error = self.run(who, script)
+                if not hasattr(self, "resuming"):
+                    self.resuming = set()
+                self.resuming.add(who)
+                if who not in self.retry_at:
+                    self.back_at[who] = time.time()
+                    self.retries.pop(who, None)
+                self.retry_at.pop(who, None)
+                try:
+                    error = self.run(who, script)
+                finally:
+                    self.resuming.discard(who)
                 if error:
                     self.add(who, error, "error")
 
     def stop(self, who, quiet=False):
         with self.lock:
             self.resume.pop(who, None)
+            # Stopped by hand: no more tries after errors until a restart brings it back again.
+            self.back_at.pop(who, None)
+            self.retry_at.pop(who, None)
+            self.retries.pop(who, None)
             entry = self.procs.pop(who, None)
         if entry and entry[1].poll() is None:
             if getattr(entry[1], "server", False):
@@ -1690,6 +1733,10 @@ class Runner:
 # Script output that means the server went away (not a bug in the script).
 # "is offline" / "No such bot": a restart saves and logs everyone out and the server answers that for a minute or two
 # before it stops; a player's own script that stopped there wasn't started again (pigeonscape, 2026-12-08).
+# The server turned the login down for good (the SDK's RELOGIN_FATAL and its stop line): never tried again.
+LOGIN_REFUSED = re.compile(r"won't let us back in|wrong (character name or )?password|too many wrong passwords|banned"
+                           r"|account is locked", re.I)
+
 SERVER_GONE = re.compile(r"not reachable|WinError 1006[01]|ConnectionReset|RemoteDisconnected|Connection aborted"
                          r"|Connection refused|timed out|server is offline|Server offline"
                          r"|\bis offline\b|Bot is offline|No such bot|is not online", re.I)
