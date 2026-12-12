@@ -25,16 +25,26 @@ namespace BotScape
         [STAThread]
         private static void Main(string[] args)
         {
+            // The hub's window helper (HubWindowWatch.cs): no updater, no install window.
+            var watch = Array.IndexOf(args, "--hub-window");
+            if (watch >= 0 && watch + 1 < args.Length)
+            {
+                HubWindowWatch.Run(args[watch + 1]);
+                return;
+            }
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             HubWindow.SetCurrentProcessExplicitAppUserModelID(HubWindow.AppId);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            // Started outside a Bot Scape folder (Downloads): install into its own folder and start from there
+            // (InstallPlace.cs), never filling the folder this exe was opened from.
+            if (!IsDevFolder && InstallPlace.HandOver(args)) return;
             try
             {
                 HubWindow.RefreshShortcuts(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Application.ExecutablePath);
                 HubWindow.RefreshShortcuts(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Application.ExecutablePath, true);
             }
             catch (Exception ex) { Debug.WriteLine(ex); }
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new UpdateWindow(args));
         }
 

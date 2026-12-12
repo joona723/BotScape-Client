@@ -21,6 +21,7 @@ Copy dist/botscape/ to the zazuosu server's downloads/botscape/ to publish it.
 """
 import hashlib
 import json
+import re
 import shutil
 import sys
 import time
@@ -147,6 +148,10 @@ def manifest(version):
     # fixed updater is what installs the rest.
     for file in sorted(DIST.rglob("*"), key=lambda f: (f.relative_to(DIST).as_posix() != "BotScape.exe", str(f))):
         if not file.is_file() or file.relative_to(DIST).as_posix() in NOT_IN_MANIFEST or file.name == "manifest.json":
+            continue
+        # Never the server's own backup copies in the download folder (LAUNCHER.pyw-backup-..., manifest.json.bak-...):
+        # about 280 of them were installed next to every hub until 2026-12-12 (user-reported).
+        if re.search(r"(?i)(backup|\.bak($|[-.]))", file.name):
             continue
         rel = file.relative_to(DIST).as_posix()
         digest = hashlib.sha1(file.read_bytes()).hexdigest()[:16]

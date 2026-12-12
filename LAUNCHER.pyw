@@ -2697,10 +2697,21 @@ def open_window():
                                  "--disable-features=msImplicitSignin,msEdgeWelcomePage,EdgeSigninProfilePrompt"])
         # Favicon handles browser UI; Windows shell properties keep the taskbar
         # and pinned relaunch icon distinct from both Edge and the game client.
+        # BotScape.exe does it at once when it can (--hub-window: no PowerShell compiling HubWindow.cs for seconds, which
+        # left the sign-in screen with Edge's taskbar icon, user-reported 2026-12-12). An older exe doesn't know the
+        # argument and would open a second hub, so it's only used when the exe has it.
+        exe = ROOT / "BotScape.exe"
         try:
-            subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                              "-File", str(ROOT / "launcher" / "hub-window.ps1"), "-Root", str(ROOT)],
-                             creationflags=NO_WINDOW)
+            helper = exe.is_file() and "--hub-window".encode("utf-16-le") in exe.read_bytes()
+        except OSError:
+            helper = False
+        try:
+            if helper:
+                subprocess.Popen([str(exe), "--hub-window", str(ROOT)], creationflags=NO_WINDOW)
+            else:
+                subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                                  "-File", str(ROOT / "launcher" / "hub-window.ps1"), "-Root", str(ROOT)],
+                                 creationflags=NO_WINDOW)
         except OSError:
             pass  # The hub can still use its favicon if native shell integration is unavailable.
         return window
@@ -2755,9 +2766,39 @@ def main_embedded():
         server_thread_wait()
 
 
+# The server's own backup copies (LAUNCHER.pyw-backup-20261109-0130, manifest.json.bak-..., index.html-backup-...) that the
+# download listed until 2026-12-12: about 280 files in every install (user-reported: "lots of launcher.pyw bak, manifest
+# json ... in the folder where it's opened").
+DOWNLOADED_BACKUP = re.compile(r"(?i)(backup|\.bak($|[-.]))")
+
+
+def clean_downloaded_backups():
+    """Deletes those copies, only the ones BotScape.exe downloaded itself (listed in installed.json): never a file the
+    player made. They come off installed.json too."""
+    record = ROOT / "installed.json"
+    try:
+        installed = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    junk = [p for p in installed if DOWNLOADED_BACKUP.search(p.rsplit("/", 1)[-1])]
+    if not junk:
+        return
+    for p in junk:
+        try:
+            (ROOT / p).unlink(missing_ok=True)
+        except OSError:
+            continue
+        installed.pop(p, None)
+    try:
+        record.write_text(json.dumps(installed), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def main():
     if EMBEDDED:
         return main_embedded()
+    threading.Thread(target=clean_downloaded_backups, daemon=True).start()
     ThreadingHTTPServer.allow_reuse_address = False
     try:
         server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
