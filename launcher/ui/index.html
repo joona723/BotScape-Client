@@ -1041,6 +1041,7 @@
   .hof-rec { background: var(--card, #1d222a); border: 1px solid var(--border, #2a313b); border-radius: 10px; padding: 12px 14px; }
   .hof-rec .lab { color: var(--muted, #8b919c); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
   .hof-rec .val { color: var(--gold, #e0a83a); font-size: 17px; font-weight: 600; margin-top: 3px; }
+  .hof-rec .val .from { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
   .hof-rec .who { color: var(--text, #e6e8eb); font-size: 13px; margin-top: 2px; }
   .hof h3 { margin: 22px 0 10px; font-size: 15px; color: var(--text, #e6e8eb); display: flex; align-items: center; gap: 8px; }
   .hof h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(224,168,58,.5), transparent); }
@@ -2059,11 +2060,33 @@ function methodChosen(id) {
   const s = (data.scripts || []).find(x => x.id === id);
   return s && (s.methods || []).some(m => m.name === methodPick[id]) ? methodPick[id] : null;
 }
+// What Auto does, on the Auto / Choose menu's hover (user-asked 2026-12-12: "hover over tip in auto mode needs to be
+// upgraded"): what Auto picks for this script, and for the character's levels right now, which method that is.
+function methodTip(s, stats) {
+  stats = stats || {};
+  const lvl = k => (stats[k] && (stats[k].base || stats[k].level)) || null;
+  const ms = (s.methods || []).slice().sort((a, b) => a.level - b.level);
+  if (/fighter/i.test(s.display || s.name || "")) {
+    const melee = ["attack", "strength", "defence"].map(lvl);
+    const avg = melee.every(v => v) ? Math.floor(melee.reduce((a, b) => a + b, 0) / 3) : null;
+    const now = avg != null ? ms.filter(m => m.name.startsWith("Fight: ") && m.level <= avg).pop() : null;
+    return "Auto: trains Attack, Strength and Defence in turn (Strength a little ahead) at the best monster for your " +
+      "levels, and decides again every 30 minutes. Monsters that hit back only with food in the bank; after a bad round it " +
+      "tries one lower for a while." + (now ? `\nNow (melee ${avg}): ${now.name.slice(7)}` : "") +
+      "\nOr pick a skill to train (Ranged, Magic too) or a monster to fight.";
+  }
+  const skill = s.tierSkill || s.skill;
+  const lv = skill ? lvl(skill) : null;
+  const now = lv != null ? ms.filter(m => m.level <= lv).pop() : null;
+  const name = skill ? skill[0].toUpperCase() + skill.slice(1) : "";
+  return `Auto: the best method for your ${name ? name + " " : ""}level, checked again as you level up.` +
+    (now ? `\nNow (level ${lv}): ${now.name}` : "") + "\nOr pick one to use only that method.";
+}
 function methodSelect(s) {
   const ms = s.methods || [];
   if (!ms.length || s.locked || s.comingLater) return "";
   const pick = methodChosen(s.id) || "";
-  return `<select class="mpick" data-id="${esc(s.id)}" onchange="methodSet(this.dataset.id, this.value)" title="Auto: the best method for your level. Or pick one.">` +
+  return `<select class="mpick" data-id="${esc(s.id)}" onchange="methodSet(this.dataset.id, this.value)" title="${esc(methodTip(s, ((data.characters || []).find(c => c.name === selected) || {}).stats || data.skills))}">` +
     `<option value="">Auto</option>` +
     ms.map(m => `<option value="${esc(m.name)}" ${m.name === pick ? "selected" : ""}>${esc(m.name)} (${m.level})</option>`).join("") + `</select>`;
 }
@@ -3190,7 +3213,7 @@ function renderHallOfFame() {
   const claimed = (d.sections || []).reduce((n, s) => n + s.cards.filter(c => c.who).length, 0);
   const rec = (d.records || []).map(r => {
     const h = r.holder;
-    const val = !h ? "Unclaimed" : h.odds ? `${esc(h.item)} (1/${Number(h.odds).toLocaleString()})` : `${hofAv(h.group)}${esc(h.groupName)}`;
+    const val = !h ? "Unclaimed" : h.odds ? `${esc(h.item)} (1/${Number(h.odds).toLocaleString()})${h.from ? ` <span class="from">from ${esc(h.from)}</span>` : ""}` : `${hofAv(h.group)}${esc(h.groupName)}`;
     const who = !h ? "" : h.odds ? `${hofAv(h.group)}${esc(h.groupName)} · ${hofWho(h)}` : `${h.count} so far`;
     return `<div class="hof-rec"><div class="lab">${esc(r.title)}</div><div class="val">${val}</div><div class="who">${who}</div></div>`;
   }).join("");
@@ -3199,18 +3222,17 @@ function renderHallOfFame() {
   // The drop ladder (user-asked 2026-12-11): each drop beat the most valuable one before it; the top is today's record.
   const ladderStep = (r, i) => `<div class="hof-step${i === 0 ? " top" : ""}"><img src="${wikiFile(r.item)}" alt="" onerror="this.style.visibility='hidden'">
       <div class="what"><div class="t">${i === 0 ? "👑 " : ""}${r.count > 1 ? `${Number(r.count).toLocaleString()} x ` : ""}${esc(r.item)}</div>
-      <div class="m">${hofAv(r.group)}<b>${esc(r.groupName)}</b> · ${hofWho(r)}</div></div>
+      <div class="m">${hofAv(r.group)}<b>${esc(r.groupName)}</b> · ${hofWho(r)}${r.from ? ` · from <b>${esc(r.from)}</b>` : ""}</div></div>
       <span class="odds" title="${r.odds ? `Dropped at 1/${Number(r.odds).toLocaleString()}` : "Its worth when it dropped"}">${gpShort(r.value)}</span></div>`;
   // The newest 8 records shown, the older ones folded away (no clutter as the ladder grows).
   const steps = d.dropLadder || [];
-  const ladder = steps.slice(0, 8).map(ladderStep).join("") + (steps.length > 8
-    ? `<details class="hof-older"><summary>Show the older ${steps.length - 8} records</summary>${steps.slice(8).map((r, i) => ladderStep(r, i + 8)).join("")}</details>` : "");
+  const ladder = steps.slice(0, 10).map(ladderStep).join("");   // the top 10 drops (user-asked 2026-12-12)
   box.innerHTML = `<div class="hof">
     <div class="hof-hero"><h2>Hall of Fame</h2><div class="sub">The server's firsts and its rarest finds, and the groups that got there first · ${claimed} claimed</div><div class="trophy">🏆</div></div>
     <div class="hof-records">${rec}</div>
     ${sections}
-    <h3>Most valuable drop <span class="n">each one beat the drop before it · ${(d.dropLadder || []).length} records</span></h3>
-    ${ladder ? `<div class="hof-ladder">${ladder}</div>` : `<div class="hof-empty">No record drop yet: the first drop worth over 10K gp starts the ladder.</div>`}
+    <h3>Most valuable drops <span class="n">the top ${(d.dropLadder || []).length} of every drop</span></h3>
+    ${ladder ? `<div class="hof-ladder">${ladder}</div>` : `<div class="hof-empty">No drops yet.</div>`}
   </div>`;
   box.querySelectorAll("[data-hof-player]").forEach(a => a.onclick = () => openJourney(a.dataset.hofPlayer));
 }
