@@ -62,6 +62,22 @@
     font-weight: 700; line-height: 17px; vertical-align: 1px; }
   .forum-new { background: var(--gold, #e0a83a); color: #1a1205; }
   .forum-yours { border: 1px solid var(--border, #3a4250); color: var(--muted); font-weight: 600; }
+  /* Forum polls (2026-12-12): the website uses these too (it takes the hub's styles). */
+  .forum-poll { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--border, #2a313b); border-radius: 10px; background: var(--card, #1d222a);
+    display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
+  .forum-poll .head { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+  .forum-poll .head .btn { margin-left: auto; }
+  .forum-poll-opt { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--border, #2a313b); background: var(--panel, #161a20); color: var(--text); font: inherit; text-align: left;
+    cursor: pointer; overflow: hidden; }
+  .forum-poll-opt:disabled { cursor: default; }
+  .forum-poll-opt:not(:disabled):hover { border-color: var(--gold-dim, #8a6420); }
+  .forum-poll-opt .bar { position: absolute; inset: 0 auto 0 0; background: rgba(224, 168, 58, .16); transition: width .3s; }
+  .forum-poll-opt.mine { border-color: var(--gold, #e0a83a); }
+  .forum-poll-opt.mine .bar { background: rgba(224, 168, 58, .3); }
+  .forum-poll-opt .lbl { position: relative; flex: 1; }
+  .forum-poll-opt .num { position: relative; flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  textarea.forum-poll-in { min-height: 70px; }
   .forum-sep { display: flex; align-items: center; gap: 10px; margin: 6px 2px 0; font-size: 11.5px; font-weight: 700;
     letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   .forum-sep::after { content: ""; flex: 1; height: 1px; background: var(--border, #3a4250); }
@@ -1375,6 +1391,7 @@ function renderForum() {
       <b>New thread</b>
       <input id="forumTitle" maxlength="100" placeholder="Title">
       <textarea id="forumBody" maxlength="4000" placeholder="What do you want to talk about? A blank line starts a new paragraph. Type @ to mention someone."></textarea>
+      ${me && me.admin ? `<textarea id="forumPoll" class="forum-poll-in" maxlength="900" placeholder="Poll (optional): one answer per line, 2 to 10 answers. Leave empty for no poll."></textarea>` : ""}
       <div class="row"><span class="hint">Plain text. Type @ to mention someone. Be nice!</span>
         <button class="btn small" onclick="forum.writing=false;renderForum()">Cancel</button>
         <button class="btn gold small" onclick="forumNewThread()">Post thread</button></div></div>` : "";
@@ -1385,7 +1402,7 @@ function renderForum() {
     return `<div class="forum-row ${t.pinned ? "pinned" : ""} ${unread ? "unread" : ""}" data-text="${esc(text)}" onclick="forumOpen(${Number(t.id)})"
       onmouseenter="forumPrefetch(${Number(t.id)})">
       ${forumAv(t.user, t.author)}
-      <div class="main"><div class="t">${unread ? `<span class="forum-new">New</span>` : ""}${t.pinned ? `<span class="forum-pin">📌 Pinned</span>` : ""}${forumMine(t) ? `<span class="forum-yours">Your thread</span>` : ""}${esc(t.title)}</div>
+      <div class="main"><div class="t">${unread ? `<span class="forum-new">New</span>` : ""}${t.pinned ? `<span class="forum-pin">📌 Pinned</span>` : ""}${t.poll ? `<span class="forum-pin">📊 Poll</span>` : ""}${forumMine(t) ? `<span class="forum-yours">Your thread</span>` : ""}${esc(t.title)}</div>
         ${t.preview ? `<div class="p">${esc(t.preview.replace(/\s+/g, " ").trim())}${t.preview.length >= 160 ? "…" : ""}</div>` : ""}
         <div class="m">${forumWho(t)} · ${forumTime(t.at)}${t.replies ? ` · last reply by <b>${esc(t.lastBy)}</b> ${forumTime(t.last)}` : ""}</div></div>
       <div class="count"><b>${Number(t.replies)}</b>${t.replies === 1 ? "reply" : "replies"}</div></div>`;
@@ -1411,7 +1428,7 @@ function renderForumThread() {
       <h3>${t.pinned ? `<span class="forum-pin">📌 Pinned</span>` : ""}${esc(t.title)}</h3>
       <div class="m">${forumWho(t)} · ${forumTime(t.at)}${t.edited ? " · edited" : ""}
         <span class="forum-tools">${admin ? `<button onclick="forumPin(${Number(t.id)}, ${t.pinned ? "false" : "true"})">${t.pinned ? "Unpin" : "Pin to top"}</button>` : ""}${tools(t, false)}</span></div>
-      <div class="body">${!loaded ? `<p class="hint">Loading…</p>` : forum.editing === 0 ? forumEditForm(t, true) : forumParas(t.body)}</div></div></article>`;
+      <div class="body">${!loaded ? `<p class="hint">Loading…</p>` : forum.editing === 0 ? forumEditForm(t, true) : forumParas(t.body)}</div>${loaded ? forumPollBlock(t, me, admin) : ""}</div></article>`;
   // Replies since this viewer's last visit get a "New" line before them (not their own).
   const since = forum.prevRead || 0;
   let divider = false;
@@ -1539,7 +1556,8 @@ async function forumDo(body, then) {
   return true;
 }
 function forumNewThread() {
-  forumDo({ action: "thread", title: $("forumTitle").value, body: $("forumBody").value }, r => {
+  const poll = $("forumPoll") ? $("forumPoll").value.split("\n").map(x => x.trim()).filter(Boolean) : [];
+  forumDo({ action: "thread", title: $("forumTitle").value, body: $("forumBody").value, ...(poll.length ? { poll } : {}) }, r => {
     forum.writing = false;
     if (r && r.thread) { forum.open = r.thread; forum.prevRead = null; }
   });
@@ -1551,6 +1569,24 @@ function forumReply(id) {
   });
 }
 function forumPin(id, pinned) { forumDo({ action: "pin", thread: id, pinned }); }
+// User-asked 2026-12-12: polls in the forum (an admin's new thread can have one). One vote per account, changeable until
+// an admin closes it; the bars show everyone's counts, your own answer marked.
+function forumPollBlock(t, me, admin) {
+  const p = t.poll;
+  if (!p) return "";
+  const canVote = !!me && !p.closed;
+  const rows = p.options.map((o, i) => {
+    const n = p.counts[i] || 0, pct = p.total ? Math.round(100 * n / p.total) : 0;
+    return `<button class="forum-poll-opt ${p.mine === i ? "mine" : ""}" ${canVote ? `onclick="forumVote(${Number(t.id)}, ${i})"` : "disabled"}
+      title="${canVote ? (p.mine === i ? "Your vote" : "Vote for this") : ""}"><span class="bar" style="width:${pct}%"></span>
+      <span class="lbl">${p.mine === i ? "✔ " : ""}${esc(o)}</span><span class="num">${pct}% · ${n}</span></button>`;
+  }).join("");
+  const note = p.closed ? "Poll closed" : !me ? "Sign in to vote" : p.mine == null ? "Pick an answer to vote" : "You can change your vote";
+  return `<div class="forum-poll"><div class="head">📊 Poll · ${p.total} vote${p.total === 1 ? "" : "s"} · ${note}
+      ${admin ? `<button class="btn small" onclick="forumPollClose(${Number(t.id)}, ${p.closed ? "false" : "true"})">${p.closed ? "Reopen poll" : "Close poll"}</button>` : ""}</div>${rows}</div>`;
+}
+function forumVote(id, option) { forumDo({ action: "vote", thread: id, option }); }
+function forumPollClose(id, closed) { forumDo({ action: "pollclose", thread: id, closed }); }
 function forumDelete(id, reply) {
   if (!confirm(reply ? "Delete this reply?" : "Delete this whole thread?")) return;
   forumDo(reply ? { action: "delete", thread: id, reply } : { action: "delete", thread: id }, () => { if (!reply) { forum.open = null; forum.thread = null; } });
@@ -1954,7 +1990,7 @@ function questerChosen(id) {
 // User-requested 2026-12-01 ("I want the fishing script to be the one that contains the f2p and p2p plan"): the card
 // is the skill's script (Fishing, Woodcutting, Mining) with its F2P and P2P tiers; the plain all-methods script is the
 // AIO's (no unlock needed there), so its own card isn't shown next to the tiers.
-const TIER_SKILLS = { Fishing: "fishing", Woodcutting: "woodcutting", Mining: "mining", Cooking: "cooking", Smithing: "smithing", Firemaking: "firemaking", Crafting: "crafting" };
+const TIER_SKILLS = { Fishing: "fishing", Woodcutting: "woodcutting", Mining: "mining", Cooking: "cooking", Smithing: "smithing", Firemaking: "firemaking", Crafting: "crafting", Fighter: "attack" };
 function tierFamilies(list) {
   const out = [], fams = {};
   for (const s of list) {

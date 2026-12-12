@@ -61,6 +61,29 @@ namespace BotScape
                 var ico = Path.Combine(_root, "assets", "brand", "hub.ico");
                 try { if (File.Exists(ico)) HubWindow.Apply(Handle, ico, Path.Combine(_root, "BotScape.exe")); }
                 catch (Exception ex) { Debug.WriteLine(ex); }
+                DarkTitleBar(Handle);
+            }
+
+            [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+            private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+            /// <summary>
+            /// The dark title bar the Edge window had (user-asked 2026-12-12: "make sure the hub top bar is the darker like it
+            /// was"): Windows' dark mode for the caption (20 on Windows 10 20H1+ and 11, 19 before), and on Windows 11 the
+            /// hub header's own colour (#161a20) with light text. Each call is ignored by a Windows that doesn't know it.
+            /// </summary>
+            private static void DarkTitleBar(IntPtr hwnd)
+            {
+                try
+                {
+                    int on = 1;
+                    if (DwmSetWindowAttribute(hwnd, 20, ref on, 4) != 0) DwmSetWindowAttribute(hwnd, 19, ref on, 4);
+                    int caption = 0x00201A16;   // COLORREF 0x00BBGGRR of #161a20
+                    DwmSetWindowAttribute(hwnd, 35, ref caption, 4);
+                    int text = 0x00E6E6E6;
+                    DwmSetWindowAttribute(hwnd, 36, ref text, 4);
+                }
+                catch (Exception ex) { Debug.WriteLine(ex); }
             }
 
             private async System.Threading.Tasks.Task StartAsync()
