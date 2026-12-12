@@ -25,6 +25,14 @@ namespace BotScape
         [STAThread]
         private static void Main(string[] args)
         {
+            // The hub's own window (HubHost.cs): no updater, no install window. Exit code 3: no WebView2 on this PC.
+            var host = Array.IndexOf(args, "--hub-host");
+            if (host >= 0 && host + 2 < args.Length)
+            {
+                HubWindow.SetCurrentProcessExplicitAppUserModelID(HubWindow.AppId);
+                Environment.Exit(HubHost.Run(args[host + 1], args[host + 2]));
+                return;
+            }
             // The hub's window helper (HubWindowWatch.cs): no updater, no install window.
             var watch = Array.IndexOf(args, "--hub-window");
             if (watch >= 0 && watch + 1 < args.Length)

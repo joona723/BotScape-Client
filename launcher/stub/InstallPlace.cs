@@ -75,7 +75,8 @@ namespace BotScape
             {
                 "LAUNCHER.pyw", "launcher", "sdk", "scripts", "bots", "tools", "runtime", "assets", "Open-HUB.bat",
                 "Open-RuneLite.bat", "STOP-ALL.bat", "CLIENT.bat", "installed.json", "version.txt", ".launcher-window",
-                "BotScape.exe.config", Marker,
+                "BotScape.exe.config", Marker, ".hub-window", "Microsoft.Web.WebView2.Core.dll",
+                "Microsoft.Web.WebView2.WinForms.dll", "runtimes",
             };
             try
             {

@@ -546,8 +546,10 @@ def reopen_game_clients():
 
 
 def close_launcher_windows():
-    query = ("Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
-             "? { $_.CommandLine -like '*.launcher-window*' } | % { Stop-Process -Id $_.ProcessId -Force }")
+    # The Edge window, and the hub's own window in BotScape.exe (--hub-host: its WebView2 files would stay locked for
+    # the update).
+    query = ("Get-CimInstance Win32_Process | ? { ($_.Name -eq 'msedge.exe' -and $_.CommandLine -like '*.launcher-window*') -or "
+             "($_.Name -eq 'BotScape.exe' -and $_.CommandLine -like '*--hub-host*') } | % { Stop-Process -Id $_.ProcessId -Force }")
     try:
         subprocess.Popen(["powershell", "-NoProfile", "-c", query], creationflags=NO_WINDOW)
     except OSError:
@@ -2685,8 +2687,28 @@ def focus_hub_window():
         return False
 
 
+def exe_knows(argument):
+    """Does this install's BotScape.exe understand [argument]? An older one doesn't, and would start a second hub."""
+    exe = ROOT / "BotScape.exe"
+    try:
+        return exe.is_file() and argument.encode("utf-16-le") in exe.read_bytes()
+    except OSError:
+        return False
+
+
 def open_window():
     url = f"http://127.0.0.1:{PORT}/"
+    # The hub's own window in BotScape.exe (HubHost.cs, WebView2): Windows shows BotScape Hub's icon and name from the
+    # first moment, never Edge's (user-asked 2026-12-12). Exit code 3: no WebView2 runtime here, so the Edge window.
+    if exe_knows("--hub-host") and (ROOT / "Microsoft.Web.WebView2.WinForms.dll").is_file():
+        try:
+            host = subprocess.Popen([str(ROOT / "BotScape.exe"), "--hub-host", url, str(ROOT)])
+            try:
+                host.wait(timeout=4)   # gone at once: no WebView2 (exit 3) or it couldn't start: the Edge window
+            except subprocess.TimeoutExpired:
+                return host
+        except OSError:
+            pass
     edge = find_edge()
     if edge:
         no_password_prompts(ROOT / ".launcher-window")
@@ -2702,11 +2724,7 @@ def open_window():
         # argument and would open a second hub, so it's only used when the exe has it.
         exe = ROOT / "BotScape.exe"
         try:
-            helper = exe.is_file() and "--hub-window".encode("utf-16-le") in exe.read_bytes()
-        except OSError:
-            helper = False
-        try:
-            if helper:
+            if exe_knows("--hub-window"):
                 subprocess.Popen([str(exe), "--hub-window", str(ROOT)], creationflags=NO_WINDOW)
             else:
                 subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",

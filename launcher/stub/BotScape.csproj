@@ -19,5 +19,7 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Management" />
+    <!-- The hub's own window (HubHost.cs): the Edge engine inside BotScape.exe, so the taskbar shows BotScape Hub from the first moment. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
 </Project>
