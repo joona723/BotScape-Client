@@ -1290,12 +1290,13 @@ function forumIsMe(name) {
   const me = forum.me; if (!me) return false;
   const k = forumKey(name); return k === forumKey(me.user) || k === forumKey(me.name);
 }
-function forumMentionsMe(text) {
-  return [...String(text || "").matchAll(/(?:^|[^\w@])@([A-Za-z0-9_\-]{1,24})/g)].some(m => forumIsMe(m[1]));
+// An admin's "@everyone" mentions every signed-in player (user-asked 2026-12-12).
+function forumMentionsMe(text, admin) {
+  return [...String(text || "").matchAll(/(?:^|[^\w@])@([A-Za-z0-9_\-]{1,24})/g)].some(m => forumIsMe(m[1]) || (admin && !!forum.me && m[1].toLowerCase() === "everyone"));
 }
 function forumParas(text) {
   return String(text).split(/\n\s*\n/).map(par => `<p>${esc(par).replace(/(^|[^\w@])@([A-Za-z0-9_\-]{1,24})/g,
-    (all, pre, name) => `${pre}<span class="forum-at ${forumIsMe(name) ? "me" : ""}">@${name}</span>`)}</p>`).join("");
+    (all, pre, name) => `${pre}<span class="forum-at ${forumIsMe(name) || name.toLowerCase() === "everyone" ? "me" : ""}">@${name}</span>`)}</p>`).join("");
 }
 function forumMine(p) { return !!(forum.me && p.user && p.user.toLowerCase() === String(forum.me.user).toLowerCase()); }
 // Which threads this viewer has read, and up to when (only in this browser: a convenience, like a remembered tab).
@@ -1423,7 +1424,7 @@ function renderForumThread() {
     + ((admin || forumMine(p)) ? `<button onclick="forumEditStart(${reply ? Number(p.id) : 0})">Edit</button>` +
     `<button onclick="forumDelete(${Number(t.id)}, ${reply ? Number(p.id) : 0})">Delete</button>` : "");
   const loaded = t.body != null;
-  const opMe = loaded && !forumMine(t) && (forumMentionsMe(t.body) || forumMentionsMe(t.title));
+  const opMe = loaded && !forumMine(t) && (forumMentionsMe(t.body, t.admin) || forumMentionsMe(t.title, t.admin));
   const op = `<article class="forum-post op ${opMe ? "mentions-me" : ""}" id="fp-op">${forumAv(t.user, t.author)}<div class="main">
       <h3>${t.pinned ? `<span class="forum-pin">📌 Pinned</span>` : ""}${esc(t.title)}</h3>
       <div class="m">${forumWho(t)} · ${forumTime(t.at)}${t.edited ? " · edited" : ""}
@@ -1435,7 +1436,7 @@ function renderForumThread() {
   const replies = (t.replies || []).map(r => {
     const isNew = since > 0 && r.at > since && !forumMine(r);
     const line = isNew && !divider ? (divider = true, `<div class="forum-sep new">New replies</div>`) : "";
-    const toMe = !forumMine(r) && forumMentionsMe(r.body);
+    const toMe = !forumMine(r) && forumMentionsMe(r.body, r.admin);
     return `${line}<article class="forum-post ${isNew ? "new" : ""} ${toMe ? "mentions-me" : ""}" id="fp-${Number(r.id)}">${forumAv(r.user, r.author)}<div class="main">
       <div class="m">${forumWho(r)} · ${forumTime(r.at)}${r.edited ? " · edited" : ""}<span class="forum-tools">${tools(r, true)}</span></div>
       <div class="body">${forum.editing === r.id ? forumEditForm(r, false) : forumParas(r.body)}</div></div></article>`;
@@ -1485,6 +1486,7 @@ function forumAcNames(q) {
     if (!n || seen.has(key) || !key.startsWith(k) || forumIsMe(n)) return;
     seen.add(key); out.push(n);
   };
+  if (forum.me && forum.me.admin && "everyone".startsWith(k)) out.push("everyone");   // admins: @everyone
   if (forum.open !== null && forum.thread) { [...(forum.thread.replies || [])].reverse().forEach(r => add(r.author)); add(forum.thread.author); }
   (forum.people || []).forEach(p => add(p.name));
   return out.slice(0, 6);
