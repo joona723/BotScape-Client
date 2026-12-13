@@ -2927,6 +2927,7 @@ function renderHiscores() {
   setHtml($("hsActivities"), `<button class="${hsSkill === "@groups" ? "on" : ""}" data-s="@groups" title="Top groups"><img src="/gim-24.png" onerror="this.src='/family-32.png'" alt=""></button>`
     + `<button class="${hsSkill === "@wealth" ? "on" : ""}" data-s="@wealth" title="Wealthiest groups"><img src="${wikiFile("Coins_10000")}" alt=""></button>`
     + `<button class="${hsSkill === "@log" ? "on" : ""}" data-s="@log" title="Collection Log"><img src="${wikiFile("Collection_log")}" alt=""></button>`
+    + `<button class="${hsSkill === "@quests" ? "on" : ""}" data-s="@quests" title="Quest points"><img src="${wikiFile("Quest_point_icon")}" alt=""></button>`
     + `<select id="hsActivity" class="${isAct ? "on" : ""}"><option value="">Boss kills &amp; clue scrolls…</option>`
     + (clues.length ? `<optgroup label="Clue scrolls">${clues.map(opt).join("")}</optgroup>` : "")
     + (bosses.length ? `<optgroup label="Bosses &amp; activities">${bosses.map(opt).join("")}</optgroup>` : "")
@@ -2962,6 +2963,9 @@ function renderHiscores() {
         <td class="num">${g.members}</td><td class="num" title="${g.value.toLocaleString()} gp">${gpShort(g.value)}</td></tr>`).join("")
       + `</table>` + hsPager(pages) + (all.length ? `<div class="hint" style="margin-top:8px">Everything the group owns: backpacks, gear and banks.</div>`
         : `<div class="empty"><h3>${hsData.wealth ? "No wealth yet" : "The server doesn't rank wealth yet"}</h3></div>`);
+  } else if (hsSkill === "@quests") {
+    // User-asked 2026-12-13: quest points (each character's saved total, offline ones too).
+    $("hiscores").innerHTML = counted(hsData.quests || [], "Quest points", hsData.quests ? "No one has quest points yet" : "The server doesn't rank quest points yet");
   } else if (hsSkill === "@log") {
     $("hiscores").innerHTML = counted(hsData.collection || [], "Collection Log", "No one has logged an item yet");
   } else if (isAct) {
