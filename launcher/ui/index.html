@@ -1178,7 +1178,7 @@
   <div class="box">
     <img src="/brand/lockup-600.png" alt="Bot Scape" id="setupLockup" style="width:260px;margin-bottom:8px" onerror="this.remove()">
     <h2>Welcome to Bot Scape</h2>
-    <div class="hint">Your character plays itself with scripts. Like a group ironman, as your leader's total level grows you unlock members who play alongside you and share your one group bank.</div>
+    <div class="hint">Your character plays itself with scripts. Like a group ironman, as your group's total level grows you unlock members who play alongside you and share your one group bank.</div>
     <label for="setupName">Character name</label>
     <input id="setupName" maxlength="12" placeholder="e.g. simba">
     <label for="setupPass">Password</label>
@@ -1190,7 +1190,7 @@
 <div class="setup" id="memberDialog">
   <div class="box">
     <h2 id="memberTitle">New group member</h2>
-    <div class="hint" id="memberHint">Your leader's total level unlocked a new member. They share your group bank and play alongside you.</div>
+    <div class="hint" id="memberHint">Your group's total level unlocked a new member. They share your group bank and play alongside you.</div>
     <label for="memberName">Name</label>
     <input id="memberName" maxlength="12" placeholder="1-12 letters, digits or spaces" autocomplete="off" spellcheck="false">
     <div class="error-text" id="memberError"></div>
@@ -1863,7 +1863,7 @@ function renderTeam() {
     <div class="hint">${nextText}</div>
     <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
       ${""/* User-requested (2026-11-11): no "+ New group member" here, the "Add a group member" card does it. */}
-      <div class="toggle ${data.autoClone ? "on" : ""}" id="autoClone" title="Adds members when your total level allows, and runs AIO on everyone in the group (not on a character you play in a client or stopped by hand)"><span class="switch"></span>Auto</div>
+      <div class="toggle ${data.autoClone ? "on" : ""}" id="autoClone" title="Adds members when your group's total level allows, and runs AIO on everyone in the group (not on a character you play in a client or stopped by hand)"><span class="switch"></span>Auto</div>
     </div>`;
   if ($("newClone")) $("newClone").onclick = () => openMemberDialog();
   $("autoClone").onclick = () => post("settings", { auto_clone: !data.autoClone });
@@ -1887,7 +1887,7 @@ function openMemberDialog(rename) {
   $("memberTitle").textContent = renaming ? `Rename ${renaming}` : "New group member";
   $("memberHint").textContent = renaming
     ? "Pick a new name for this member. Its script is stopped and it's logged out while it's renamed; levels, items and quests stay."
-    : "Your leader's total level unlocked a new member. They share your group bank and play alongside you.";
+    : "Your group's total level unlocked a new member. They share your group bank and play alongside you.";
   $("memberCreate").textContent = renaming ? "Rename" : "Create";
   $("memberName").value = renaming || suggestMemberName();
   $("memberError").textContent = "";
