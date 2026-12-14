@@ -1981,10 +1981,10 @@ function questerUpgrade() {
   const pts = questerPoints();
   const can = next.forSale && pts >= next.cost;
   const ladder = "Tiers: " + tiers.map(t => (full || t.owned ? "✓ " : "") + t.name).join(", ") + ". ";
-  const why = ladder + (!next.forSale ? `${next.name} opens once all its quests have passed testing (${next.released ?? 0} of ${next.quests ?? "?"} so far). `
+  const why = (!next.forSale ? "Coming soon. " : "") + ladder + (!next.forSale ? `${next.name} opens once all its quests have passed testing (${next.released ?? 0} of ${next.quests ?? "?"} so far). `
     : pts < next.cost ? `You have ${pts} of ${next.cost} points: vote for Bot Scape to earn more (1 point per vote). ` : "") + questerTierTip(next);
   return `<button class="qupgrade tier-up" data-tier="${esc(next.shopId)}" ${can ? "" : "disabled"} onclick="questerBuy(this.dataset.tier)" title="${esc(why)}">` +
-    (next.forSale ? `Upgrade to ${esc(next.name)} (${next.cost} points)` : `${esc(next.name)}: coming soon (${next.released ?? 0} of ${next.quests ?? "?"} quests ready)`) + `</button>`;
+    (next.forSale ? `Upgrade to ${esc(next.name)} (${next.cost} points)` : `Upgrade to ${esc(next.name)}`) + `</button>`;
 }
 function questerRow() {
   const qs = (questerData && questerData.quests) || [];
