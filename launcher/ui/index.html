@@ -1815,7 +1815,7 @@ function renderTeam() {
     if (e.target.closest("[data-play],[data-stop],[data-more]")) return;
     selected = skillsWho = el.dataset.name; renderTeam(); renderScripts(); renderSkills();
     // User-requested: with the live map open, picking a character takes the map to them.
-    if (view === "map") followOnMap(el.dataset.name);
+    if (view === "map") followOnMap(el.dataset.name, shown(chars.find(c => c.name === el.dataset.name)));
   });
   const ot = team.querySelector("[data-offline-toggle]");
   if (ot) ot.onclick = () => { toggleOffline(); renderTeam(); };
@@ -1909,7 +1909,7 @@ async function createMember() {
   if (r.ok && renaming) {
     // A member with a hidden login name keeps it: only the name it shows changed.
     if (selected === renaming && was.toLowerCase() === renaming.toLowerCase()) selected = skillsWho = name.toLowerCase();
-    closeMemberDialog(); toast(`${was} is now ${name.toLowerCase()}`);
+    closeMemberDialog(); toast(`${was} is now ${name}`);
   } else if (r.ok) { closeMemberDialog(); toast(`${name} joined your group`); }
   else $("memberError").textContent = r.error || "Couldn't add them.";
 }
@@ -2121,7 +2121,7 @@ let scriptsHtml = "";
 function renderScripts() {
   const q = $("search").value.trim().toLowerCase();
   const sel = (data.characters || []).find(c => c.name === selected);
-  $("scriptHint").innerHTML = sel ? `Runs on <b style="color:${colorFor(sel.name)}">${esc(sel.name)}</b>` : "";
+  $("scriptHint").innerHTML = sel ? `Runs on <b style="color:${colorFor(sel.name)}">${esc(shown(sel))}</b>` : "";
   const scripts = tierFamilies(data.scripts || []).filter(s => (!q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q))
     && (!category || categoryOf(s) === category));
   // No character picked (an account with no group, like zazu): the signed-in account's own tiers, as the website does
@@ -2149,7 +2149,7 @@ function renderScripts() {
         : s.locked ? `<button class="unlock-btn" data-unlock="${esc(s.shopId)}" ${pts < s.cost ? "disabled" : ""}
             title="${esc((s.tierOf ? tierGives(s.tierOf, "f2p") + "\n\n" : "") + (pts < s.cost ? "Vote for Bot Scape to earn points (1 point per vote)" : "Unlock it with your vote points"))}"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Unlock${s.tierOf ? " F2P" : ""} · ${s.cost} pts</button>`
         : running ? `<button class="stop-btn" data-stop="${esc(selected)}"><img src="/stop-16.png" alt="">Stop</button>`
-                  : `<button class="run-btn" data-run="${esc(s.id)}"><img src="/play-16.png" alt="">Run on ${esc(selected || "")}</button>`}
+                  : `<button class="run-btn" data-run="${esc(s.id)}"><img src="/play-16.png" alt="">Run on ${esc(shown((data.characters || []).find(c => c.name === selected)) || selected || "")}</button>`}
         ${s.locked ? "" : `<button class="btn small" data-team="${esc(s.id)}" title="Run on every unlocked character">Run on team</button>`}
         ${s.quester ? questerRow() : ""}${methodSelect(s)}${tierUpgrade(s, data.votes ? data.votes.points : 0)}
       </div></div>`;
@@ -2428,9 +2428,9 @@ function scriptCardMenu(s) {
   return items;
 }
 function switchView(name) { document.querySelector(`.tab[data-view="${name}"]`).click(); }
-function followOnMap(name) {
+function followOnMap(name, shownName) {
   const frame = $("mapFrame");
-  if (frame.contentWindow) frame.contentWindow.postMessage({ follow: name }, "*");
+  if (frame.contentWindow) frame.contentWindow.postMessage({ follow: name, shown: shownName || name }, "*");
 }
 function showOnMap(name, panel = false) {
   switchView("map");
@@ -2517,7 +2517,7 @@ function renderSkills() {
   let head;
   if (who) {
     head = `<div class="who-card">${avatarHtml(who)}
-      <div class="who-main"><b>${esc(who.name)}</b><span>${esc(who.role)} · ${online ? (who.script ? "running " + esc(who.script) : "online") : esc(who.status)}</span></div>
+      <div class="who-main"><b>${esc(shown(who))}</b><span>${esc(who.role)} · ${online ? (who.script ? "running " + esc(who.script) : "online") : esc(who.status)}</span></div>
       ${online ? `<div class="kv"><span>Combat</span><b>${who.combat}</b></div><div class="kv"><span>Total</span><b>${who.total}</b></div>
         <div class="kv"><span>Hitpoints</span><b>${who.hp}/${who.maxHp}</b></div>
         <div class="kv"><span>Run</span><b>${who.runEnergy ?? "?"}%</b></div>` : ""}`;
@@ -2581,8 +2581,8 @@ function renderSkills() {
     questP = questPanel(who.quests, who.name);
     collP = collectionPanel(who.collection);
   } else if (who) {
-    invP = `<div class="panel opanel"><div class="empty" style="padding:30px 10px"><h3>${esc(who.name)} is offline</h3>
-      <div>Inventory, equipment, quests and the collection log show while ${esc(who.name)} plays.</div></div></div>`;
+    invP = `<div class="panel opanel"><div class="empty" style="padding:30px 10px"><h3>${esc(shown(who))} is offline</h3>
+      <div>Inventory, equipment, quests and the collection log show while ${esc(shown(who))} plays.</div></div></div>`;
   }
   const root = $("skills");
   characterParts(root);
@@ -3866,7 +3866,7 @@ function renderHeader() {
   showParts(hubParts(data));
   pill.className = "pill " + v.cls + (v.soon ? " soon" : "");
   $("serverText").textContent = v.text; pill.title = v.tip;
-  $("clientBtn").innerHTML = `<img src="/play-16.png" alt="" style="filter:brightness(0)">Play ${esc(selected || data.main || "")}`;
+  $("clientBtn").innerHTML = `<img src="/play-16.png" alt="" style="filter:brightness(0)">Play ${esc(shown((data.characters || []).find(c => c.name === selected)) || selected || data.main || "")}`;
   // Embedded in the Zazuosu launcher: it shows the brand and owns sign-in (zazuosu account).
   document.body.classList.toggle("embedded", !!data.embedded);
   const z = data.zazuosu || {};

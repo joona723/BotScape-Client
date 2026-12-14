@@ -231,6 +231,10 @@ def _matcher(pattern):
 class Bot:
     def __init__(self, name, password=None):
         self.name = name.lower()
+        # The name players see, for messages: a group member's login is hidden ("g_ab12cd34"). The hub and the
+        # website pass it (BOT_DISPLAY) when this script runs on that character.
+        shown = os.environ.get("BOT_DISPLAY", "")
+        self.shown = shown if shown and self.name == os.environ.get("RS_BOT", "").lower() else self.name
         self.password = password
         # The password is the main's (bot.env), so sign in as the main: its token covers every clone. Signing in
         # as the clone checked the main's password against the clone's own and failed (problems log 2026-11-09:
@@ -250,20 +254,20 @@ class Bot:
         self._logged_out = False
         if not TOKEN:
             if not self.password:
-                raise GatewayError(f"No password for {self.name}: put PASSWORD=... in bot.env")
+                raise GatewayError(f"No password for {self.shown}: put PASSWORD=... in bot.env")
             sign_in(self.account, self.password)
         # Only one script runs on a character (user-requested 2026-11-19): this newest one takes it over, and one
         # still running on it stops at its next action (an older server without it: nothing to do).
         try:
             taken = request("POST", f"/bots/{_q(self.name)}/claim")
             if isinstance(taken, dict) and taken.get("took_over_from"):
-                print(f"Took {self.name} over from another script ({taken['took_over_from']}): that one stops.", flush=True)
+                print(f"Took {self.shown} over from another script ({taken['took_over_from']}): that one stops.", flush=True)
         except GatewayError:
             pass
         status = self.status()
         if status != "online":
             if not self.password:
-                raise GatewayError(f"No password for {self.name}: put PASSWORD=... in bot.env")
+                raise GatewayError(f"No password for {self.shown}: put PASSWORD=... in bot.env")
             request("POST", f"/bots/{_q(self.name)}/login", {"password": self.password})
         end = time.time() + timeout
         while time.time() < end:
@@ -274,7 +278,7 @@ class Bot:
             if data["status"] == "error":
                 raise GatewayError(data["error"])
             time.sleep(0.5)
-        raise GatewayError(f"{self.name} did not log in within {timeout}s")
+        raise GatewayError(f"{self.shown} did not log in within {timeout}s")
 
     def logout(self):
         self._logged_out = True
@@ -300,7 +304,7 @@ class Bot:
         back online."""
         if self._logged_out:
             return False
-        print(f"{self.name} was logged out by the server ({why}): logging back in when it's back...", flush=True)
+        print(f"{self.shown} was logged out by the server ({why}): logging back in when it's back...", flush=True)
         tries = 0
         while True:
             time.sleep(self.RELOGIN_EVERY)
@@ -309,16 +313,16 @@ class Bot:
                 self.login()
             except GatewayError as e:
                 if self.RELOGIN_FATAL.search(str(e)) and not self._server_gone(str(e)):
-                    print(f"{self.name}: the server won't let us back in ({e}): stopping.", flush=True)
+                    print(f"{self.shown}: the server won't let us back in ({e}): stopping.", flush=True)
                     return False
                 if tries % 30 == 0:   # a line every 5 minutes, so the log shows it's still trying
-                    print(f"{self.name}: still waiting for the server ({tries * self.RELOGIN_EVERY // 60} min): {e}", flush=True)
+                    print(f"{self.shown}: still waiting for the server ({tries * self.RELOGIN_EVERY // 60} min): {e}", flush=True)
                 continue
             except OSError as e:   # anything the network throws while the server is down: try again
                 if tries % 30 == 0:
-                    print(f"{self.name}: still waiting for the server ({tries * self.RELOGIN_EVERY // 60} min): {e}", flush=True)
+                    print(f"{self.shown}: still waiting for the server ({tries * self.RELOGIN_EVERY // 60} min): {e}", flush=True)
                 continue
-            print(f"{self.name} is back online: carrying on.", flush=True)
+            print(f"{self.shown} is back online: carrying on.", flush=True)
             return True
 
     def status(self):
@@ -340,7 +344,7 @@ class Bot:
                 raise
             if data["status"] == "online":
                 break
-            why = f"{self.name} is {data['status']}" + (f": {data['error']}" if data["error"] else "")
+            why = f"{self.shown} is {data['status']}" + (f": {data['error']}" if data["error"] else "")
             if attempt == 1 and data["status"] == "offline" and self._back_online(why):
                 continue
             raise GatewayError(why)

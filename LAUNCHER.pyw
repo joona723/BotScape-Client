@@ -1518,7 +1518,7 @@ class Runner:
             if isinstance(other, dict) and str(other.get("pc") or "").split(":")[0] not in ("", socket.gethostname()):
                 with self.lock:
                     self.resume.pop(who, None)
-                msg = f"Not started: {other.get('script') or 'a script'} already runs on {who} on {other.get('pc')}"
+                msg = f"Not started: {other.get('script') or 'a script'} already runs on {shown_name(who)} on {other.get('pc')}"
                 self.add(who, msg, "error")
                 return msg
         self.stop(who, quiet=True)
@@ -1529,7 +1529,8 @@ class Runner:
             return f"No script {script}"
         python = sys.executable.replace("pythonw.exe", "python.exe")
         env = dict(os.environ, BOT_GATEWAY=gateway_url(), BOT_ACTIVITY=map_url() + "/api/activity",
-                   PYTHONIOENCODING="utf-8", BOT_MAIN=SETTINGS["main"].lower(), RS_BOT=who.lower())
+                   PYTHONIOENCODING="utf-8", BOT_MAIN=SETTINGS["main"].lower(), RS_BOT=who.lower(),
+                   BOT_DISPLAY=shown_name(who))   # a member's login is hidden (g_...): the SDK's messages use this
         auth_headers()
         if AUTH["token"]:
             env["BOT_TOKEN"] = AUTH["token"]
