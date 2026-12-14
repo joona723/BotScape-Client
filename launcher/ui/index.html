@@ -1873,7 +1873,7 @@ function renderTeam() {
 // yourself and the name can't be one that already exists (the server checks every account).
 // Suggested name, the same rule as Auto: the main's name and a number (simba1, simba2, ...).
 function suggestMemberName() {
-  const main = data.main || "member", taken = (data.characters || []).map(c => c.name.toLowerCase());
+  const main = data.main || "member", taken = (data.characters || []).map(c => shown(c).toLowerCase());
   for (let n = 1; n < 100; n++) {
     const name = main.slice(0, 12 - String(n).length).trimEnd() + n;
     if (!taken.includes(name.toLowerCase())) return name;
@@ -1884,12 +1884,12 @@ function suggestMemberName() {
 let renaming = null;
 function openMemberDialog(rename) {
   renaming = typeof rename === "string" ? rename : null;
-  $("memberTitle").textContent = renaming ? `Rename ${renaming}` : "New group member";
+  $("memberTitle").textContent = renaming ? `Rename ${whoName(renaming)}` : "New group member";
   $("memberHint").textContent = renaming
     ? "Pick a new name for this member. Its script is stopped and it's logged out while it's renamed; levels, items and quests stay."
     : "Your group's total level unlocked a new member. They share your group bank and play alongside you.";
   $("memberCreate").textContent = renaming ? "Rename" : "Create";
-  $("memberName").value = renaming || suggestMemberName();
+  $("memberName").value = renaming ? whoName(renaming) : suggestMemberName();
   $("memberError").textContent = "";
   $("memberCreate").disabled = false;
   $("memberDialog").classList.add("show");
@@ -1900,15 +1900,16 @@ function closeMemberDialog() { $("memberDialog").classList.remove("show"); }
 async function createMember() {
   const name = $("memberName").value.trim().replace(/\s+/g, " ");
   if (!/^[A-Za-z0-9_ ]{1,12}$/.test(name)) { $("memberError").textContent = "Use 1-12 letters, digits, spaces or _."; return; }
-  const taken = (data.characters || []).map(c => c.name.toLowerCase());
-  if (taken.includes(name.toLowerCase()) && name.toLowerCase() !== (renaming || "").toLowerCase()) { $("memberError").textContent = `The name '${name}' is already taken.`; return; }
+  const taken = (data.characters || []).map(c => shown(c).toLowerCase()), was = renaming ? whoName(renaming) : "";
+  if (taken.includes(name.toLowerCase()) && name.toLowerCase() !== was.toLowerCase()) { $("memberError").textContent = `The name '${name}' is already taken.`; return; }
   $("memberCreate").disabled = true;
   $("memberError").textContent = "";
   const r = renaming ? await post("rename", { character: renaming, name }) : await post("clone", { name });
   $("memberCreate").disabled = false;
   if (r.ok && renaming) {
-    if (selected === renaming) selected = skillsWho = name.toLowerCase();
-    closeMemberDialog(); toast(`${renaming} is now ${name.toLowerCase()}`);
+    // A member with a hidden login name keeps it: only the name it shows changed.
+    if (selected === renaming && was.toLowerCase() === renaming.toLowerCase()) selected = skillsWho = name.toLowerCase();
+    closeMemberDialog(); toast(`${was} is now ${name.toLowerCase()}`);
   } else if (r.ok) { closeMemberDialog(); toast(`${name} joined your group`); }
   else $("memberError").textContent = r.error || "Couldn't add them.";
 }
@@ -2386,7 +2387,7 @@ function characterMenu(c) {
   items.push({ sep: true },
     { label: "Show output", icon: `<span class="more-dots" style="font-size:13px">≡</span>`, run: () => showOutput(c.name) },
     { label: "Copy name", icon: `<span class="more-dots" style="font-size:13px">⧉</span>`,
-      run: () => navigator.clipboard.writeText(c.name).then(() => toast("Copied " + c.name), () => toast(c.name)) });
+      run: () => navigator.clipboard.writeText(shown(c)).then(() => toast("Copied " + shown(c)), () => toast(shown(c))) });
   if (c.role !== "main") {
     items.push({ label: "Rename…", icon: `<span class="more-dots" style="font-size:13px">✎</span>`, run: () => openMemberDialog(c.name) });
   }
@@ -2401,7 +2402,7 @@ function scriptCardMenu(s) {
   const items = [{ html: `<div class="ctx-head"><div class="badge" style="width:28px;height:28px">${scriptIcon(s)}</div>
       <div><b>${esc(s.name)}</b><span>${s.source === "botscape" ? "Bot Scape script" : "My script"}</span></div></div>` },
     { title: "Run on" },
-    ...chars.map(c => ({ label: c.name, cls: c.script === s.name ? "running" : "",
+    ...chars.map(c => ({ label: shown(c), cls: c.script === s.name ? "running" : "",
       icon: `<span style="width:10px;height:10px;border-radius:50%;background:${colorFor(c.name)}"></span>`,
       kbd: c.script && c.script !== s.name ? c.script : "", run: () => withOptions(s.id, () => runScript(c.name, s.id)) })),
     { label: "Whole team", icon: `<img src="/family-16.png" alt="">`, cls: "green", run: () => withOptions(s.id, () => post("run-team", { script: s.id })) }];

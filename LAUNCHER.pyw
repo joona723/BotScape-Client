@@ -2107,14 +2107,14 @@ class World:
         # -1: members need no levels (admin rule); don't add any automatically then.
         if family.get("unlocked", 0) < 0 or len(family.get("clones", [])) >= family.get("unlocked", 0):
             return
-        taken = {c["name"].lower() for c in family.get("clones", [])} | {SETTINGS["main"].lower()}
+        taken = {(c.get("display") or c["name"]).lower() for c in family.get("clones", [])} | {SETTINGS["main"].lower()}
         for name in member_names(SETTINGS["main"], 30):
             if name.lower() in taken:
                 continue
             result = gw("POST", f"/families/{urllib.parse.quote(SETTINGS['main'])}/clones", {"name": name.lower()},
                         timeout=15) or {}
             if not result.get("error"):
-                RUNNER.add(None, f"{result['name']} joined the group (member {result['index']})", "start")
+                RUNNER.add(None, f"{result.get('display') or result['name']} joined the group (member {result['index']})", "start")
                 # User-asked 2026-12-11: the new member starts the AIO Quester (Auto quests) straight away.
                 quester = next((s["id"] for s in list_scripts() if s.get("quester") and not s.get("locked")), None)
                 if quester:
@@ -2303,6 +2303,14 @@ def prepare_client():
     return True
 
 
+def shown_name(who):
+    """The name a group member shows: its login name is a hidden one ("g_ab12cd34")."""
+    try:
+        return next((c.get("display") or who for c in WORLD.data.get("characters") or [] if c["name"] == who), who)
+    except Exception:  # noqa: BLE001 - no list yet
+        return who
+
+
 def open_client(character):
     if focus_client(character or SETTINGS.get("main", "")):
         return None
@@ -2324,7 +2332,7 @@ def open_client(character):
                              creationflags=NO_WINDOW)
             CLIENT_LAUNCH["at"] = time.time()
     threading.Thread(target=launch, daemon=True).start()
-    RUNNER.add(character, "Opening the client" + (f" as {character}" if character else ""), "start")
+    RUNNER.add(character, "Opening the client" + (f" as {shown_name(character)}" if character else ""), "start")
     return None
 
 
@@ -2355,8 +2363,8 @@ def run_here(who, script, quests=(), method=""):
     other = next((c.get("remote") for c in WORLD.get().get("characters", []) if c["name"] == who and c.get("remote")), None)
     if other and who not in RUNNER.running():
         where = "the game client" if "game client" in str(other.get("pc", "")) else "another PC"
-        RUNNER.add(who, f"Not started: {other.get('script')} already runs on {who} in {where} (stop it first)", "error")
-        return f"{other.get('script')} already runs on {who} in {where}: stop it first."
+        RUNNER.add(who, f"Not started: {other.get('script')} already runs on {shown_name(who)} in {where} (stop it first)", "error")
+        return f"{other.get('script')} already runs on {shown_name(who)} in {where}: stop it first."
     return RUNNER.run(who, script, [str(q)[:80] for q in (quests or []) if isinstance(q, str)][:80], str(method or ""))
 
 
@@ -2464,10 +2472,11 @@ def rename_member(body):
     RUNNER.stop(old, quiet=True)
     gw("POST", f"/bots/{urllib.parse.quote(old)}/logout")
     path = f"/families/{urllib.parse.quote(SETTINGS['main'])}/clones/{urllib.parse.quote(old)}/rename"
-    error = None
+    error, login, before = None, new, shown_name(old)
     for _ in range(10):        # the logout takes a moment
         result = gw("POST", path, {"name": new}, timeout=15) or {}
         error = result.get("error")
+        login = result.get("name") or new   # a member with a hidden login name keeps it
         if not error or "online" not in error:
             break
         time.sleep(1)
@@ -2476,7 +2485,7 @@ def rename_member(body):
         return error
     RUNNER.held.discard(old)
     WORLD.auto_aio_at.pop(old, None)
-    RUNNER.add(new, f"{old} is now called {new}", "start")
+    RUNNER.add(login, f"{before} is now called {new}", "start")
     return None
 
 
