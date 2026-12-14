@@ -984,6 +984,27 @@
   .qtier.t-adept { color: #8fa8ff; background: rgba(143,168,255,.15); }
   .qtier.t-master { color: #f2cd78; background: rgba(242,205,120,.16); }
   .qtier.t-grandmaster { color: #ff8a7a; background: rgba(255,122,122,.16); text-shadow: 0 0 8px rgba(255,120,110,.55); }
+  /* A skill's unlocked tier (user-requested 2026-12-14: "f2p glows like silverish and p2p ones are goldish"): the card
+     glows silver with F2P unlocked, gold with P2P. The light and the keyframes are the Quester tiers' own. */
+  .script.tier-f2p, .script.tier-p2p { position: relative; overflow: hidden; isolation: isolate; border: 1.5px solid transparent; }
+  .script.tier-f2p::after, .script.tier-p2p::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+    background-size: 250% 100%; animation: qt-shine 8s linear infinite; }
+  .script.tier-f2p { background: linear-gradient(160deg, #262b33 0%, #171b21 70%) padding-box,
+      linear-gradient(135deg, #f2f5fa, #7d8796 45%, #cfd6e0) border-box;
+    animation: tier-silver 3.6s ease-in-out infinite; }
+  .script.tier-f2p::after { background-image: linear-gradient(115deg, transparent 38%, rgba(225,233,245,.13) 50%, transparent 62%); }
+  .script.tier-p2p { background: linear-gradient(160deg, #33270f 0%, #1c1810 70%) padding-box,
+      linear-gradient(135deg, #fff0b8, #a8772a 45%, #f2cd78) border-box;
+    animation: tier-gold 3.6s ease-in-out infinite; }
+  .script.tier-p2p::after { background-image: linear-gradient(115deg, transparent 38%, rgba(255,222,140,.16) 50%, transparent 62%); }
+  /* Running keeps its green card; the glow stays the tier's. */
+  .script.is-running.tier-f2p, .script.is-running.tier-p2p { border-color: var(--green);
+    background: linear-gradient(180deg, #17331f, var(--card) 70%); }
+  @keyframes tier-silver { 0%, 100% { box-shadow: 0 0 8px rgba(200,210,225,.16); } 50% { box-shadow: 0 0 20px rgba(215,225,240,.36); } }
+  @keyframes tier-gold { 0%, 100% { box-shadow: 0 0 10px rgba(224,179,80,.22); } 50% { box-shadow: 0 0 24px rgba(255,204,100,.46); } }
+  .qtier.t-f2p { color: #dfe5ee; background: rgba(207,214,224,.16); text-shadow: 0 0 8px rgba(215,225,240,.5); }
+  .qtier.t-p2p { color: #f2cd78; background: rgba(242,205,120,.16); text-shadow: 0 0 8px rgba(255,210,120,.55); }
+  @media (prefers-reduced-motion: reduce) { .script.tier-f2p, .script.tier-p2p, .script.tier-f2p::after, .script.tier-p2p::after { animation: none !important; } }
   .qladder { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
   .qstep { font-size: 11.5px; padding: 3px 9px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); color: var(--muted, #8b919c); }
   .qstep.own { color: #15181e; font-weight: 600; border-color: transparent; }
@@ -2033,11 +2054,16 @@ function trialLeft(s) {
   const name = s.trialName || (s.tierOf && s.tierOf.cur && s.tierOf.cur.trialName) || "Free trial";
   return `<span class="qtier t-starter" title="${esc(name)}: free until ${esc(when)}. Unlock it in the vote shop to keep it.">🎄 ${d ? d + " d " : ""}${h} h ${d ? "" : m + " min "}left</span>`;
 }
+/** The card's glow: silver with the skill's F2P tier unlocked, gold with P2P; none while locked. */
+function tierGlow(s) {
+  const t = s.tierOf;
+  return t && t.cur ? (t.cur === t.p2p ? "tier-p2p" : "tier-f2p") : "";
+}
 function tierPill(s) {
   const t = s.tierOf;
   if (!t || !t.cur) return "";
   const p2p = t.cur === t.p2p;
-  return `<span class="qtier ${p2p ? "t-master" : "t-starter"}" title="${esc(tierGives(t, p2p ? "p2p" : "f2p") + (p2p ? "" : "\n\n" + tierGives(t, "p2p")))}">${p2p ? "P2P" : "F2P"}</span>`;
+  return `<span class="qtier ${p2p ? "t-p2p" : "t-f2p"}" title="${esc(tierGives(t, p2p ? "p2p" : "f2p") + (p2p ? "" : "\n\n" + tierGives(t, "p2p")))}">${p2p ? "P2P" : "F2P"}</span>`;
 }
 function tierUpgrade(s, points) {
   const t = s.tierOf;
@@ -2112,7 +2138,7 @@ function renderScripts() {
     const icon = s.icon === "botscape" && !s.tierSkill ? `<img src="/brand/logo-64.png" alt="Bot Scape original" title="A Bot Scape original script" style="width:26px;height:26px;image-rendering:auto">`
       : iconSkill && SKILLS.includes(iconSkill) ? `<img src="${skillIcon(iconSkill)}" alt="" onerror="this.src='/scripts-24.png'">`
       : `<img src="/scripts-24.png" alt="">`;
-    return `<div class="script ${running ? "is-running" : ""} ${s.locked ? "is-locked" : ""} ${s.quester ? "qt qt-" + questerTier() : ""}" data-script="${esc(s.id)}">
+    return `<div class="script ${running ? "is-running" : ""} ${s.locked ? "is-locked" : ""} ${s.quester ? "qt qt-" + questerTier() : ""} ${tierGlow(s)}" data-script="${esc(s.id)}">
       <div class="head"><div class="badge">${icon}</div><div class="title">${esc(s.display || s.name)}</div>${tierPill(s)}${trialLeft(s)}${s.quester && !running ? `<span class="qtier t-${questerTier()}">${QUESTER_TIER_NAMES[questerTier()]}</span>` : ""}${tag}</div>
       <div class="desc">${esc(s.description || "No description.")}</div>
       ${s.quester ? questerBlock() : ""}

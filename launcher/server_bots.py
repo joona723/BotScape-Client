@@ -176,7 +176,7 @@ def _call(gateway, token, method, path, body=None, timeout=15):
 class ServerProc:
     """A server-side bot run, shaped like subprocess.Popen. Raises RuntimeError when the server won't start it."""
 
-    def __init__(self, gateway, character, script, main, password, token, minutes=24 * 60, args=()):
+    def __init__(self, gateway, character, script, main, password, token, minutes=24 * 60, args=(), attach=False):
         self.gateway, self.token = gateway, token
         self.character = character.lower()
         self.path = "/bots/" + urllib.parse.quote(self.character)
@@ -187,12 +187,28 @@ class ServerProc:
         self._done = threading.Event()
         self._since = 0
         self.stdout = iter(self._lines.get, None)
+        self.attached = attach and self._attach(script)
+        if self.attached:
+            threading.Thread(target=self._follow, daemon=True, name=f"server-bot {self.character}").start()
+            return
         status, answer = _call(gateway, token, "POST", self.path + "/serverbot",
                                {"script": script, "minutes": minutes, "main": main, "password": password,
                                 "args": [str(a) for a in args]})
         if status != 202:
             raise RuntimeError((answer or {}).get("error") or f"the server didn't start {script} (HTTP {status})")
         threading.Thread(target=self._follow, daemon=True, name=f"server-bot {self.character}").start()
+
+    def _attach(self, script):
+        """The web page restarted (an update) and the character's run goes on in the game: followed again from its newest
+        line, not started over (every website update stopped ~200 bots for 5-10 minutes, user-reported 2026-12-13)."""
+        try:
+            status, answer = _call(self.gateway, self.token, "GET", f"{self.path}/serverbot?since=0")
+        except (OSError, ValueError):
+            return False
+        if status != 200 or not answer or not answer.get("running") or answer.get("script") != script:
+            return False
+        self._since = max([line["id"] for line in answer.get("lines") or []], default=0)
+        return True
 
     def _follow(self):
         misses = 0
