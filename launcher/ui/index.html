@@ -1016,7 +1016,7 @@
   .qsoon { font-size: 12px; color: var(--muted, #8b919c); margin: 2px 0 6px; }
   /* A skill script's chosen method (user-requested 2026-12-01; the same in the hub and on the website). */
   .script .row { flex-wrap: wrap; align-items: center; }
-  .tier-up { margin: 0; }
+  .tier-up { margin: 0; white-space: nowrap; }
   .qpick { cursor: pointer; }
   .mpick { max-width: 170px; margin: 0; padding: 6px 8px; border-radius: 8px; font: inherit; font-size: 13px;
            background: #1b1f27; color: #e6e6e6; border: 1px solid var(--border, #3a4250); }
@@ -1984,7 +1984,7 @@ function questerUpgrade() {
   const why = ladder + (!next.forSale ? `${next.name} opens once all its quests have passed testing (${next.released ?? 0} of ${next.quests ?? "?"} so far). `
     : pts < next.cost ? `You have ${pts} of ${next.cost} points: vote for Bot Scape to earn more (1 point per vote). ` : "") + questerTierTip(next);
   return `<button class="qupgrade tier-up" data-tier="${esc(next.shopId)}" ${can ? "" : "disabled"} onclick="questerBuy(this.dataset.tier)" title="${esc(why)}">` +
-    (next.forSale ? `⬆ ${esc(next.name)} · ${next.cost}` : `Soon: ${esc(next.name)} (${next.released ?? 0}/${next.quests ?? "?"})`) + `</button>`;
+    (next.forSale ? `Upgrade to ${esc(next.name)} (${next.cost} points)` : `${esc(next.name)}: coming soon (${next.released ?? 0} of ${next.quests ?? "?"} quests ready)`) + `</button>`;
 }
 function questerRow() {
   const qs = (questerData && questerData.quests) || [];
@@ -2072,7 +2072,7 @@ function tierUpgrade(s, points) {
   if (!t || !t.cur || !t.p2p || !t.p2p.locked || !t.p2p.shopId) return "";
   const short = points < t.p2p.cost;
   return `<button class="qupgrade tier-up" data-unlock="${esc(t.p2p.shopId)}" ${short ? "disabled" : ""}
-    title="${esc(tierGives(t, "p2p") + "\n\n" + (short ? `You have ${points} of ${t.p2p.cost} points (1 point per vote).` : `Upgrade for ${t.p2p.cost} points.`))}">⬆ P2P · ${t.p2p.cost}</button>`;
+    title="${esc(tierGives(t, "p2p") + "\n\n" + (short ? `You have ${points} of ${t.p2p.cost} points (1 point per vote).` : `Upgrade for ${t.p2p.cost} points.`))}">Upgrade to P2P (${t.p2p.cost} points)</button>`;
 }
 // User-requested 2026-12-01: every skill script's Auto / Choose method (the same in the hub and on the website). Auto: the
 // best method for the level; a chosen one goes to the game server with the run. Only the AIO picks methods by itself.
@@ -2147,7 +2147,7 @@ function renderScripts() {
       <div class="row">
         ${s.comingLater ? `<button class="unlock-btn" disabled title="Not available yet: it comes later"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Coming later</button>`
         : s.locked ? `<button class="unlock-btn" data-unlock="${esc(s.shopId)}" ${pts < s.cost ? "disabled" : ""}
-            title="${esc((s.tierOf ? tierGives(s.tierOf, "f2p") + "\n\n" : "") + (pts < s.cost ? "Vote for Bot Scape to earn points (1 point per vote)" : "Unlock it with your vote points"))}"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Unlock${s.tierOf ? " F2P" : ""} · ${s.cost} pts</button>`
+            title="${esc((s.tierOf ? tierGives(s.tierOf, "f2p") + "\n\n" : "") + (pts < s.cost ? "Vote for Bot Scape to earn points (1 point per vote)" : "Unlock it with your vote points"))}"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Unlock${s.tierOf ? " F2P" : ""} (${s.cost} points)</button>`
         : running ? `<button class="stop-btn" data-stop="${esc(selected)}"><img src="/stop-16.png" alt="">Stop</button>`
                   : `<button class="run-btn" data-run="${esc(s.id)}"><img src="/play-16.png" alt="">Run on ${esc(shown((data.characters || []).find(c => c.name === selected)) || selected || "")}</button>`}
         ${s.locked ? "" : `<button class="btn small" data-team="${esc(s.id)}" title="Run on every unlocked character">Run on team</button>`}
