@@ -1238,7 +1238,7 @@ def list_scripts():
     for entry in packaged:
         stem = Path(entry["file"]).stem
         if known.get(stem):
-            entry["methods"] = [{"name": m["name"], "level": m["level"]} for m in known[stem]]
+            entry["methods"] = [{"name": m["name"], "level": m["level"], **({"group": m["group"]} if m.get("group") else {})} for m in known[stem]]
     # User-reported 2026-12-09 ("the unlocked scripts from voting show up only in the browser not the HUB"): the hub
     # only listed scripts with a file here, and the server scripts (.kt, every one since 2026-12-03) have none on a
     # player's PC: the server syncs only .py files. Every script the website lists for this account is listed too,

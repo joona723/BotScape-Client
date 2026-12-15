@@ -2109,13 +2109,21 @@ function methodTip(s, stats) {
   return `Auto: the best method for your ${name ? name + " " : ""}level, checked again as you level up.` +
     (now ? `\nNow (level ${lv}): ${now.name}` : "") + "\nOr pick one to use only that method.";
 }
+// The Choose method menu's options, in sections when the server gives them (user-asked 2026-12-15: Smithing's smelting,
+// smithing and minigames apart). The same in the hub and on the website.
+function methodOptions(ms, pick) {
+  const opt = m => `<option value="${esc(m.name)}" ${m.name === pick ? "selected" : ""}>${esc(m.name)} (${m.level})</option>`;
+  if (!ms.some(m => m.group)) return ms.map(opt).join("");
+  const groups = [];
+  for (const m of ms) { const g = m.group || "Other"; if (!groups.includes(g)) groups.push(g); }
+  return groups.map(g => `<optgroup label="${esc(g)}">` + ms.filter(m => (m.group || "Other") === g).map(opt).join("") + `</optgroup>`).join("");
+}
 function methodSelect(s) {
   const ms = s.methods || [];
   if (!ms.length || s.locked || s.comingLater) return "";
   const pick = methodChosen(s.id) || "";
   return `<select class="mpick" data-id="${esc(s.id)}" onchange="methodSet(this.dataset.id, this.value)" title="${esc(methodTip(s, ((data.characters || []).find(c => c.name === selected) || {}).stats || data.skills))}">` +
-    `<option value="">Auto</option>` +
-    ms.map(m => `<option value="${esc(m.name)}" ${m.name === pick ? "selected" : ""}>${esc(m.name)} (${m.level})</option>`).join("") + `</select>`;
+    `<option value="">Auto</option>` + methodOptions(ms, pick) + `</select>`;
 }
 let scriptsHtml = "";
 function renderScripts() {
