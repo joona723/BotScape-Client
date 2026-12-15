@@ -1256,7 +1256,10 @@ def list_scripts():
     for entry in packaged:
         item = shop.get(Path(entry["file"]).stem) or shop.get(entry["name"])
         if item:
-            entry.update(shop=True, locked=bool(item.get("locked")), cost=item.get("cost"), shopId=item.get("shopId"))
+            # The shop's name ("Agility (P2P)"), as on the website (user-reported 2026-12-15: the hub showed "P2P Agility",
+            # the file's name, so its tier cards never grouped or got the F2P/P2P glow).
+            entry.update(shop=True, locked=bool(item.get("locked")), cost=item.get("cost"), shopId=item.get("shopId"),
+                         name=item.get("name") or entry["name"])
     # User-requested 2026-11-26: the AIO Quester (Auto / Choose quests, as on the website). It runs on the game server,
     # which decides the quests (players: the released free ones), so a player's hub lists it without the .py file.
     quester = VOTES.get("quester")
