@@ -2042,7 +2042,7 @@ function tierGives(t, which) {
   const f2p = new Set(((t.f2p || {}).methods || []).map(m => m.name));
   const list = which === "p2p" && t.f2p ? ms.filter(m => !f2p.has(m.name)) : ms;
   const head = which === "p2p" ? `${t.base} (P2P): everything in F2P, plus` : `${t.base} (F2P):`;
-  return [head + (list.length ? "" : " (its methods show once the game server answers)"),
+  return [head + (list.length ? "" : " (loading its methods...)"),
     ...list.map(m => `\u2022 ${m.name} (level ${m.level})`)].join("\n");
 }
 // User-requested 2026-12-01: a script free during the trial shows the time left (owners never see this).
