@@ -518,6 +518,22 @@ def need_coins(bot, wanted):
     earn_coins(bot, wanted)
 
 
+def server_stopping(bot):
+    """True when the game isn't ticking normally (a restart under way, or it went down): the state can't be read, or
+    its tick doesn't move by a few in 3 seconds (a restarted server counts from 0 again)."""
+    def tick():
+        return (bot.state() or {}).get("tick")
+    try:
+        first = tick()
+        time.sleep(3)
+        second = tick()
+    except Exception:
+        return True
+    if first is None or second is None:
+        return False
+    return not 0 < second - first < 20
+
+
 def main_loop(bot, round_fn, title):
     """Call round_fn() until it returns False. A Stop ends the script with its reason; other hiccups (a monster
     that vanished) are retried. AIO bots 2026-11-09: during a server restart every call failed with "No such bot",
@@ -531,6 +547,12 @@ def main_loop(bot, round_fn, title):
                 return
             fails = 0
         except Stop as e:
+            # A stop while the game server was shutting down (an update restart) isn't the script's: roope's Lumby
+            # Cooker got 0 swordfish and "Couldn't open the bank" 20 s into the 07:54 restart (2026-12-17) and stayed
+            # stopped, so he was logged out. It starts again once the server is back.
+            if not e.retry and server_stopping(bot):
+                bot.log(f"{title} stopped ({e}) while the game server was restarting: it starts again once it's back")
+                sys.exit(1)
             bot.log(f"{title} stopped: {e}")
             if e.retry:
                 sys.exit(1)
