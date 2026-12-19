@@ -25,7 +25,7 @@ HANDS_OVER = 9   # a server-side script's exit for "run the Python script instea
 ARG_SCRIPTS = {"QuickChop", "QuickMine", "PyramidPlunder", "AIOFighter", "Slayer", "Wintertodt", "PestControl", "Collect", "BuyForTeam", "Upgrade", "FightCaves", "Bosses", "Gauntlet", "AIOQuester", "Gather", "AIO", "Inferno", "Chinning", "ChaosAltar", "Cox"}
 # The AIO brain's flags a server-side version understands (or that change nothing there: --aio, --food only lift
 # the level target, which server scripts don't have).
-KNOWN_FLAGS = {"Hunter": {"--method", "Green salamander", "Orange salamander", "Red salamander", "Black salamander"}, "Thieving": {"--aio", "--coins"}, "Fishing": {"--food", "--method", "Monkfish",
+KNOWN_FLAGS = {"Hunter": {"--method", "Green salamander", "Orange salamander", "Red salamander", "Black salamander"}, "Thieving": {"--aio", "--coins"}, "Fishing": {"--food", "--method", "Monkfish", "--tempoross",
                # The members methods' test kits (fleet_kits METHOD_LEVELS, 2026-12-01).
                "Big net (Catherby)", "Slimy eels (Mort Myre)", "Frog spawn (Lumbridge Swamp Caves)", "Cave eels (Lumbridge Swamp Caves)",
                "Rainbow fish", "Barbarian fishing", "Lava eels (Taverley Dungeon)", "Karambwanji", "Karambwan", "Fishing Guild lobsters",
