@@ -1581,7 +1581,11 @@
   .ar-lv b { color: var(--text); }
   .ar-sup { font-size: 12px; color: var(--faint); margin-top: 6px; }
   .ar-scs { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
-  .ar-sc { display: grid; grid-template-columns: 22px 1fr auto 90px 64px; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 8px;
+  .ar-act { padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    color: var(--muted); border: 1px solid var(--border); background: rgba(0,0,0,.2); }
+  .ar-act.on { color: #7ee2a1; border-color: rgba(63,185,107,.5); background: rgba(63,185,107,.12); }
+  .ar-act:hover { filter: brightness(1.2); }
+  .ar-sc { display: grid; grid-template-columns: 22px 1fr auto auto 90px 64px; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 8px;
     border: 1px solid transparent; background: rgba(0,0,0,.15); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
   .ar-sc:hover { border-color: var(--border); }
   .ar-sc.on { border-color: var(--gold-dim); background: rgba(224,168,58,.08); }
@@ -4708,6 +4712,13 @@ function arenaBot(d) {
         : `data-ar-rename="example" data-ar-rename-id="example" data-ar-rename-name="${esc(x.name)}" title="Right-click: open it, or make your own from it"`}>
       <span class="ar-radio"></span><span class="n"><b>${esc(x.name)}</b>${x.ai ? `<span class="ar-ver">${arVer(x.steps)}</span> <span class="ar-tag ar-ai">AI</span>` : ""}
         <span class="ar-owner">${x.ai ? "AI bot: it learned to fight by itself" : x.mine ? "your script" : "the example: ＋ New bot starts from it"}${x.ai ? arBrainSize(x.bytes, d.maxBrainBytes) : ""}</span></span>
+      ${x.mine ? (() => {
+        // On or off the ladder (user-asked 2026-12-20): a paused bot plays no ranked matches and runs nothing on this PC.
+        const lad = ((d.me && d.me.bots) || []).find(b => String(b.name || "").toLowerCase() === String(x.ai ? x.brainName || "" : x.name).toLowerCase());
+        const on = !!(lad && lad.active && !lad.paused);
+        return `<span class="ar-act ${on ? "on" : ""}" data-ar-act="${esc(x.ai ? x.brainName || "" : x.name)}" data-ar-act-sid="${esc(x.id)}" data-on="${on ? 0 : 1}"
+          title="${on ? "Playing ranked: click to pause it (no matches, nothing running on this PC)" : "Paused: click to make it play ranked"}">${on ? "● Active" : "❚❚ Paused"}</span>`;
+      })() : "<span></span>"}
       <span class="ar-more" data-ar-more title="${x.mine ? "Open, rename or delete" : "Open, or make your own"}">⋯</span>
       <span class="k">${x.ai ? `trained <b>${arSteps(x.steps)}</b>` : x.mine ? "yours" : "example"}</span><span class="k">${x.saved ? when(x.saved) : ""}</span></button>`).join("");
   const running = !isAi && fight.running && fight.script === (script && script.id);
@@ -4888,6 +4899,14 @@ function arenaBotWire(box, d) {
     arRenameMenu(e.clientX, e.clientY, el.dataset.arRename, el.dataset.arRenameId, el.dataset.arRenameName);
   });
   // The ⋯ on each of your bots: the same menu, for those who don't right-click (picking the bot isn't changed by it).
+  box.querySelectorAll("[data-ar-act]").forEach(el => el.onclick = async e => {
+    e.stopPropagation();
+    const on = el.dataset.on === "1";
+    el.textContent = on ? "… starting" : "… pausing";
+    const r = await post("arena-bot-active", { bot: el.dataset.arAct, script: el.dataset.arActSid, active: on });
+    if (r && r.ok) toast(on ? `${el.dataset.arAct} plays ranked` : `${el.dataset.arAct} is paused: no matches, nothing running for it`);
+    loadArena(true);
+  });
   box.querySelectorAll("[data-ar-more]").forEach(el => el.onclick = e => {
     e.stopPropagation();
     const row = el.closest("[data-ar-rename]"), r = el.getBoundingClientRect();

@@ -2590,6 +2590,7 @@ ACTIONS = {
     "arena-ai-stop": lambda b: arena_ai_stop(b),
     "arena-delete": lambda b: arena_delete(b),
     "arena-watch-match": lambda b: arena_watch_match(b),
+    "arena-bot-active": lambda b: arena_bot_active(b),
     "arena-spectator-warm": lambda b: arena_spectator_warm(b),
 }
 
@@ -2907,7 +2908,7 @@ def arena_real(live):
           "bots": [{"key": b.get("key"), "name": b.get("bot") or b.get("key"), "tier": b.get("tier") or "Unranked",
                     "mmr": b.get("mmr"), "wins": b.get("wins", 0), "losses": b.get("losses", 0), "draws": b.get("draws", 0),
                     "rank": b.get("rank"), "placed": b.get("placed"), "placements": b.get("placements", 0),
-                    "active": bool(b.get("active")), "queued": bool(b.get("queued")), "steps": steps(b),
+                    "active": bool(b.get("active")), "paused": bool(b.get("paused")), "queued": bool(b.get("queued")), "steps": steps(b),
                     "liveMatch": fight_of.get(str(b.get("key", "")).lower())} for b in card.get("bots") or [] if not b.get("deleted")]}
     spread = lad.get("spread") or {}
     season = arena_live_season()
@@ -2986,6 +2987,30 @@ def arena_queue(body):
     if not ARENA_QUEUE["watch"]:
         ARENA_QUEUE["watch"] = True
         threading.Thread(target=arena_queue_wait, daemon=True).start()
+    return None
+
+
+def arena_bot_active(body):
+    """One of your bots on or off the ladder (user-asked 2026-12-20: "set my characters active so it doesnt take cpu
+    usage if dont want"). On: it's picked and made active (a scripted one's script starts on this PC; an AI one's brain
+    goes up, the server runs it). Off: paused on the server (bots are active by default otherwise) and, a scripted one,
+    its script stopped, so this PC runs nothing for it."""
+    name = str(body.get("bot") or "")
+    sid = str(body.get("script") or "")
+    if not name:
+        return "Which bot?"
+    if body.get("active"):
+        bot = dict(SETTINGS.get("arena_bot") or {})
+        if sid:
+            bot["script"] = sid
+            SETTINGS["arena_bot"] = bot
+            save_settings(SETTINGS)
+        return arena_active({"active": True})
+    err = arena_call("POST", "/arena/active", {"active": False, "bot": name}).get("error")
+    if err:
+        return err
+    if sid.startswith("mine/") and ARENA_FIGHT.get("script") == sid:
+        arena_stop_script({})
     return None
 
 
@@ -4005,9 +4030,11 @@ def arena_spectator_minimize():
 
 def arena_spectator_warm(body=None):
     """The Bot Arena was opened: the spectator client started now, minimized and logged in, so Watch is instant. Not
-    when one is open already, the player turned it off (settings "arena_spectator_ready": false), or it was tried in
+    when one is open already, the player hasn't turned it on (settings "arena_spectator_ready": true), or it was tried in
     the last 5 minutes. In the background; never an error on the page."""
-    if SETTINGS.get("arena_spectator_ready") is False or SPECTATOR_WARM["busy"] or time.time() - SPECTATOR_WARM["at"] < 300:
+    # Off unless asked for (user-asked 2026-12-20: "what is that spectator client that keeps opening"): settings
+    # "arena_spectator_ready": true opens it ahead; otherwise Watch opens it (about 7 s, its plugins off).
+    if SETTINGS.get("arena_spectator_ready") is not True or SPECTATOR_WARM["busy"] or time.time() - SPECTATOR_WARM["at"] < 300:
         return None
     SPECTATOR_WARM.update(at=time.time(), busy=True)
 
