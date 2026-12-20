@@ -3985,12 +3985,23 @@ def arena_spectator_slim():
             pass
 
 
+def arena_spectator_close():
+    """Closes a spectator client open from an earlier watch (its own RuneLite home: never the player's own client)."""
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-c", _spectator_ps_filter() + " | % { Stop-Process -Id $_.ProcessId -Force }"],
+                       capture_output=True, timeout=20, creationflags=NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def arena_spectator_launch(login, host, password, minimized=False):
     """Starts the spectator client as [login] on [host] (it logs itself in: BotScapePlugin's own login with the
     password given). False when RuneLite isn't fetched yet (the caller opens it the usual way then)."""
     lib = ROOT / "tools" / "runelite" / "lib"
     if not (lib / "botscape-injected-anyhost-client.jar").exists():
         return False
+    # One spectator at a time: one open for an earlier watch (another shared watcher, ArenaWatchers) closes first.
+    arena_spectator_close()
     # Its own home; the game cache and the RuneLite settings copied from the player's client once (no 190 MB download).
     own, mine = SPECTATOR_HOME / ".runelite", ROOT / ".botscape-client" / ".runelite"
     for part in ("jagexcache", "profiles2"):
