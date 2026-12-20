@@ -1119,15 +1119,35 @@
   .ar-me .mmr { font-size: 30px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
   .ar-me .l { color: var(--muted); font-size: 12px; }
   .ar-me .rec { font-size: 13px; margin-top: 4px; }
-  .ar-mybots { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
-  .ar-mybot { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; background: rgba(0,0,0,.25);
-              border: 1px solid rgba(255,255,255,.06); min-width: 190px; }
-  .ar-mybot.on { border-color: rgba(255, 80, 80, .45); }
-  .ar-mybot .n { font-size: 13px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .ar-mybot .n .ar-onair { margin-left: 2px; }
-  .ar-mybot .mmr { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  /* Your bots in the hero (user-picked 2026-12-20, layout D): the bots fighting now as big cards, every card the same
+     frame, the name and its LIVE on one line, MMR under it, the record last; the idle ones as small pills under them
+     (name, Watch, MMR). Nobody fighting: all big. */
+  .ar-mybots-wrap { justify-self: end; width: 100%; max-width: 780px; }
+  .ar-mybots-h { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin: 0 0 6px 2px; }
+  .ar-mybots-h b { color: var(--text); }
+  .ar-mybots { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ar-mybots > .ar-mybot { flex: 1 1 200px; max-width: calc((100% - 16px) / 3); }
+  .ar-mybots.pills { margin-top: 8px; }
+  .ar-mybots > .ar-mybot.pill { flex: 0 0 auto; max-width: none; padding: 4px 12px 4px 8px; gap: 8px; border-radius: 999px; }
+  .ar-mybot.pill > div { display: flex; align-items: center; gap: 10px; }
+  .ar-mybot.pill .mmr { font-size: 14px; }
+  .ar-mybot.pill .rec { display: none; }
+  .ar-mybot.pill .ar-pic, .ar-mybot.pill .ar-badge { width: 22px; height: 24px; font-size: 11px; }
+  .ar-mybot.pill .n .ar-watchnext { margin-left: 4px; }
+  .ar-mybot { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-radius: 12px; min-width: 0;
+              background: rgba(10,11,15,.62); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(3px); }
+  .ar-mybot.on { border-color: rgba(255, 80, 80, .55); box-shadow: 0 0 0 1px rgba(255,80,80,.12), 0 0 14px rgba(255,80,80,.12); }
+  .ar-mybot > div { flex: 1; min-width: 0; }
+  .ar-mybot .n { font-size: 13px; display: flex; align-items: center; gap: 6px; white-space: nowrap; min-width: 0; }
+  .ar-mybot .n b { overflow: hidden; text-overflow: ellipsis; }
+  .ar-mybot .n .ar-ver:empty { display: none; }
+  .ar-mybot .n .ar-onair, .ar-mybot .n .ar-watchnext { margin-left: auto; flex: none; }
+  .ar-mybot .ar-watchnext { padding: 2px 8px; font-size: 11.5px; }
+  .ar-mybot .mmr { font-size: 22px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
   .ar-mybot .mmr .l, .ar-mybot .rec { color: var(--muted); font-size: 12px; }
+  .ar-mybot .rec { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ar-mybot .rec .ar-up, .ar-mybot .rec .ar-down { font-size: 12px; }
+  @media (max-width: 900px) { .ar-hero { grid-template-columns: 1fr; } .ar-mybots-wrap { max-width: none; } }
   .ar-match .bot { color: var(--muted); font-size: 12px; }
   .ar-badge { --c: #b0703c; width: 54px; height: 60px; flex: none; display: grid; place-items: center; font-weight: 800; font-size: 22px;
     color: #111; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
@@ -4128,12 +4148,19 @@ function arActiveBtn(me, can, why) {
 function arMyBots(me, fallback) {
   const bots = me.bots || [];
   if (!bots.length) return fallback;
-  return `<div class="ar-mybots">${bots.map(b => `<div class="ar-mybot ${b.liveMatch != null ? "on" : ""}">${arBadge(b.tier, true)}
-      <div><div class="n"><b>${esc(b.name)}</b> <span class="ar-ver">${arVer(b.steps)}</span>${b.liveMatch != null
+  // A scripted bot without its own name comes as its ladder key ("zazu~zazust1"): the bot's part only.
+  const short = n => String(n || "").includes("~") ? String(n).split("~").pop() : String(n || "");
+  // Layout D (user-picked 2026-12-20): the ones fighting first as cards, the rest as pills; nobody fighting: all cards.
+  const live = bots.filter(b => b.liveMatch != null).length;
+  const card = b => `<div class="ar-mybot ${b.liveMatch != null ? "on" : live ? "pill" : ""}">${arBadge(b.tier, true)}
+      <div><div class="n"><b title="${esc(short(b.name))}">${esc(short(b.name))}</b><span class="ar-ver">${arVer(b.steps)}</span>${b.liveMatch != null
         ? `<button class="ar-onair" data-ar-watch-match="${b.liveMatch}" data-ar-watch-bot="${esc(b.key || "")}" title="Watch it live, and its matches after">LIVE</button>`
         : `<button class="ar-small ar-watchnext" data-ar-watch-match="" data-ar-watch-bot="${esc(b.key || "")}" title="Wait in the game for its next match, and watch each one after">👁 Watch</button>`}</div>
       <div class="mmr">${b.mmr} <span class="l">MMR</span></div>
-      <div class="rec"><span class="ar-up">${b.wins}W</span> · <span class="ar-down">${b.losses}L</span> · ${b.placed ? esc(b.tier) + (b.rank ? " #" + b.rank : "") : `placement ${b.placements}/5`}</div></div></div>`).join("")}</div>`;
+      <div class="rec"><span class="ar-up">${b.wins}W</span> · <span class="ar-down">${b.losses}L</span> · ${b.placed ? esc(b.tier) + (b.rank ? " #" + b.rank : "") : `placement ${b.placements}/5`}</div></div></div>`;
+  const big = live ? bots.filter(b => b.liveMatch != null) : bots, pills = live ? bots.filter(b => b.liveMatch == null) : [];
+  return `<div class="ar-mybots-wrap"><div class="ar-mybots-h">Your bots · <b>${bots.length}</b>${live ? ` · <b>${live}</b> live` : ""}</div>
+    <div class="ar-mybots">${big.map(card).join("")}</div>${pills.length ? `<div class="ar-mybots pills">${pills.map(card).join("")}</div>` : ""}</div>`;
 }
 function arMatches(matches) {
   if (!matches.length) return `<div class="ar-owner" style="margin:0">No ranked matches yet: Find a match, or set your bot active.</div>`;
