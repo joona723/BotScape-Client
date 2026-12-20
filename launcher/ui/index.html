@@ -4843,8 +4843,11 @@ function arenaBot(d) {
   const loStep = step(2, "The season's loadout", !!lo, "The gear, levels and supplies every bot fights with this season, set by the arena. It changes with the season.",
     `<div class="ar-los">${loadouts || `<div class="ar-empty">No loadouts here.</div>`}</div>`);
   // 3. The fight script: the example, or the player's own copies (.py in their scripts folder, using sdk/arena.py).
-  const rows = bots.map(x => `<button class="ar-sc ${script && x.id === script.id ? "on" : ""}${x.server ? " srv" : ""}" ${x.server ? "" : `data-ar-script="${esc(x.id)}"`}
-      ${x.server ? `title="An AI bot on the server (trained on another PC)"` : x.mine ? `data-ar-rename="${x.ai ? "brain" : "script"}" data-ar-rename-id="${esc(x.ai ? x.brainId : x.id)}" data-ar-rename-name="${esc(x.ai ? x.brainName : x.name)}" title="Right-click: ${x.ai ? "train, " : "open, "}rename (the name is the bot's name) or delete"`
+  // Each bot's ladder entry (by its name): its key for the menu's Challenge it yourself and Spectate.
+  const ladderOf = x => ((d.me && d.me.bots) || []).find(b => String(b.name || "").toLowerCase() === String(x.ai ? x.brainName || x.name || "" : x.name).toLowerCase());
+  const chal = x => { const l = ladderOf(x); return l && l.key ? ` data-ar-chal-key="${esc(l.key)}" data-ar-chal-ai="${x.ai || x.server ? 1 : 0}" data-ar-chal-match="${l.liveMatch ?? ""}"` : ""; };
+  const rows = bots.map(x => `<button class="ar-sc ${script && x.id === script.id ? "on" : ""}${x.server ? " srv" : ""}" ${x.server ? "" : `data-ar-script="${esc(x.id)}"`}${chal(x)}
+      ${x.server ? `data-ar-rename="server" data-ar-rename-id="" data-ar-rename-name="${esc(x.name)}" title="An AI bot on the server (trained on another PC). Right-click: challenge it yourself or spectate it"` : x.mine ? `data-ar-rename="${x.ai ? "brain" : "script"}" data-ar-rename-id="${esc(x.ai ? x.brainId : x.id)}" data-ar-rename-name="${esc(x.ai ? x.brainName : x.name)}" title="Right-click: ${x.ai ? "train, " : "open, "}challenge it yourself, rename (the name is the bot's name) or delete"`
         : `data-ar-rename="example" data-ar-rename-id="example" data-ar-rename-name="${esc(x.name)}" title="Right-click: open it, or make your own from it"`}>
       <span class="ar-radio"></span><span class="n"><b>${esc(x.name)}</b>${x.ai ? `<span class="ar-ver">${arVer(x.steps)}</span> <span class="ar-tag ar-ai">AI</span>` : ""}
         <span class="ar-owner">${x.server ? "AI bot on the server (trained on another PC)" : x.ai ? "AI bot: it learned to fight by itself" : x.mine ? "your script" : "the example: ＋ New bot starts from it"}${x.ai ? arBrainSize(x.bytes, d.maxBrainBytes) : ""}</span></span>
@@ -4855,7 +4858,7 @@ function arenaBot(d) {
         return `<span class="ar-act ${on ? "on" : ""}" data-ar-act="${esc(x.ai ? x.brainName || "" : x.name)}" data-ar-act-sid="${esc(x.id)}" data-on="${on ? 0 : 1}"
           title="${on ? "Playing ranked: click to pause it (no matches, nothing running on this PC)" : "Paused: click to make it play ranked"}">${on ? "● Active" : "❚❚ Paused"}</span>`;
       })() : "<span></span>"}
-      ${x.server ? "<span></span>" : `<span class="ar-more" data-ar-more title="${x.mine ? "Open, rename or delete" : "Open, or make your own"}">⋯</span>`}
+      <span class="ar-more" data-ar-more title="${x.server ? "Challenge it yourself or spectate it" : x.mine ? "Open, challenge, rename or delete" : "Open, or make your own"}">⋯</span>
       <span class="k">${x.ai ? `trained <b>${arSteps(x.steps)}</b>` : x.mine ? "yours" : "example"}</span><span class="k">${x.saved ? when(x.saved) : ""}</span></button>`).join("");
   const running = !isAi && fight.running && fight.script === (script && script.id);
   const log = (fight.log || []).length ? `<pre class="ar-log">${fight.log.map(esc).join("\n")}</pre>` : "";
@@ -4993,19 +4996,24 @@ function arOpenScript(x, y, what, choose) {
   setTimeout(() => document.addEventListener("mousedown", outside, true), 0);
   m.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => { close(); go(b.dataset.ed); });
 }
-function arRenameMenu(x, y, kind, id, current) {
+// [chal]: the bot's ladder entry {key, ai, match} (user-asked 2026-12-20: "it opens right click menu so I can challenge
+// it myself"): Challenge it yourself (an AI bot: the client opens, a countdown, you fight its brain) and Spectate.
+function arRenameMenu(x, y, kind, id, current, chal) {
   document.querySelectorAll(".ar-menu").forEach(m => m.remove());
   const m = document.createElement("div");
   m.className = "ar-menu";
   m.style.left = Math.min(x, innerWidth - 240) + "px";
-  m.style.top = Math.min(y, innerHeight - 90) + "px";
+  m.style.top = Math.min(y, innerHeight - 200) + "px";
   // An AI bot's brain: Train opens Train my bot with it picked (user-asked 2026-12-15). Training runs on this PC's
   // graphics card, so the website's AI Arena has no Train (it can't start a program on the player's PC).
   const train = kind === "brain" && arena.data && arena.data.training && (window.ADMIN_PAGES || {}).pvp;
   // A fight script (user-asked 2026-12-20: "right click my hardcoded scripts too ... and open them"): Open in the
   // editor; the example: Open (to read) and Make my own (+ New bot), no rename or delete.
   const open = kind === "script" || kind === "example";
-  m.innerHTML = (train ? `<button class="ar-menu-item" data-act="train">🧠 Train</button>` : "") +
+  const fightItems = chal ? `<button class="ar-menu-item" data-act="chal" ${chal.ai ? "" : "disabled title=\"Only an AI bot can be challenged: a script plays from your PC in ranked\""}>⚔ Challenge it yourself <span class="ar-owner" style="margin:0">test fight, no MMR</span></button>
+    <button class="ar-menu-item" data-act="spec">👁 Spectate <span class="ar-owner" style="margin:0">${chal.match !== "" && chal.match != null ? "its fight now" : "its next fight"}</span></button>` : "";
+  if (kind === "server") m.innerHTML = `<div class="ar-menu-label"><b>${esc(current)}</b></div>` + (fightItems || `<div class="ar-menu-label">Not on the ladder yet.</div>`);
+  else m.innerHTML = fightItems + (train ? `<button class="ar-menu-item" data-act="train">🧠 Train</button>` : "") +
     (open ? `<button class="ar-menu-item" data-act="open">📄 Open${kind === "example" ? " <span class=\"ar-owner\">to read</span>" : ""}</button>
       <button class="ar-menu-item" data-act="openwith">📂 Open with…</button>` : "") +
     (kind === "example" ? `<button class="ar-menu-item" data-act="copy">＋ Make my own from it</button>`
@@ -5015,6 +5023,16 @@ function arRenameMenu(x, y, kind, id, current) {
   const outside = ev => { if (!m.contains(ev.target)) close(); };
   const close = () => { m.remove(); document.removeEventListener("mousedown", outside, true); };
   setTimeout(() => document.addEventListener("mousedown", outside, true), 0);
+  const cb2 = m.querySelector('[data-act="chal"]');
+  if (cb2 && chal.ai) cb2.onclick = async () => {
+    close();
+    toast(`Getting your fight with ${current} ready: the game client opens…`);
+    const r = await post("arena-challenge", { bot: chal.key });
+    if (r && r.ok) toast(`You fight ${current} in the game client: 3, 2, 1, FIGHT! (unrated: no MMR changes)`);
+  };
+  const sb = m.querySelector('[data-act="spec"]');
+  if (sb) sb.onclick = () => { close(); arSpectate(chal.match === "" || chal.match == null ? null : Number(chal.match), chal.key); };
+  if (kind === "server") return;
   const ob = m.querySelector('[data-act="open"]');
   if (ob) ob.onclick = () => { close(); arOpenScript(x, y, { id, kind, current }, false); };
   const ow = m.querySelector('[data-act="openwith"]');
@@ -5097,11 +5115,15 @@ function arNameBox(x, y, label, value, save) {
     if (await save(input.value.trim())) close();
   };
 }
+// A My bots row's ladder entry for its menu (Challenge it yourself, Spectate), or null.
+function arChalOf(el) {
+  return el && el.dataset.arChalKey ? { key: el.dataset.arChalKey, ai: el.dataset.arChalAi === "1", match: el.dataset.arChalMatch } : null;
+}
 function arenaBotWire(box, d) {
   // Right-click a script or brain > Rename (its name is the bot's name in the game).
   box.querySelectorAll("[data-ar-rename]").forEach(el => el.oncontextmenu = e => {
     e.preventDefault();
-    arRenameMenu(e.clientX, e.clientY, el.dataset.arRename, el.dataset.arRenameId, el.dataset.arRenameName);
+    arRenameMenu(e.clientX, e.clientY, el.dataset.arRename, el.dataset.arRenameId, el.dataset.arRenameName, arChalOf(el));
   });
   // The ⋯ on each of your bots: the same menu, for those who don't right-click (picking the bot isn't changed by it).
   box.querySelectorAll("[data-ar-act]").forEach(el => el.onclick = async e => {
@@ -5115,7 +5137,7 @@ function arenaBotWire(box, d) {
   box.querySelectorAll("[data-ar-more]").forEach(el => el.onclick = e => {
     e.stopPropagation();
     const row = el.closest("[data-ar-rename]"), r = el.getBoundingClientRect();
-    arRenameMenu(r.left, r.bottom + 4, row.dataset.arRename, row.dataset.arRenameId, row.dataset.arRenameName);
+    arRenameMenu(r.left, r.bottom + 4, row.dataset.arRename, row.dataset.arRenameId, row.dataset.arRenameName, arChalOf(row));
   });
   const act = (sel, action, body, done) => { const b = box.querySelector(sel); if (b) b.onclick = async () => {
     const r = await post(action, body || {}); if (r && r.ok && done) toast(done); loadArena(true); }; };
