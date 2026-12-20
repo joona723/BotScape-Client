@@ -1190,6 +1190,10 @@
            font: 600 11.5px "Segoe UI", system-ui, sans-serif; color: var(--text); vertical-align: middle;
            background: color-mix(in srgb, var(--fc) 12%, transparent); border: 1px solid color-mix(in srgb, var(--fc) 55%, transparent); }
   .ar-bvs.static { cursor: default; }
+  /* "Spectate" on the fight pill (user-asked 2026-12-20: "make it more clear that there is a SPECTATE"). */
+  .ar-bvs-go { margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: var(--fc); color: #10141a; font-weight: 800;
+               font-size: 10.5px; letter-spacing: .3px; text-transform: uppercase; }
+  .ar-bvs:hover .ar-bvs-go { filter: brightness(1.15); }
   .ar-bvs.chal { --fc: #f0c46a; border-style: dashed; }
   .ar-bvs:hover { background: color-mix(in srgb, var(--fc) 24%, transparent); }
   .ar-bvs > i { width: 7px; height: 7px; border-radius: 50%; background: var(--fc); box-shadow: 0 0 6px var(--fc); animation: ar-pulse 1.4s ease-in-out infinite; }
@@ -4090,7 +4094,8 @@ function renderArena() {
   box.querySelectorAll("[data-ar-chal]").forEach(tr => tr.oncontextmenu = e => {
     if (!tr.dataset.arChal) return;
     e.preventDefault();
-    arChallengeMenu(e.clientX, e.clientY, tr.dataset.arChal, tr.dataset.arChalName, tr.dataset.arChalAi === "1");
+    arChallengeMenu(e.clientX, e.clientY, tr.dataset.arChal, tr.dataset.arChalName, tr.dataset.arChalAi === "1",
+      tr.dataset.arChalMatch ? Number(tr.dataset.arChalMatch) : null);
   });
   tnWire(box, async bots => {
     const r = await post("arena-tournament-enter", { bots });
@@ -4444,7 +4449,7 @@ function arBoardFight(d, fights, r) {
   const kind = f.tourney ? "Cup" : f.rated ? "Ranked" : "Practice";
   return `<button class="ar-bvs" style="--fc:${x.col}" data-ar-watch-match="${r.liveMatch}" data-ar-watch-bot="${esc(r.key || "")}"
       title="${kind} fight against ${esc(foe)}${f.phase === "fight" ? `, tick ${f.ticks}` : ", getting ready"}: click to watch"><i></i>vs <b>${esc(foe)}</b>
-      <span class="ar-bvs-hp"><s style="width:${pct}%"></s></span><em>${hp == null ? "" : hp}</em></button>${arBoardWatchers(d, r.liveMatch)}`;
+      <span class="ar-bvs-hp"><s style="width:${pct}%"></s></span><em>${hp == null ? "" : hp}</em><span class="ar-bvs-go">👁 Spectate</span></button>${arBoardWatchers(d, r.liveMatch)}`;
 }
 function arBoardWatchers(d, matchId) {
   const f = (d.liveFights || []).find(x => x.id === matchId);
@@ -4750,7 +4755,7 @@ function arenaLadder(d) {
   const per = 15, { list: shownBoard, pages, q: boardQ } = arBoardRows(d, per);
   const myAt = d.board.findIndex(r => r.mine);
   const fights = arBoardFights(d);
-  const rows = shownBoard.slice(arena.boardPage * per, (arena.boardPage + 1) * per).map(r => `<tr class="${r.rank <= 3 ? "top" + r.rank : ""}${r.mine ? " mine" : ""}${r.deleted ? " gone" : ""}${r.liveMatch != null && fights[r.liveMatch] ? " fighting" : ""}"${r.liveMatch != null && fights[r.liveMatch] ? ` data-ar-fight="${r.liveMatch}" style="--fc:${fights[r.liveMatch].col}"` : ""} data-ar-chal="${esc(r.key || "")}" data-ar-chal-name="${esc(r.brain)}" data-ar-chal-ai="${r.steps != null && !r.deleted ? 1 : 0}" title="Right-click: challenge it yourself, or its profile">
+  const rows = shownBoard.slice(arena.boardPage * per, (arena.boardPage + 1) * per).map(r => `<tr class="${r.rank <= 3 ? "top" + r.rank : ""}${r.mine ? " mine" : ""}${r.deleted ? " gone" : ""}${r.liveMatch != null && fights[r.liveMatch] ? " fighting" : ""}"${r.liveMatch != null && fights[r.liveMatch] ? ` data-ar-fight="${r.liveMatch}" style="--fc:${fights[r.liveMatch].col}"` : ""} data-ar-chal="${esc(r.key || "")}" data-ar-chal-name="${esc(r.brain)}" data-ar-chal-ai="${r.steps != null && !r.deleted ? 1 : 0}" data-ar-chal-match="${r.liveMatch ?? ""}" title="Right-click: spectate it, challenge it yourself, or its profile">
       <td class="rk">${r.rank}</td><td>${arBadge(r.tier, true)}</td>
       <td><span class="ar-brain ar-plink" data-ar-profile="${esc(r.key || r.owner)}" title="Its profile">${esc(r.brain)}</span><span class="ar-owner">${esc(r.owner)}</span>${r.deleted ? `<span class="ar-gone" title="Its owner deleted it: it plays no more. Its record stays.">deleted</span>`
         : r.liveMatch != null ? arBoardFight(d, fights, r) : ""}${r.deleted ? "" : arBoardPlayer(fights, r)}</td>
@@ -4895,20 +4900,30 @@ function arBrainSize(bytes, max) {
 // A small right-click menu with Rename: an inline box for the new name (Enter saves, Esc cancels).
 // Right-click a leaderboard bot (user-asked 2026-12-20): Challenge it yourself (the client opens, you fight its brain),
 // or its profile.
-function arChallengeMenu(x, y, key, name, ai) {
+// Spectate a fight ([match]) riding [bot]'s side, or [bot]'s next fight (no match now): the game client opens.
+async function arSpectate(match, bot) {
+  const r = await post("arena-watch-match", { match: match ?? null, bot: bot || null });
+  if (r && r.ok) toast(match != null ? "The game opens as your watch character: you're taken to the fight" : "The game opens as your watch character: it waits for the bot's next match");
+  loadArena(true);
+}
+// Spectate in it too (user-asked 2026-12-20: "this menu should have also spectate"): its fight now, or its next one.
+// [match]: the fight it's in now (null: none).
+function arChallengeMenu(x, y, key, name, ai, match) {
   document.querySelectorAll(".ar-menu").forEach(m => m.remove());
   const m = document.createElement("div");
   m.className = "ar-menu";
-  m.style.left = Math.min(x, innerWidth - 260) + "px";
-  m.style.top = Math.min(y, innerHeight - 110) + "px";
+  m.style.left = Math.min(x, innerWidth - 280) + "px";
+  m.style.top = Math.min(y, innerHeight - 150) + "px";
   m.innerHTML = `<div class="ar-menu-label"><b>${esc(name)}</b></div>
-    <button class="ar-menu-item" data-act="chal" ${ai ? "" : "disabled title=\"A scripted bot only plays while its owner's PC runs it\""}>⚔ Challenge it yourself</button>
+    <button class="ar-menu-item" data-act="spec">👁 Spectate <span class="ar-owner" style="margin:0">${match != null ? "its fight now" : "its next fight"}</span></button>
+    <button class="ar-menu-item" data-act="chal" ${ai ? "" : "disabled title=\"A scripted bot only plays while its owner's PC runs it\""}>⚔ Challenge it yourself <span class="ar-owner" style="margin:0">test fight, no MMR</span></button>
     <button class="ar-menu-item" data-act="prof">👤 Its profile</button>`;
   document.body.appendChild(m);
   const outside = ev => { if (!m.contains(ev.target)) close(); };
   const close = () => { m.remove(); document.removeEventListener("mousedown", outside, true); };
   setTimeout(() => document.addEventListener("mousedown", outside, true), 0);
   m.querySelector('[data-act="prof"]').onclick = () => { close(); arOpenProfile(key); };
+  m.querySelector('[data-act="spec"]').onclick = () => { close(); arSpectate(match, key); };
   const c = m.querySelector('[data-act="chal"]');
   if (ai) c.onclick = async () => {
     close();
@@ -5109,11 +5124,9 @@ function arenaBotWire(box, d) {
   act("#arPractice", "arena-practice", {}, (arena.data.bot || {}).opponent === "me"
     ? "Your fight is starting: the game opens as your sparring character"
     : "The fight is starting: the game opens and takes you to watch it");
-  box.querySelectorAll("[data-ar-watch-match]").forEach(b => b.onclick = async () => {
+  box.querySelectorAll("[data-ar-watch-match]").forEach(b => b.onclick = () => {
     const m = b.dataset.arWatchMatch;
-    const r = await post("arena-watch-match", { match: m ? Number(m) : null, bot: b.dataset.arWatchBot || null });
-    if (r && r.ok) toast(m ? "The game opens as your watch character: you're taken to the fight" : "The game opens as your watch character: it waits for the bot's next match");
-    loadArena(true);
+    arSpectate(m ? Number(m) : null, b.dataset.arWatchBot || null);
   });
   const opp = box.querySelector("#arOpp");
   if (opp) opp.onchange = async () => { await post("arena-bot", { opponent: opp.value }); loadArena(true); };
