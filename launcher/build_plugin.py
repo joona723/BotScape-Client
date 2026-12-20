@@ -63,8 +63,15 @@ def build(javac):
                 for path in base.rglob("*"):
                     if path.is_file():
                         z.write(path, path.relative_to(base).as_posix())
-        tmp.replace(JAR)
+        try:
+            tmp.replace(JAR)
+        except PermissionError:
+            raise InUse() from None
     return True
+
+
+class InUse(Exception):
+    """The new plugin is made, but a game client has the old one open (Windows won't let it be replaced or renamed)."""
 
 
 def download():
@@ -107,7 +114,9 @@ def main():
             pass
         print("The plugin's source changed since the plugin was made: making it again.")
     result = make()
-    if result == 0 and current is not None:
+    # Only a jar made from this source counts as up to date: a downloaded one (the build failed) is tried again next
+    # time, or a source that doesn't compile kept the download for good (2026-12-14).
+    if result == 0 and BUILT and current is not None:
         try:
             STAMP.write_text(current, encoding="utf-8")
         except OSError:
@@ -115,15 +124,27 @@ def main():
     return result
 
 
+BUILT = False
+
+
 def make():
+    global BUILT
     if not any(LIB.glob("*.jar")):
         print("The game client isn't downloaded yet (run launcher/fetch_runelite.py first).")
         return 1
     javac = find_javac() if SRC.is_dir() else None
     if javac:
         print(f"Building the Bot Scape plugin from client-plugin/src with {javac}...")
-        if build(javac):
+        try:
+            built = build(javac)
+        except InUse:
+            # Not a failed build: no download over it, and no stamp, so the next client start tries again.
+            print("The new plugin is made, but a game client has the old one open: close the game clients (this "
+                  "install's) and open one again to get it.")
+            return 3
+        if built:
             print(f"Built {JAR}")
+            BUILT = True
             return 0
         print("The build failed; downloading the plugin from zazuosu.com instead.")
     else:

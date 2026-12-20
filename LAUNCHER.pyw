@@ -34,6 +34,8 @@ UI_DIR = ROOT / "launcher" / "ui"
 SETTINGS_FILE = ROOT / "launcher" / "settings.json"
 # The host's own hub (next to the server) on 8090; a player install on 8092, so both can run on one PC.
 PORT = 8090 if (ROOT / "SERVER.bat").exists() else 8092
+# A second hub beside the first (a worktree's preview, ARENA-HUB-PREVIEW.bat): its own port.
+PORT = int(os.environ.get("BOTSCAPE_HUB_PORT") or PORT)
 
 
 def _arg(name, default=None):
@@ -1417,8 +1419,11 @@ AI_TOOLS = find_ai_tools()
 
 
 def open_in_editor(body):
-    path = script_path(body.get("script", ""))
-    editor = next((e for e in EDITORS if e["id"] == body.get("editor")), None)
+    return open_path_in_editor(script_path(body.get("script", "")), body.get("editor"))
+
+
+def open_path_in_editor(path, editor_id):
+    editor = next((e for e in EDITORS if e["id"] == editor_id), None)
     if path is None or not path.exists() or editor is None:
         return "That script or editor wasn't found."
     SETTINGS["editor"] = editor["id"]   # "Open in ..." uses the last editor you picked
@@ -1484,9 +1489,10 @@ class Runner:
             return {who: {"script": s, "started": started} for who, (s, p, started) in self.procs.items()
                     if p.poll() is None}
 
-    def run(self, who, script, quests=None, method=None):
+    def run(self, who, script, quests=None, method=None, brain=None):
         """quests: the AIO Quester's chosen quests ([] for Auto); None keeps the last ones (a resumed run).
-        method: a skill script's chosen method by name ("" for Auto); None keeps the last one (a resumed run)."""
+        method: a skill script's chosen method by name ("" for Auto); None keeps the last one (a resumed run).
+        brain: the Inferno card's "Use the Inferno brain" (ServerInferno --brain); None keeps the last choice."""
         if who not in getattr(self, "resuming", set()):
             # Started by hand: its errors aren't retried (only a run a server restart brought back is).
             self.back_at.pop(who, None)
@@ -1504,6 +1510,17 @@ class Runner:
                 self.add(who, f"Not started: {msg}", "error")
                 return msg
             self.method_args[who] = chosen or []
+        if brain is not None and Path(script).stem == "Inferno":
+            # One of your own brains (Scripts > AI scripts, user-asked 2026-12-18): uploaded to the server under your
+            # account first, then played with --brain-of (the server plays only the run's own account's brain).
+            if isinstance(brain, str) and brain.startswith("mine:"):
+                failed = ADMIN_HOOKS["upload_mine"](brain[5:]) if "upload_mine" in ADMIN_HOOKS else "That brain isn't on this PC."
+                if failed:
+                    self.add(who, f"Not started: {failed}", "error")
+                    return failed
+                self.method_args[who] = ["--brain-of", SETTINGS["main"].lower()]
+            else:
+                self.method_args[who] = ["--brain"] if brain else []
         locked = locked_reason(script)
         if locked:
             self.add(who, f"Not started: {locked}", "error")
@@ -2166,6 +2183,7 @@ class World:
                 r = running.get(c["name"])
                 c["script"], c["started"] = (r["script"], r["started"]) if r else (None, None)
         data["scripts"] = list_scripts()
+        data["aiScripts"] = ADMIN_HOOKS["ai_scripts"]() if "ai_scripts" in ADMIN_HOOKS else []
         data["clientSetup"] = CLIENT_SETUP["text"]
         data["votes"] = VOTES["votes"]
         data["main"] = SETTINGS["main"]
@@ -2198,24 +2216,31 @@ def find_edge():
     return shutil.which("msedge")
 
 
-def focus_client(who):
+def focus_client(who, server=None):
     """User-requested: a client already open as `who` comes to the front instead of opening another one.
-    True if one was found."""
+    True if one was found. [server]: only a client on that server (its jav_config's host): the arena's practice fight
+    on a test server found the live client open as the same character, brought it up and never opened one for the
+    test server (user-reported 2026-12-14, "Practice fight doesn't open the client")."""
     root = str(ROOT).replace("'", "''")
+    on = f" -and $_.CommandLine -like '*jav_config=http://{server.replace(chr(39), '')}:*'" if server else ""
     login = re.sub(r"[^A-Za-z0-9_ ]", "", who or "").lower()
     main = re.sub(r"[^A-Za-z0-9_ ]", "", SETTINGS.get("main", "")).lower()
     script = (
         "Add-Type -Name W -Namespace B -MemberDefinition '"
         "[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(System.IntPtr h);"
         "[DllImport(\"user32.dll\")] public static extern bool ShowWindow(System.IntPtr h, int c);"
-        "[DllImport(\"user32.dll\")] public static extern bool IsIconic(System.IntPtr h);';"
+        "[DllImport(\"user32.dll\")] public static extern bool IsIconic(System.IntPtr h);"
+        "[DllImport(\"user32.dll\")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);';"
         "$found = $false;"
         "Get-CimInstance Win32_Process -Filter \"Name='javaw.exe' or Name='java.exe'\" | "
-        "? { $_.CommandLine -like '*botscape.root=" + root + "*' } | % {"
+        "? { $_.CommandLine -like '*botscape.root=" + root + "*'" + on + " } | % {"
         " $m = [regex]::Match($_.CommandLine, '-Dbotscape\.login=([^\s\"]*)');"
         " $l = if ($m.Success -and $m.Groups[1].Value) { $m.Groups[1].Value.ToLower() } else { '" + main + "' };"
         " if ($l -eq '" + login + "') { $h = (Get-Process -Id $_.ProcessId).MainWindowHandle;"
         "  if ($h -ne 0) { if ([B.W]::IsIconic($h)) { [B.W]::ShowWindow($h, 9) | Out-Null };"
+        # Windows lets only the program in front bring another window up (the hub asks from a hidden PowerShell,
+        # and the client stayed behind): an Alt press and release first lifts that lock.
+        "   [B.W]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [B.W]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero);"
         "   [B.W]::SetForegroundWindow($h) | Out-Null; $found = $true } } };"
         "if ($found) { 'yes' }")
     try:
@@ -2316,7 +2341,7 @@ def shown_name(who):
 
 
 def open_client(character):
-    if focus_client(character or SETTINGS.get("main", "")):
+    if focus_client(character or SETTINGS.get("main", ""), server_host()):
         return None
     bat = ROOT / CLIENT_BAT
     if not bat.exists():
@@ -2361,7 +2386,7 @@ def stop_server():
     return None
 
 
-def run_here(who, script, quests=(), method=""):
+def run_here(who, script, quests=(), method="", brain=None):
     """Run a script here, unless the game client or another hub already runs one on the character:
     two scripts on one character walk it back and forth (it happened, user-reported)."""
     other = next((c.get("remote") for c in WORLD.get().get("characters", []) if c["name"] == who and c.get("remote")), None)
@@ -2369,7 +2394,8 @@ def run_here(who, script, quests=(), method=""):
         where = "the game client" if "game client" in str(other.get("pc", "")) else "another PC"
         RUNNER.add(who, f"Not started: {other.get('script')} already runs on {shown_name(who)} in {where} (stop it first)", "error")
         return f"{other.get('script')} already runs on {shown_name(who)} in {where}: stop it first."
-    return RUNNER.run(who, script, [str(q)[:80] for q in (quests or []) if isinstance(q, str)][:80], str(method or ""))
+    return RUNNER.run(who, script, [str(q)[:80] for q in (quests or []) if isinstance(q, str)][:80], str(method or ""),
+                      bool(brain) if brain is not None else None)
 
 
 def stop_everyone():
@@ -2511,9 +2537,9 @@ def setup_account(main, password):
 ACTIONS = {
     "news": post_news,
     "forum": lambda b: website("POST", "api/forum", b).get("error"),
-    "run": lambda b: run_here(b["character"], b["script"], b.get("quests"), b.get("method")),
+    "run": lambda b: run_here(b["character"], b["script"], b.get("quests"), b.get("method"), b.get("brain")),
     "stop": lambda b: stop_character(b["character"]),
-    "run-team": lambda b: [run_here(c["name"], b["script"], b.get("quests"), b.get("method")) for c in WORLD.get().get("characters", [])
+    "run-team": lambda b: [run_here(c["name"], b["script"], b.get("quests"), b.get("method"), b.get("brain")) for c in WORLD.get().get("characters", [])
                            if c.get("unlocked")] and None,
     "stop-all": lambda b: stop_everyone(),
     "restart-all": lambda b: restart_everyone(),
@@ -2545,7 +2571,1632 @@ ACTIONS = {
     "logout": lambda b: logout(),
     "profile-avatar": set_avatar,
     "zazuosu-login": zazuosu_login,
+    "arena-train": lambda b: arena_train(b),   # defined further down, with the AI Arena
+    "arena-watch": lambda b: arena_watch(b),
+    "arena-watch-stop": lambda b: arena_watch_stop(b),
+    "arena-bot": lambda b: (arena_set_bot(b) or (ARENA_FOLLOW["now"].set(), None)[1]),   # another bot: it takes over
+    "arena-queue": lambda b: arena_queue(b),
+    "arena-active": lambda b: arena_active(b),
+    # A tournament's sign-up (user-asked 2026-12-19): the bots ticked replace this account's entries.
+    "arena-tournament-enter": lambda b: arena_call("POST", "/arena/tournament/enter", {"bots": list(b.get("bots") or [])[:10]}).get("error"),
+    "arena-check-version": lambda b: (ARENA_FOLLOW["now"].set(), None)[1],
+    "arena-practice": lambda b: arena_practice(b),
+    "arena-script-start": lambda b: arena_start_script(b),
+    "arena-script-stop": lambda b: arena_stop_script(b),
+    "arena-copy-example": lambda b: arena_copy_example(b),
+    "arena-edit": lambda b: arena_edit(b),
+    "arena-rename": lambda b: arena_rename(b),
+    "arena-new-ai": lambda b: arena_new_ai(b),
+    "arena-ai-stop": lambda b: arena_ai_stop(b),
+    "arena-delete": lambda b: arena_delete(b),
+    "arena-watch-match": lambda b: arena_watch_match(b),
+    "arena-spectator-warm": lambda b: arena_spectator_warm(b),
 }
+
+
+# --- AI Arena (branch claude/ai-ladder: a preview) ----------------------------------------------------
+# Players train a PvP brain on their own PC (tools/ai: the GPU simulator) and upload it to a ranked ladder; the server
+# fights the brains (one fight a match, Glicko-2 MMR, a fixed loadout a season). The training and the player's own
+# brains here are real; the ladder (leaderboard, matches, rank) is sample data until the server side is built.
+
+AI_DIR = ROOT / "tools" / "ai"
+
+
+def _ai_ports():
+    """This checkout's AI ports (.test-server.json, as tools/ai/common.py reads them): a worktree's beside main's."""
+    try:
+        cfg = json.loads((ROOT / ".test-server.json").read_text())
+    except (OSError, ValueError):
+        cfg = {}
+    return int(cfg.get("aiPvpPort", 7986)), int(cfg.get("aiApp", 7991))
+
+
+ARENA_PVP_PORT, ARENA_TRAINER_PORT = _ai_ports()
+ARENA_SEASON = {"number": 1, "name": "Moons NH", "loadout": "season1", "ground": "open ground", "ends": None}
+# RuneScape's metals, Dragon on top (user-asked 2026-12-12).
+ARENA_TIERS = [("Bronze", 0), ("Iron", 1100), ("Steel", 1250), ("Mithril", 1400), ("Adamant", 1550), ("Rune", 1700),
+               ("Dragon", 1900)]
+
+
+def arena_trainer_up():
+    with socket.socket() as s:
+        s.settimeout(0.3)
+        return s.connect_ex(("127.0.0.1", ARENA_TRAINER_PORT)) == 0
+
+
+def arena_brains():
+    """This PC's PvP brains (tools/ai/models): pvp_<loadout> (unnamed) and pvp_<loadout>~<name> (named in Train my bot,
+    user-asked 2026-12-13: the name is the bot's name). Each: how long it trained, when, its earlier saves. A brain's
+    id for My bots is "<folder>:<model>" (pvp_latest, or an earlier save pvp_0252100k)."""
+    out = []
+    models = AI_DIR / "models"
+    if not models.exists():
+        return out
+    import zipfile
+    for d in sorted(models.glob("pvp_*")):
+        latest = d / "pvp_latest.zip"
+        if not latest.exists():
+            continue
+        loadout, _, name = d.name[4:].partition("~")
+        try:
+            steps = json.loads(zipfile.ZipFile(latest).read("data")).get("num_timesteps", 0)
+        except Exception:  # noqa: BLE001 - a brain being saved right now
+            steps = None
+        pool = sorted((d / "pool").glob("*.zip"), reverse=True) if (d / "pool").exists() else []
+        saves = [{"id": f"{d.name}:pvp_latest", "label": "newest", "steps": steps, "saved": latest.stat().st_mtime}]
+        for f in pool:
+            m = re.fullmatch(r"pvp_(\d+)k", f.stem)
+            saves.append({"id": f"{d.name}:{f.stem}", "label": "earlier save", "steps": int(m.group(1)) * 1000 if m else None,
+                          "saved": f.stat().st_mtime})
+        # Its size as uploaded (brain.json, the plain-numbers file the server gets; user-asked 2026-12-16: "show how big
+        # it is like 6mb/max allowed"): known once it has been exported (its first upload).
+        exported = d / "brain.json"
+        out.append({"folder": d.name, "loadout": loadout, "name": name, "steps": steps, "saved": latest.stat().st_mtime,
+                    "pool": len(pool), "scripts": saves, "season": loadout == arena_season_id(),
+                    "bytes": exported.stat().st_size if exported.exists() else None})
+    return sorted(out, key=lambda b: (not b["season"], b["name"] == "", -(b["steps"] or 0)))
+
+
+def arena_brain_parts(bid):
+    """"<folder>:<model>" -> (folder path, loadout, brain name, model), or None when it isn't on this PC."""
+    folder, _, model = str(bid or "").partition(":")
+    if not re.fullmatch(r"pvp_[A-Za-z0-9_-]+(~[A-Za-z0-9 _-]{1,12})?", folder) or not re.fullmatch(r"pvp_[A-Za-z0-9_]+", model or ""):
+        return None
+    d = AI_DIR / "models" / folder
+    if not ((d / f"{model}.zip").exists() or (d / "pool" / f"{model}.zip").exists()):
+        return None
+    loadout, _, name = folder[4:].partition("~")
+    return d, loadout, name, model
+
+
+_LIVE_SEASON = {"at": 0.0, "season": None}
+
+
+def arena_live_season():
+    """The arena server's running season (GET /arena/season: its number, name and loadout, as the arena's admin set
+    it), asked again every minute; None while it doesn't answer."""
+    if time.time() - _LIVE_SEASON["at"] > 60:
+        s = arena_call("GET", "/arena/season", timeout=4)
+        _LIVE_SEASON["at"] = time.time()
+        if not s.get("error") and isinstance(s.get("loadout"), dict) and s.get("number"):
+            _LIVE_SEASON["season"] = s
+    return _LIVE_SEASON["season"]
+
+
+def arena_season_id():
+    """The running season's loadout id ("season1"): every bot fights with it, ranked or practice (user-asked
+    2026-12-15: the loadout can't be changed, the arena's admin sets it per season)."""
+    s = arena_live_season()
+    return f"season{int(s['number'])}" if s else ARENA_SEASON["loadout"]
+
+
+def arena_loadouts():
+    """The running season's loadout, as a card (what the bot wears and carries): the server's, else this PC's copy
+    (tools/ai/loadouts_pvp). Where the AI training is, the server's is kept there too (the trainer uses that file)."""
+    sid = arena_season_id()
+    live = arena_live_season()
+    lo = live.get("loadout") if live else None
+    path = AI_DIR / "loadouts_pvp" / f"{sid}.json"
+    if lo:
+        if arena_training():
+            try:
+                same = json.loads(path.read_text(encoding="utf-8")) == lo
+            except (OSError, ValueError):
+                same = False
+            if not same:
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(json.dumps(lo, indent=2), encoding="utf-8")
+                except OSError:
+                    pass
+    else:
+        try:
+            lo = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+    name = str(lo.get("name") or sid)
+    title, _, detail = name.partition(": ")
+    gear = [g for k in ("mage", "range", "melee", "spec", "spec2") for g in lo.get(k, [])]
+    weapons = [g for g in gear if g in arena_weapon_names()]
+    supplies = [f"{lo[k + '_count']} {lo[k]}" for k in ("food", "combo", "brew", "restore") if lo.get(k) and lo.get(k + "_count")]
+    return [{"id": sid, "title": title if detail else sid, "detail": detail or name, "levels": lo.get("levels", {}),
+             "spellbook": lo.get("spellbook", ""), "weapons": list(dict.fromkeys(weapons)), "supplies": supplies, "season": True,
+             **arena_loadout_kit(lo, (live or {}).get("items") or {})}]
+
+
+def arena_loadout_kit(lo, items):
+    """The loadout as the bot has it when a fight starts (user-asked 2026-12-20: shown as the game's equipment, backpack
+    and skills): "worn" {slot: name} (the shared gear and the starting style's), "inv" [[name, count]] in its 28 slots
+    (the other styles' switches, the spec weapons, then the food, brews, restores and potions one a slot, the rune
+    pouch). Only with the server's item slots (GET /arena/season "items"); else none, and the card shows the list."""
+    if not items:
+        return {}
+    start = lo.get("start") or "mage"
+    worn = {}
+    # The shared gear, then the starting style's over it (its cape over the shared one).
+    for name in list(lo.get("shared", [])) + list(lo.get(start, [])):
+        slot = (items.get(name) or {}).get("slot")
+        if isinstance(slot, int) and slot >= 0:
+            worn[slot] = name
+    on = set(worn.values())
+    inv = []
+    for style in ("shared", "mage", "range", "melee", "spec", "spec2"):
+        for name in lo.get(style, []):
+            if name not in on and name not in (n for n, _ in inv):
+                inv.append([name, 1])
+    for k in ("food", "combo", "brew", "restore"):
+        if lo.get(k):
+            inv += [[lo[k], 1]] * int(lo.get(k + "_count") or 0)
+    for name, count in (lo.get("potions") or {}).items():
+        inv += [[name, 1]] * int(count or 0)
+    if lo.get("rune_pouch"):
+        inv.append(["Rune pouch", 1])
+    # The weapon's ammo (an atlatl's darts and the like) counts in its slot.
+    ammo = worn.get(13)
+    # Each item's id: the RuneLite picture when the wiki has none under its name (the moon armour, the book of darkness).
+    ids = {n: (items.get(n) or {}).get("id") for n in set(worn.values()) | {n for n, _ in inv} if (items.get(n) or {}).get("id") is not None}
+    return {"worn": {str(k): v for k, v in worn.items()}, "inv": inv[:28], "start": start, "ids": ids,
+            "ammoCount": int(lo.get("ammo_count") or 0) if ammo else 0}
+
+
+_ARENA_WEAPONS = []
+
+
+def arena_weapon_names():
+    """Every weapon's name (tools/ai/items_cache.json, by slot), to pick a loadout's weapons from its gear."""
+    if not _ARENA_WEAPONS:
+        try:
+            _ARENA_WEAPONS.extend(json.loads((AI_DIR / "items_cache.json").read_text(encoding="utf-8")).get("weapon", []))
+        except (OSError, ValueError):
+            pass
+    return set(_ARENA_WEAPONS)
+
+
+def arena_bot():
+    """The player's arena bot: its name, loadout and fight script (saved in settings.json); the host's AI brain too."""
+    bot = dict(SETTINGS.get("arena_bot") or {})
+    script = bot.get("script") or "example"
+    # An AI bot ("ai/<folder>:<model>", only where the AI training is) whose brain is still there; else the example.
+    if script.startswith("ai/") and not (arena_training() and arena_brain_parts(script[3:])):
+        script = "example"
+    elif not script.startswith(("mine/", "ai/")):
+        script = "example"   # an AI brain's name from before fight scripts
+    opponent = bot.get("opponent") or "basic"
+    if opponent not in ("basic", "me") and not (arena_script_path(opponent) or Path("/nonexistent")).exists():
+        opponent = "basic"   # its file is gone
+    return {"name": bot.get("name", ""), "loadout": arena_season_id(),
+            "script": script, "brain": bot.get("brain") if arena_brain_parts(bot.get("brain")) else "", "opponent": opponent}
+
+
+def arena_set_bot(body):
+    bot = arena_bot()
+    if "name" in body:
+        name = " ".join(str(body["name"]).split())
+        if not re.fullmatch(r"[A-Za-z0-9 _-]{1,12}", name):   # a game name's 12 at most: it's shown above the bot
+            return "A bot's name is 1 to 12 letters, numbers, spaces, - or _."
+        bot["name"] = name
+    if "loadout" in body and body["loadout"] != arena_season_id():
+        return "The loadout is the season's: the arena sets it."
+    if "script" in body:
+        sid = str(body["script"])
+        if sid.startswith("ai/"):
+            if not (arena_training() and arena_brain_parts(sid[3:])):
+                return "That AI bot isn't on this PC."
+        else:
+            path = arena_script_path(sid)
+            if path is None or not path.exists():
+                return "That fight script isn't there."
+        bot["script"] = sid
+    if "opponent" in body:
+        opp = str(body["opponent"])
+        if opp not in ("basic", "me") and (arena_script_path(opp) is None or not arena_script_path(opp).exists()):
+            return "That fight script isn't there."
+        bot["opponent"] = opp
+    if "brain" in body:
+        if arena_brain_parts(body["brain"]) is None:
+            return "That brain isn't on this PC."
+        bot["brain"] = str(body["brain"])
+    SETTINGS["arena_bot"] = bot
+    save_settings(SETTINGS)
+    return None
+
+
+def arena_tier(mmr):
+    name = ARENA_TIERS[0][0]
+    for t, floor in ARENA_TIERS:
+        if mmr >= floor:
+            name = t
+    return name
+
+
+def arena_season_line(season, field):
+    """The season as the AI Arena's header shows it, from the server: its number, its loadout's short name ("Moons
+    NH" from "Season 1: Moons NH (50 Defence) with ..."), where the fights are (the arena field's place)."""
+    full = str((season.get("loadout") or {}).get("name") or season.get("name") or "")
+    short = full.split(": ", 1)[-1].split(" (")[0].split(" with ")[0].strip() or full
+    place = str(field.get("place") or "").replace("_", " ").title()
+    # The end date the arena's admin set (unix seconds; the page wants ms), and whether it has passed (ranked fights stopped).
+    ends = season.get("ended") or season.get("endsAt")
+    return {"number": season.get("number", 1), "name": short, "ground": place or "the arena",
+            "ends": int(ends) * 1000 if ends else None, "ended": bool(season.get("ended"))}
+
+
+ARENA_LAST = {"real": None, "at": 0.0}
+
+
+def arena_real(live):
+    """The real ladder from the arena's server (user-asked 2026-12-14: no more sample data): your card, the
+    leaderboard, your matches and the tier spread, in the shapes the page draws. None: that server has no ladder
+    yet (the page shows the sample, marked Preview). [live]: the fights running now (arena_live_fights)."""
+    lad = arena_call("GET", "/arena/ladder", timeout=4)
+    if lad.get("error") or "board" not in lad:
+        return None
+    card = arena_call("GET", "/arena/me", timeout=4)
+    if card.get("error"):
+        card = {}
+    me_key = (SETTINGS.get("main") or "").lower()
+    # Each fighting entry's match (a bot "<account>~<bot>", or an older one-bot account): the LIVE badges take you to it.
+    fight_of = {str(n).lower().removesuffix("#2"): f.get("id") for f in live for n in (f.get("a_account"), f.get("b_account")) if n}
+    fighting = set(fight_of)
+
+    def steps(c):
+        return (c.get("brain") or {}).get("steps")
+
+    board = [{"rank": c.get("rank"), "brain": c.get("bot") or c.get("account"), "owner": c.get("account"),
+              "mmr": c.get("mmr"), "tier": c.get("tier") or "Unranked", "wins": c.get("wins", 0), "losses": c.get("losses", 0),
+              "streak": c.get("streak", 0), "steps": steps(c), "live": str(c.get("key") or c.get("account", "")).lower() in fighting,
+              "liveMatch": fight_of.get(str(c.get("key") or c.get("account", "")).lower()),
+              "mine": str(c.get("account", "")).lower() == me_key, "deleted": bool(c.get("deleted")), "key": c.get("key")}
+             for c in lad.get("board") or []]
+    now = time.time()
+    matches = []
+    def owner_of(x):
+        return str(x or "").lower().split("~")[0].removesuffix("#2")
+
+    for m in card.get("matches") or []:
+        side = 0 if owner_of(m.get("a")) == me_key else 1
+        other = m.get("b") if side == 0 else m.get("a")
+        names = m.get("names") or [m.get("a"), m.get("b")]
+        mine_key = str(m.get("a") if side == 0 else m.get("b") or "").lower()
+        won = None if not m.get("winner") else str(m.get("winner")).lower() == mine_key
+        winner = m.get("winner") if won else None
+        mmr, change = m.get("mmr") or [None, None], m.get("change") or [0, 0]
+        dealt, hp = m.get("dealt") or [0, 0], m.get("hp") or [0, 0]
+        outcome = m.get("outcome")
+        how = ("time ran out" if outcome == "timeout" else "both fell" if outcome == "draw"
+               else f"dealt {dealt[side]}, took {dealt[1 - side]} · {max(0, hp[side])} hp left" if won
+               else f"dealt {dealt[side]}, took {dealt[1 - side]}")
+        matches.append({"opponent": names[1 - side], "owner": owner_of(other), "opp_mmr": mmr[1 - side], "won": won,
+                        "bot": names[side], "delta": change[side], "mmr": mmr[side], "ticks": m.get("ticks", 0),
+                        "ago": max(0, int((now - (m.get("t") or now)) / 60)), "how": how,
+                        # The fight report (yours, theirs) and both entries' keys (their profiles).
+                        "id": f"{m.get('id')}-{m.get('t')}", "stats": [st[side], st[1 - side]] if len(st := m.get("stats") or []) == 2 else None,
+                        "botKey": m.get("a") if side == 0 else m.get("b"), "oppKey": other})
+    # The bot picked in My bots (its entry: the Live version card's version).
+    picked_name = arena_script_name(arena_bot().get("script", ""))
+    picked = next((b for b in card.get("bots") or [] if str(b.get("key")) == arena_entry(picked_name)), None)
+    me = {"name": SETTINGS.get("main") or "you", "mmr": card.get("mmr", 1200), "tier": card.get("tier") or "Unranked",
+          "rank": card.get("rank"), "wins": card.get("wins", 0), "losses": card.get("losses", 0), "draws": card.get("draws", 0),
+          "placements": card.get("placements", 0), "placed": card.get("placed", False), "rd": card.get("rd", 0),
+          "streak": card.get("streak", 0), "queued": bool(card.get("queued")), "queuedFor": card.get("queuedFor"),
+          "active": bool(card.get("active")), "paused": bool(card.get("paused")), "nextIn": card.get("nextIn"),
+          "fighting": any(str(b.get("key", "")).lower() in fighting for b in card.get("bots") or []),
+          "brainSteps": (picked.get("brain") or {}).get("steps") if picked else (card.get("brain") or {}).get("steps"),
+          "follows": str(arena_bot().get("script", "")).endswith(":pvp_latest"),
+          # Every bot of yours on the ladder (user-asked 2026-12-15: "show the elo of all of them"), highest MMR first.
+          "bots": [{"key": b.get("key"), "name": b.get("bot") or b.get("key"), "tier": b.get("tier") or "Unranked",
+                    "mmr": b.get("mmr"), "wins": b.get("wins", 0), "losses": b.get("losses", 0), "draws": b.get("draws", 0),
+                    "rank": b.get("rank"), "placed": b.get("placed"), "placements": b.get("placements", 0),
+                    "active": bool(b.get("active")), "queued": bool(b.get("queued")), "steps": steps(b),
+                    "liveMatch": fight_of.get(str(b.get("key", "")).lower())} for b in card.get("bots") or [] if not b.get("deleted")]}
+    spread = lad.get("spread") or {}
+    season = arena_live_season()
+    field = arena_call("GET", "/arena/field", timeout=4)
+    # The tournament (user-asked 2026-12-19): sign-ups, the bracket, the result; none while the server has none.
+    tour = arena_call("GET", "/arena/tournament", timeout=4)
+    return {"season": arena_season_line(season, field) if season else ARENA_SEASON,
+            "tournament": None if tour.get("error") else tour,
+            "me": me, "board": board, "matches": matches, "live": [], "spread": spread,
+            "players": card.get("players") or sum(spread.values()), "queuedAll": lad.get("queued", 0)}
+
+
+def arena_profile_shape(p, key, me_key):
+    """A bot's profile (user-asked 2026-12-19, "make the pvp bot arena ladder even better"), in the page's shape: its
+    card, MMR over time, head-to-heads, how it fights, and its matches as My matches draws them (seen from this bot)."""
+    if p.get("error"):
+        return {"error": p["error"]}
+    now = time.time()
+    key = str(p.get("key") or key).lower()
+    matches = []
+    for m in p.get("matches") or []:
+        side = 0 if str(m.get("a", "")).lower() == key else 1
+        other = m.get("b") if side == 0 else m.get("a")
+        names = m.get("names") or [m.get("a"), m.get("b")]
+        won = None if not m.get("winner") else str(m.get("winner")).lower() == key
+        mmr, change = m.get("mmr") or [None, None], m.get("change") or [0, 0]
+        dealt, hp = m.get("dealt") or [0, 0], m.get("hp") or [0, 0]
+        outcome = m.get("outcome")
+        how = ("time ran out" if outcome == "timeout" else "both fell" if outcome == "draw"
+               else f"dealt {dealt[side]}, took {dealt[1 - side]} · {max(0, hp[side])} hp left" if won
+               else f"dealt {dealt[side]}, took {dealt[1 - side]}")
+        st = m.get("stats") or []
+        matches.append({"opponent": names[1 - side], "owner": str(other or "").lower().split("~")[0].removesuffix("#2"),
+                        "opp_mmr": mmr[1 - side], "won": won, "delta": change[side], "mmr": mmr[side], "ticks": m.get("ticks", 0),
+                        "ago": max(0, int((now - (m.get("t") or now)) / 60)), "how": how,
+                        "id": f"{m.get('id')}-{m.get('t')}", "stats": [st[side], st[1 - side]] if len(st) == 2 else None, "oppKey": other})
+    return {"key": key, "name": p.get("bot") or key, "owner": p.get("account"), "mine": str(p.get("account", "")).lower() == me_key,
+            "tier": p.get("tier") or "Unranked", "placed": p.get("placed"), "placements": p.get("placements", 0),
+            "mmr": p.get("mmr"), "best": p.get("best"), "rank": p.get("rank"), "rd": p.get("rd"),
+            "wins": p.get("wins", 0), "losses": p.get("losses", 0), "draws": p.get("draws", 0), "streak": p.get("streak", 0),
+            "games": p.get("games", 0), "deleted": bool(p.get("deleted")), "steps": (p.get("brain") or {}).get("steps"),
+            "avgDealt": p.get("avgDealt", 0), "avgTaken": p.get("avgTaken", 0), "avgTicks": p.get("avgTicks", 0),
+            "style": p.get("style"), "series": p.get("series") or [], "vs": p.get("vs") or [], "matches": matches}
+
+
+def arena_profile(key):
+    key = str(key or "").strip().lower()[:60]
+    if not key:
+        return {"error": "No bot named."}
+    return arena_profile_shape(arena_call("GET", "/arena/bot/" + urllib.parse.quote(key, safe="~"), timeout=5), key,
+                               (SETTINGS.get("main") or "").lower())
+
+
+# Find a match (user-asked 2026-12-14): queued with your bot; when its ranked match starts, you're taken in to watch.
+ARENA_QUEUE = {"watch": False}
+
+
+def arena_queue(body):
+    """Joins the ranked queue with My bots: its brain uploaded (an AI bot) or its fight script started (it answers the
+    fight from this PC), then the server's queue. The match is watched in the game once it starts (arena_state)."""
+    if body.get("leave"):
+        ARENA_QUEUE["watch"] = False
+        r = arena_call("POST", "/arena/queue", {"leave": True})
+        return r.get("error")
+    bot = arena_bot()
+    if bot["script"].startswith("ai/"):
+        err = arena_upload_brain(bot["script"][3:])
+        arena_stop_script({}, 1)   # the server fights the AI bot: no script of ours on side 1
+    else:
+        err = arena_start_script({}) or arena_wait_ready(1)
+    if err:
+        return err
+    r = arena_call("POST", "/arena/queue", {"name": arena_script_name(bot["script"])})
+    if r.get("error"):
+        return r["error"]
+    if not ARENA_QUEUE["watch"]:
+        ARENA_QUEUE["watch"] = True
+        threading.Thread(target=arena_queue_wait, daemon=True).start()
+    return None
+
+
+def arena_active(body):
+    """Sets My bots active (user-asked 2026-12-15): it keeps finding ranked matches by itself, without anyone watching.
+    The bot's brain is uploaded (an AI bot: the server runs it, the hub can be closed) or its fight script started
+    (it answers from this PC while the hub is open). Off: no new matches."""
+    if not body.get("active"):
+        return arena_call("POST", "/arena/active", {"active": False}).get("error")
+    bot = arena_bot()
+    name = arena_script_name(bot["script"])
+    if bot["script"].startswith("ai/"):
+        err = arena_upload_brain(bot["script"][3:], why="set active", bot=name)
+    else:
+        err = arena_start_script({}) or arena_wait_ready(1)
+    if err:
+        return err
+    return arena_call("POST", "/arena/active", {"active": True, "name": name, "bot": name}).get("error")
+
+
+# The active bot plays its newest version, when it's a better one (user-asked 2026-12-15: "automatically update the
+# latest version when you get a better version out"): an AI bot picked as its newest save (":pvp_latest"), every
+# FOLLOW_STEPS steps of training, plays FOLLOW_FIGHTS fights against the live version in the simulator (versus.py)
+# and goes up only with FOLLOW_SCORE or more. An earlier save picked in My bots stays as it is.
+ARENA_MAX_BOTS = 5   # the server's ArenaLadder.MAX_ACTIVE
+
+
+def arena_slug(name):
+    """A bot's name as its ladder entry's key (the server's ArenaScripts.slug)."""
+    return re.sub(r"[^a-z0-9_-]", "", str(name).strip().lower().replace(" ", "_"))[:12]
+
+
+def arena_entry(name):
+    return f"{(SETTINGS.get('main') or '').lower()}~{arena_slug(name)}"
+
+
+def arena_my_ai_bots():
+    """This PC's named AI bots of the running season with a save, the newest training first, at most ARENA_MAX_BOTS:
+    the ones that play ranked (user-asked 2026-12-15: "1 player can have multiple bots", each its own MMR)."""
+    if not arena_training():
+        return []
+    bots = [b for b in arena_brains() if b.get("season") and b.get("name") and b.get("steps")]
+    return sorted(bots, key=lambda b: -(b.get("saved") or 0))[:ARENA_MAX_BOTS]
+
+
+FOLLOW_STEPS = 25_000_000
+FOLLOW_FIGHTS = 4000
+FOLLOW_SCORE = 0.55
+ARENA_FOLLOW = {"testing": None, "error": None, "at": 0.0, "now": threading.Event()}
+
+
+def arena_follow_once():
+    """Each AI bot on the ladder: its newest save against its live version; uploaded when better (FOLLOW_SCORE)."""
+    card = arena_call("GET", "/arena/me", timeout=6)
+    if card.get("error"):
+        return
+    entries = {b.get("key"): b for b in card.get("bots") or []}
+    for b in arena_my_ai_bots():
+        e = entries.get(arena_entry(b["name"]))
+        if e and e.get("active"):
+            arena_follow_bot(b, int((e.get("brain") or {}).get("steps") or 0))
+
+
+def arena_follow_bot(b, live_steps):
+    folder = AI_DIR / "models" / b["folder"]
+    cand = folder / "pvp_arena_candidate.zip"
+    shutil.copy(folder / "pvp_latest.zip", cand)   # the trainer rewrites pvp_latest every 2 minutes
+    steps = arena_zip_steps(cand)
+    if steps is None:
+        return
+    tested = max([live_steps] + [r.get("steps") or 0 for r in arena_versions(folder)])
+    if steps - tested < FOLLOW_STEPS and not ARENA_FOLLOW.get("forced"):
+        return
+    live = folder / "pvp_arena_live.zip"
+    if not live.exists() or arena_zip_steps(live) != live_steps:
+        # No copy of the live version here (uploaded before this, or from another PC): this one goes up as it is.
+        err = arena_upload_brain(f"{folder.name}:pvp_arena_candidate", why="first", bot=b["name"])
+        ARENA_FOLLOW.update(error=err, at=time.time())
+        return
+    ARENA_FOLLOW.update(testing={"steps": steps, "vs": live_steps, "since": time.time(), "bot": b["name"]})
+    try:
+        py = shutil.which("python") or sys.executable
+        r = subprocess.run([py, str(AI_DIR / "versus.py"), str(cand), str(live), "--fights", str(FOLLOW_FIGHTS), "--json"],
+                           cwd=AI_DIR, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=600)
+        score = float(json.loads((r.stdout.strip().splitlines() or ["{}"])[-1])["score"])
+    except Exception as e:  # noqa: BLE001 - the test didn't run: try again next time
+        ARENA_FOLLOW.update(testing=None, error=f"The version test didn't run: {e}", at=time.time())
+        return
+    ARENA_FOLLOW.update(testing=None)
+    if score >= FOLLOW_SCORE:
+        err = arena_upload_brain(f"{folder.name}:pvp_arena_candidate", why="better", score=score, vs=live_steps, bot=b["name"])
+        ARENA_FOLLOW.update(error=err, at=time.time())
+    else:
+        arena_note_version(folder, {"steps": steps, "live": False, "score": score, "vs": live_steps, "why": "not better"})
+        ARENA_FOLLOW.update(error=None, at=time.time())
+
+
+def arena_auto_active():
+    """Your bots play ranked by themselves (user-asked 2026-12-15: "always active"; "1 player can have multiple bots"):
+    each named AI bot of the season (up to 5, the newest training first) goes up as its own ladder entry (the server
+    makes it active unless you paused it); the scripted bot picked in My bots (yours, never the example) too, its
+    script started on this PC. An entry already up keeps its live version (newer saves only when better)."""
+    card = arena_call("GET", "/arena/me", timeout=6)
+    if card.get("error"):
+        return
+    entries = {b.get("key"): b for b in card.get("bots") or []}
+    for b in arena_my_ai_bots():
+        have = entries.get(arena_entry(b["name"]))
+        if have and (have.get("active") or have.get("paused")):
+            continue
+        err = arena_upload_brain(f"{b['folder']}:pvp_latest", why="set active", bot=b["name"])
+        if err:
+            ARENA_FOLLOW.update(error=f"Couldn't put {b['name']} on the ladder: {err}", at=time.time())
+    sid = str(arena_bot().get("script") or "")
+    if sid.startswith("mine/"):
+        name = arena_script_name(sid)
+        have = entries.get(arena_entry(name))
+        if have and have.get("paused"):
+            return
+        if not (have and have.get("active")) or not arena_fight_running():
+            err = arena_active({"active": True})
+            if err:
+                ARENA_FOLLOW.update(error=f"Couldn't make {name} active: {err}", at=time.time())
+
+
+def arena_follow_latest():
+    """Every 2 minutes (or at once with Check now), while the hub runs; the first look 15 s after the hub starts."""
+    first = True
+    while True:
+        ARENA_FOLLOW["now"].wait(15 if first else 120)
+        first = False
+        try:
+            arena_auto_active()
+        except Exception as e:  # noqa: BLE001 - never stop
+            ARENA_FOLLOW.update(error=str(e), at=time.time())
+        forced = ARENA_FOLLOW["now"].is_set()
+        ARENA_FOLLOW["now"].clear()
+        ARENA_FOLLOW["forced"] = forced
+        try:
+            arena_follow_once()
+        except Exception as e:  # noqa: BLE001 - never stop following
+            ARENA_FOLLOW.update(testing=None, error=str(e), at=time.time())
+
+
+def arena_follow_state():
+    """The active AI bot's versions for the hub (the Live version card): its list, a test running, the last error."""
+    sid = arena_bot()["script"]
+    parts = arena_brain_parts(sid[3:]) if sid.startswith("ai/") else None
+    if parts is None:
+        return None
+    return {"bot": parts[2] or "(unnamed)", "follows": sid.endswith(":pvp_latest"), "versions": arena_versions(parts[0])[:12],
+            "testing": ARENA_FOLLOW["testing"], "error": ARENA_FOLLOW["error"], "every": FOLLOW_STEPS, "fights": FOLLOW_FIGHTS,
+            "needs": FOLLOW_SCORE, "newest": arena_zip_steps(parts[0] / "pvp_latest.zip")}
+
+
+def arena_queue_wait():
+    """While queued (any tab of the hub): every 5 s, is your ranked match on? Then in to watch it, once."""
+    misses = 0
+    while ARENA_QUEUE["watch"]:
+        time.sleep(5)
+        live = arena_live_fights()
+        mine = next((f for f in live if f.get("mine") and f.get("rated")), None)
+        if mine:
+            ARENA_QUEUE["watch"] = False
+            arena_watch_match({"match": mine["id"]})
+            return
+        card = arena_call("GET", "/arena/me", timeout=4)
+        if not card.get("error") and not card.get("queued"):
+            misses += 1   # out of the queue and no match of ours: matched a moment ago, or left
+            if misses >= 3:
+                ARENA_QUEUE["watch"] = False
+        else:
+            misses = 0
+
+
+def arena_sample():
+    """The ladder's sample data (made-up brains and players) so the tab can be seen before the server has a ladder."""
+    import random
+    rng = random.Random(20261212)
+    names = ["FreezeFrame", "ClawMachine", "BloodBarrager", "TickPerfect", "MoonWalker", "SpecSnipe", "IceQueen",
+             "PrayFlick", "KaramKombo", "AtlatlAndy", "Macuahuitl", "NoBrewBob", "DoorDasher", "SharkTank",
+             "EclipseEnjoyer", "BlueMoonRise", "Splashless", "FrozenFury", "OneTickTom", "RestoreRanger"]
+    owners = ["ironforge", "featherpk", "mossbeard", "lunarpk", "tickmancer", "frostbyte", "dragonclaw", "nhkid",
+              "moonstruck", "spellslinger", "voidwalker", "brewmaster", "rngesus", "pkpanda", "sharkbait", "zerk",
+              "ancientpk", "bloodmoon", "atlatlfan", "gmauler"]
+    board = []
+    mmr = 2140
+    for i, (n, o) in enumerate(zip(names, owners)):
+        mmr -= rng.randint(18, 70)
+        games = rng.randint(14, 160)
+        wins = int(games * min(0.85, 0.38 + mmr / 4500 + rng.uniform(-0.05, 0.05)))
+        board.append({"rank": i + 1, "brain": n, "owner": o, "mmr": mmr, "tier": arena_tier(mmr), "wins": wins,
+                      "losses": games - wins, "streak": rng.choice([-3, -1, 1, 2, 3, 5, 0]), "steps": rng.randint(80, 4200) * 1_000_000,
+                      "live": i in (1, 4, 9)})
+    me = SETTINGS.get("main") or "you"
+    matches = []
+    for k, (vs, won, delta, ticks) in enumerate([(board[7], True, 24, 188), (board[5], False, -17, 241), (board[11], True, 19, 132),
+                                                 (board[3], False, -11, 302), (board[14], True, 26, 97)]):
+        matches.append({"opponent": vs["brain"], "owner": vs["owner"], "opp_mmr": vs["mmr"], "won": won, "delta": delta,
+                        "ticks": ticks, "ago": [6, 21, 48, 95, 180][k], "how": rng.choice(
+                            ["froze them, claws spec", "outlasted them: 4 sharks left", "blood barrage healed through",
+                             "kept range from 6 tiles"] if won else
+                            ["frozen and specced at 40 hp", "ran out of food first", "never got in melee range",
+                             "out of prayer at the end"])})
+    live = [{"a": board[1]["brain"], "a_owner": board[1]["owner"], "b": board[4]["brain"], "b_owner": board[4]["owner"],
+             "hp": [64, 81], "tick": 143},
+            {"a": board[9]["brain"], "a_owner": board[9]["owner"], "b": board[12]["brain"], "b_owner": board[12]["owner"],
+             "hp": [22, 47], "tick": 260}]
+    spread = {t: 0 for t, _ in ARENA_TIERS}
+    dragons = sum(1 for r in board if r["tier"] == "Dragon")
+    for _ in range(412 - dragons):
+        spread[arena_tier(min(1899, int(rng.gauss(1300, 230))))] += 1
+    spread["Dragon"] += dragons   # only the board's top ones are Dragon
+    return {"me": {"name": me, "brain": "my moons brain", "mmr": 1512, "tier": arena_tier(1512), "rank": 37, "wins": 23,
+                   "losses": 17, "placements": 5, "placed": 5, "rd": 74, "streak": 1},
+            "board": board, "matches": matches, "live": live, "spread": spread, "players": 412}
+
+
+# Watching your own bot fight (user-asked 2026-12-12: "when I queue to ranked games users really wanna see their bot
+# fight"): until the ladder runs matches on the live server, the brain fights on this PC's test server
+# (tools/ai/watch_pvp.py, normal speed) and the game client opens there, next to the fight.
+ARENA_WATCH = {"proc": None, "status": "", "loadout": "", "opponent": "", "error": ""}
+
+
+def arena_watching():
+    p = ARENA_WATCH["proc"]
+    return bool(ARENA_WATCH["status"]) and (p is None or p.poll() is None)
+
+
+def arena_watch(body):
+    if not (AI_DIR / "watch_pvp.py").exists():
+        return "AI training isn't installed on this PC yet."
+    parts = arena_brain_parts(body.get("brain"))
+    if parts is None:
+        return "Pick a brain first (My bots > AI brain)."
+    folder, loadout, brain_name, model = parts
+    opponent = str(body.get("opponent") or "random")
+    if opponent == "older":   # its newest saved copy in the pool: does it beat its past self?
+        pool = sorted((folder / "pool").glob("*.zip"))
+        opponent = pool[-1].stem if pool else "random"
+    elif opponent not in ("random", "pvp_latest"):
+        opponent = "random"
+    arena_watch_stop({})
+    ARENA_WATCH.update(status="Starting the test server (the first time it builds: about 10 minutes)...",
+                       loadout=loadout, opponent=opponent, error="", proc=None)
+    py = shutil.which("python") or sys.executable
+
+    def run():
+        r = subprocess.run([py, str(AI_DIR / "server.py")], cwd=ROOT, capture_output=True, text=True,
+                           creationflags=NO_WINDOW)
+        if r.returncode != 0 or not ARENA_WATCH["status"]:
+            ARENA_WATCH.update(status="", error=(r.stdout + r.stderr).strip().splitlines()[-1:] and
+                               (r.stdout + r.stderr).strip().splitlines()[-1] or "The test server didn't start.")
+            return
+        # Its output goes to a log: the fight never ends by itself, so when it does, the hub shows the last line (why).
+        (AI_DIR / "runs").mkdir(exist_ok=True)
+        log = open(AI_DIR / "runs" / "watch.log", "w", encoding="utf-8")
+        ARENA_WATCH["proc"] = subprocess.Popen(
+            [py, "-u", str(AI_DIR / "watch_pvp.py"), "--loadout", loadout, "--brain", brain_name, "--model", model,
+             "--opponent", opponent],
+            cwd=AI_DIR, creationflags=NO_WINDOW, stdout=log, stderr=subprocess.STDOUT)
+        ARENA_WATCH["status"] = "fighting"
+        # The client logs in by itself as the watcher, which shows the bot (AI-WATCH-CLIENT.bat); else the plain spectate.
+        spectate = ROOT / "AI-WATCH-CLIENT.bat"
+        if not spectate.exists():
+            spectate = ROOT / "SPECTATE-TEST.bat"
+        # One watch client: a second press doesn't open another (it would fight the first for the ports).
+        query = ("@(Get-CimInstance Win32_Process -Filter \"Name='javaw.exe'\" | "
+                 "? { $_.CommandLine -like '*botscape.login=aiview*' }).Count")
+        try:
+            open_already = int(subprocess.run(["powershell", "-NoProfile", "-c", query], capture_output=True, text=True,
+                                              timeout=20, creationflags=NO_WINDOW).stdout.strip() or 0) > 0
+        except (OSError, ValueError, subprocess.SubprocessError):
+            open_already = False
+        if spectate.exists() and not open_already:
+            subprocess.Popen(["cmd", "/c", str(spectate)], cwd=ROOT, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+
+    threading.Thread(target=run, daemon=True).start()
+    return None
+
+
+def arena_watch_ended():
+    """Why the watched fight stopped by itself: the last line watch_pvp.py wrote (runs/watch.log)."""
+    try:
+        lines = [ln.strip() for ln in (AI_DIR / "runs" / "watch.log").read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+    except OSError:
+        lines = []
+    last = lines[-1] if lines else "it ended without a word"
+    if "Connection" in last or "timed out" in last or "refused" in last:
+        last += " (the test server may be busy with Bot Arena matches: try again when they're over)"
+    return f"The fight stopped: {last[:300]}"
+
+
+def arena_watch_stop(body):
+    p = ARENA_WATCH["proc"]
+    if p is not None and p.poll() is None:
+        p.terminate()
+    ARENA_WATCH.update(proc=None, status="")
+    return None
+
+
+# What the arena's page is loading now (user-asked 2026-12-20: "show like more detailed what we are loading... and
+# progress"): arena_state's steps in order, the one running and how long each took; GET /api/arena-progress.
+ARENA_STEPS = ["Checking the GPU trainer", "Your watch window", "Fights on the arena's server", "The ladder, your rank and matches",
+               "Your AI brains", "Your fight scripts", "Training on this PC", "Code editors", "The season's loadouts and your bot",
+               "The AI Tools' state"]
+ARENA_PROGRESS = {"step": 0, "label": "", "started": 0.0, "at": 0.0, "took": []}
+
+
+def arena_step(i):
+    now = time.time()
+    if i == 0:
+        ARENA_PROGRESS.update(started=now, took=[])
+    elif ARENA_PROGRESS["took"] is not None:
+        ARENA_PROGRESS["took"].append(round(now - ARENA_PROGRESS["at"], 2))
+    ARENA_PROGRESS.update(step=i, label=ARENA_STEPS[i] if i < len(ARENA_STEPS) else "Done", at=now)
+
+
+def arena_progress():
+    p = ARENA_PROGRESS
+    return {"steps": ARENA_STEPS, "step": p["step"], "took": list(p["took"]), "now": round(time.time() - p["at"], 1) if p["at"] else 0,
+            "total": round(time.time() - p["started"], 1) if p["started"] else 0}
+
+
+def arena_state():
+    arena_step(0)
+    if arena_training():
+        arena_trainer_outdated()   # an idle trainer on older code goes; Open the GPU trainer starts the new one
+    arena_step(1)
+    watching = arena_watching()
+    if not watching and ARENA_WATCH["status"] == "fighting":
+        ARENA_WATCH["status"] = ""
+        ARENA_WATCH["error"] = arena_watch_ended()
+    arena_step(2)
+    live = arena_live_fights()
+    arena_step(3)
+    real = arena_real(live)
+    # The server not answering for a moment (a restart): the last real ladder, marked, never the sample data
+    # (user-asked 2026-12-15: "what is happening..?" when the sample showed during a restart).
+    if real is not None:
+        ARENA_LAST.update(real=real, at=time.time())
+    elif ARENA_LAST["real"] is not None:
+        real = dict(ARENA_LAST["real"], offline=int(time.time() - ARENA_LAST["at"]))
+    else:
+        # Never reached yet (the hub just started while the server is down): an empty ladder saying so, not the
+        # made-up sample (user-reported 2026-12-15: the sample showed again after a restart).
+        sample = arena_sample()
+        real = dict(sample, board=[], matches=[], live=[], players=0, queuedAll=0, offline=-1,
+                    spread={t: 0 for t, _ in ARENA_TIERS},
+                    me=dict(sample["me"], brain="", mmr=0, tier="Unranked", rank=None, wins=0, losses=0, draws=0,
+                            streak=0, bots=[], active=False, queued=False))
+    arena_step(4)
+    brains = arena_brains() if arena_training() else []
+    arena_step(5)
+    scripts, fight = arena_fight_scripts(), arena_fight_state()
+    arena_step(6)
+    ai_training, ai_devices = arena_ai_training(), arena_ai_devices()
+    trainer = {"installed": (AI_DIR / "pvp_gpu_app.py").exists(), "up": arena_trainer_up(), "url": f"http://127.0.0.1:{ARENA_TRAINER_PORT}"}
+    follow = arena_follow_state() if arena_training() else None
+    arena_step(7)
+    editors = [{"id": e["id"], "name": e["name"]} for e in EDITORS]
+    arena_step(8)
+    loadouts, bot, season = arena_loadouts(), arena_bot(), arena_live_season() or {}
+    arena_step(9)
+    inferno = ADMIN_HOOKS["arena"]() if "arena" in ADMIN_HOOKS else None
+    arena_step(len(ARENA_STEPS))
+    return {"preview": real is None,
+            "watch": {"on": watching, "status": ARENA_WATCH["status"], "loadout": ARENA_WATCH["loadout"],
+                      "opponent": ARENA_WATCH["opponent"], "error": ARENA_WATCH["error"]}, "season": ARENA_SEASON, "tiers": [{"name": t, "from": f} for t, f in ARENA_TIERS],
+            "brains": brains, "training": arena_training(),
+            "fightScripts": scripts, "fight": fight, "liveFights": live,
+            "aiTraining": ai_training, "aiDevices": ai_devices,
+            "editors": editors, "editor": SETTINGS.get("editor"),
+            "loadouts": loadouts, "bot": bot, "trainer": trainer,
+            "follow": follow,
+            "inferno": inferno,
+            "maxBrainBytes": season.get("maxBrainBytes"),
+            "maxBots": ARENA_MAX_BOTS,
+            **(real or arena_sample())}
+
+
+ARENA_TRAINER_CHECK = {"at": 0.0}
+
+
+def arena_trainer_outdated():
+    """An idle trainer still on older code than tools/ai/pvp_gpu_app.py (it keeps running through a hub restart, so an
+    update to it never loaded: user-reported 2026-12-16, Delete said "not found"): stopped, so the next start is new.
+    Checked at most once a minute. True when it stopped one."""
+    if time.time() - ARENA_TRAINER_CHECK["at"] < 60 or not arena_trainer_up():
+        return False
+    ARENA_TRAINER_CHECK["at"] = time.time()
+    try:
+        st = http("GET", f"http://127.0.0.1:{ARENA_TRAINER_PORT}/state", timeout=3, auth=False) or {}
+        disk = (AI_DIR / "pvp_gpu_app.py").stat().st_mtime
+    except Exception:  # noqa: BLE001
+        return False
+    if st.get("running") or not st.get("pid") or abs(float(st.get("code") or 0) - disk) < 1:
+        return False   # training now, too old to say its process (stop it by hand once), or up to date
+    try:
+        os.kill(int(st["pid"]), 9)
+    except (OSError, ValueError):
+        return False
+    for _ in range(20):
+        if not arena_trainer_up():
+            return True
+        time.sleep(0.25)
+    return True
+
+
+def arena_train(body):
+    """Opens the GPU trainer (tools/ai/pvp_gpu_app.py) in the background; the tab shows its page."""
+    arena_trainer_outdated()
+    if arena_trainer_up():
+        return None
+    app = AI_DIR / "pvp_gpu_app.py"
+    if not app.exists():
+        return "AI training isn't installed on this PC yet."
+    py = shutil.which("python") or sys.executable   # the trainer needs PyTorch: the PC's own Python, not the hub's
+    # Its Delete asks this hub (the brain comes off the server too; user-asked 2026-12-16: "same tab where the brains
+    # are also created"): the hub's port goes along.
+    subprocess.Popen([py, str(app), "--no-browser"], cwd=AI_DIR, creationflags=NO_WINDOW,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "BOTSCAPE_HUB_PORT": str(PORT)})
+    for _ in range(40):
+        if arena_trainer_up():
+            return None
+        time.sleep(0.25)
+    return "The trainer didn't start (is PyTorch installed?)."
+
+
+# Players' own fight scripts (user-asked 2026-12-13: "make it easy for people to invent their own hardcoded fighting
+# script with .py ... dont include ai training for other players just yet"). A fight script (sdk/arena.py: fight(f) every
+# tick) runs here on the player's PC and drives their arena bot through the gateway's /arena/fight; Practice fight puts
+# it against the server's basic fighter. The AI training (Train my bot, brains) shows only where tools/ai is: the host.
+ARENA_TEMPLATE = ROOT / "scripts" / "templates" / "Arena Fighter.py"
+ARENA_FIGHT = {"proc": None, "script": "", "started": 0.0}
+ARENA_OPPONENT = {"proc": None, "script": "", "started": 0.0}   # a practice opponent that's one of the player's scripts
+ARENA_AUTH = {"token": None}
+
+
+def arena_training():
+    """The AI training is the host's for now: only a PC with tools/ai (never in the players' download) shows it."""
+    return (AI_DIR / "pvp_gpu_app.py").exists()
+
+
+ARENA_SERVER = {"url": None, "at": 0.0}
+
+
+def _arena_test_server():
+    """This PC's own test server (a developer's checkout: .test-server.json), or None."""
+    try:
+        port = json.loads((ROOT / ".test-server.json").read_text()).get("gateway")
+    except (OSError, ValueError):
+        return None
+    return f"http://127.0.0.1:{port}" if port else None
+
+
+def arena_gateway():
+    """The server fight scripts and practice fights use: the game server's gateway. Before the live server has fight
+    scripts, a developer's PC uses its own test server (BOTSCAPE_ARENA_GATEWAY, or .test-server.json's when the live
+    gateway's public /arena/season doesn't say fightScripts): user-reported 2026-12-13, "Not found: POST /arena/practice" from a hub
+    started without ARENA-HUB-PREVIEW.bat. Asked again every 10 minutes, so it moves to live once live has them."""
+    if os.environ.get("BOTSCAPE_ARENA_GATEWAY"):
+        return os.environ["BOTSCAPE_ARENA_GATEWAY"].rstrip("/")
+    if ARENA_SERVER["url"] and time.time() - ARENA_SERVER["at"] < 600:
+        return ARENA_SERVER["url"]
+    url, test = gateway_url(), _arena_test_server()
+    if test and test != url:
+        try:
+            status, raw = http_send("GET", url + "/arena/season", None, {}, 5)
+            if status >= 400 or not json.loads(raw or b"{}").get("fightScripts"):
+                url = test
+        except OSError:
+            pass
+    if url != ARENA_SERVER["url"]:
+        ARENA_AUTH["token"] = None   # signed in on the other server
+    ARENA_SERVER.update(url=url, at=time.time())
+    return url
+
+
+def arena_token(fresh=False):
+    """A player's sign-in on the arena's gateway (the fight script and practice need the character, not an admin key)."""
+    if fresh:
+        ARENA_AUTH["token"] = None
+    if ARENA_AUTH["token"]:
+        return ARENA_AUTH["token"]
+    if arena_gateway() == gateway_url() and not is_host():
+        auth_headers()   # the hub's own sign-in (zazuosu in BotScape.exe, else the saved password)
+        if AUTH["token"]:
+            ARENA_AUTH["token"] = AUTH["token"]
+            return ARENA_AUTH["token"]
+    password = os.environ.get("BOTSCAPE_ARENA_PASSWORD") or ""
+    if not password and arena_gateway() == _arena_test_server():
+        try:   # the test server's own password for the host's character (SPECTATE-TEST.bat shows it too)
+            password = (ROOT / "rsmod" / ".data" / "quest-live-password").read_text().strip()
+        except OSError:
+            pass
+    password = password or read_env().get("PASSWORD") or ""
+    try:
+        status, raw = http_send("POST", arena_gateway() + "/auth", json.dumps({"name": SETTINGS["main"], "password": password}).encode(),
+                                {"Content-Type": "application/json"}, 8)
+        ARENA_AUTH["token"] = json.loads(raw or b"{}").get("token") if status < 400 else None
+    except (OSError, ValueError):
+        ARENA_AUTH["token"] = None
+    return ARENA_AUTH["token"]
+
+
+def arena_call(method, path, body=None, timeout=8, _retry=True):
+    token = arena_token()
+    if not token:
+        return {"error": "Couldn't sign in to the arena's server."}
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + token, "X-BotScape-Via": "hub"}
+    try:
+        status, raw = http_send(method, arena_gateway() + path, None if body is None else json.dumps(body).encode(), headers, timeout)
+    except OSError as e:
+        return {"error": f"The server didn't answer ({e})."}
+    if status in (401, 403) and _retry:   # the server restarted and forgot the sign-in ("sign in as this character first")
+        arena_token(fresh=True)
+        return arena_call(method, path, body, timeout, _retry=False)
+    try:
+        out = json.loads(raw or b"{}")
+    except ValueError:
+        out = {}
+    if status >= 400 and not out.get("error"):
+        out["error"] = f"HTTP {status}"
+    return out
+
+
+def arena_fight_scripts():
+    """The fight scripts to pick from: the example, then the player's own (.py files in their scripts folder that use
+    sdk/arena.py)."""
+    out = []
+    if ARENA_TEMPLATE.exists():
+        out.append({"id": "example", "name": "Arena Fighter", "mine": False, "about": "The basic fighter: copy it to make your own."})
+    folder = bot_dir()
+    for f in sorted(folder.glob("*.py")) if folder.exists() else []:
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if "from arena import" in text or "import arena" in text:
+            out.append({"id": "mine/" + f.name, "name": f.stem, "mine": True, "file": f.name,
+                        "about": "Your own script", "saved": f.stat().st_mtime})
+    return out
+
+
+def arena_script_path(sid):
+    if sid == "example":
+        return ARENA_TEMPLATE
+    if sid.startswith("mine/"):
+        name = sid[5:]
+        if "/" in name or "\\" in name or name.startswith(".") or not name.endswith(".py"):
+            return None
+        return bot_dir() / name
+    return None
+
+
+def arena_fight_log(side=1):
+    return bot_dir() / ("arena-fight.log" if side == 1 else "arena-fight-opponent.log")
+
+
+def arena_fight_running(side=1):
+    p = (ARENA_FIGHT if side == 1 else ARENA_OPPONENT)["proc"]
+    return p is not None and p.poll() is None
+
+
+def arena_start_script(body=None, side=1):
+    """Starts a fight script (stops the one running there): it waits for the bot's fights. side 2: the practice
+    opponent's, when it's one of the player's own scripts (their second fighter, BOTSCAPE_ARENA_SIDE=2)."""
+    state = ARENA_FIGHT if side == 1 else ARENA_OPPONENT
+    sid = (body or {}).get("script") or arena_bot()["script"]
+    path = arena_script_path(sid)
+    if path is None or not path.exists():
+        return "That fight script isn't there any more: pick another."
+    if arena_fight_running(side) and state["script"] == sid:
+        return None
+    arena_stop_script({}, side)
+    arena_call("GET", "/arena/season")   # signs in again first when the server forgot the hub's sign-in (a restart)
+    arena_call("GET", "/arena/fight")
+    token = arena_token()
+    if not token:
+        return "Couldn't sign in to the arena's server."
+    python = sys.executable.replace("pythonw.exe", "python.exe")
+    env = dict(os.environ, BOT_GATEWAY=arena_gateway(), BOT_TOKEN=token, BOT_MAIN=SETTINGS["main"].lower(),
+               PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1", BOTSCAPE_ARENA_SIDE=str(side))
+    bot_dir().mkdir(parents=True, exist_ok=True)
+    log = open(arena_fight_log(side), "w", encoding="utf-8")
+    state.update(proc=subprocess.Popen([python, "-u", str(path), SETTINGS["main"].lower()], cwd=path.parent, env=env,
+                                       stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW),
+                 script=sid, started=time.time())
+    return None
+
+
+def arena_stop_script(body, side=None):
+    for s in ((1, 2) if side is None else (side,)):
+        state = ARENA_FIGHT if s == 1 else ARENA_OPPONENT
+        p = state["proc"]
+        if p is not None and p.poll() is None:
+            p.terminate()
+        state.update(proc=None)
+    return None
+
+
+def arena_wait_ready(side):
+    """The script signs in and asks for its fight once a second: give it that long before the server looks for it."""
+    for _ in range(20):
+        if not arena_fight_running(side):
+            return "The fight script stopped: " + (arena_log_tail(1, side) or ["no output"])[-1]
+        if "waiting for a fight" in "\n".join(arena_log_tail(5, side)):
+            return None
+        time.sleep(0.25)
+    return None
+
+
+def arena_script_name(sid):
+    """A fight script's name as the bot's name in game (user-asked 2026-12-13: "script name is the bots name"): its
+    file's name, 12 letters at most; the example's bots are Arena Bot."""
+    if str(sid).startswith("ai/"):   # an AI bot: its brain's name
+        parts = arena_brain_parts(str(sid)[3:])
+        return (parts[2] if parts and parts[2] else "AI Bot")[:12]
+    if sid == "example" or not str(sid).startswith("mine/"):
+        return "Arena Bot"
+    return " ".join(re.sub(r"[^A-Za-z0-9 _-]", "", Path(sid[5:]).stem).split())[:12].strip() or "Arena Bot"
+
+
+def arena_rename_entry(old, new):
+    """The bot's ladder entry renamed on the arena's server first (user-asked 2026-12-20: "rename my bots ... both
+    hardcoded and AI ones"): its MMR, record and matches move to the new name. An error stops the rename here too, so
+    the PC and the ladder never disagree."""
+    if arena_slug(old) == arena_slug(new):
+        return None
+    r = arena_call("POST", "/arena/bot/rename", {"from": arena_entry(old), "name": new}, timeout=8)
+    return f"Not renamed: {r['error']}" if r.get("error") else None
+
+
+def arena_rename(body):
+    """Right-click > Rename in My bots: a fight script's file, or a brain's folder (its name: the bot's name in game)."""
+    new = " ".join(str(body.get("name") or "").split())
+    if not re.fullmatch(r"[A-Za-z0-9 _-]{1,12}", new):
+        return "A name is 1 to 12 letters, numbers, spaces, - or _ (it's the bot's name in the game)."
+    bot = dict(SETTINGS.get("arena_bot") or {})
+    if body.get("kind") == "brain":
+        parts = arena_brain_parts(body.get("id"))
+        if parts is None:
+            return "That brain isn't on this PC."
+        folder, loadout, _, model = parts
+        target = folder.parent / f"pvp_{loadout}~{new}"
+        if target.exists():
+            return f"There's already a brain called {new}."
+        if arena_trainer_up():
+            try:
+                st = http("GET", f"http://127.0.0.1:{ARENA_TRAINER_PORT}/state", timeout=3, auth=False) or {}
+            except Exception:  # noqa: BLE001
+                st = {}
+            if st.get("running"):
+                return "Stop the training first: it's saving brains right now."
+        err = arena_rename_entry(folder.name.split("~", 1)[-1], new)
+        if err:
+            return err
+        folder.rename(target)
+        if str(bot.get("brain", "")).startswith(folder.name + ":"):
+            bot["brain"] = f"{target.name}:{bot['brain'].split(':', 1)[1]}"
+        if str(bot.get("script", "")).startswith(f"ai/{folder.name}:"):   # the bot is this AI bot
+            bot["script"] = f"ai/{target.name}:{bot['script'].split(':', 1)[1]}"
+    else:
+        sid = str(body.get("id") or "")
+        path = arena_script_path(sid)
+        if not sid.startswith("mine/") or path is None or not path.exists():
+            return "Only your own bots can be renamed: make one with + New bot (it starts from the example)."
+        target = path.with_name(new + ".py")
+        if target.exists() and target.resolve() != path.resolve():
+            return f"There's already a script called {new}."
+        err = arena_rename_entry(path.stem, new)
+        if err:
+            return err
+        path.rename(target)
+        for k in ("script", "opponent"):
+            if bot.get(k) == sid:
+                bot[k] = "mine/" + target.name
+        if ARENA_FIGHT.get("script") == sid:
+            ARENA_FIGHT["script"] = "mine/" + target.name
+    SETTINGS["arena_bot"] = bot
+    save_settings(SETTINGS)
+    return None
+
+
+def arena_delete(body):
+    """Right-click > Delete in My bots (user-asked 2026-12-13: "can I also delete my bots?"): one of the player's fight
+    scripts, or a brain. Never gone for good: moved into a .deleted folder beside it (bots/<main>/.deleted,
+    tools/ai/models/.deleted), so a misclick can be undone by moving it back."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    bot = dict(SETTINGS.get("arena_bot") or {})
+    if body.get("kind") == "brain":
+        parts = arena_brain_parts(body.get("id"))
+        if parts is None:
+            return "That brain isn't on this PC."
+        folder = parts[0]
+        if arena_trainer_up():
+            try:
+                st = http("GET", f"http://127.0.0.1:{ARENA_TRAINER_PORT}/state", timeout=3, auth=False) or {}
+            except Exception:  # noqa: BLE001
+                st = {}
+            if st.get("running"):
+                return "Stop the training first: it's saving brains right now."
+        # Off the server too (user-asked 2026-12-16: "delete brains"): a deleted bot kept its uploaded brain and played
+        # ranked on. Its ladder record (rating, matches) stays.
+        if parts[2]:
+            gone = arena_call("POST", "/arena/brain/delete", {"bot": parts[2]}, timeout=10)
+            if gone.get("error") and "didn't answer" not in gone["error"]:
+                return f"The server didn't let go of it: {gone['error']}"
+        trash = folder.parent / ".deleted"
+        trash.mkdir(exist_ok=True)
+        folder.rename(trash / f"{folder.name} {stamp}")
+        if str(bot.get("brain", "")).startswith(folder.name + ":"):
+            bot["brain"] = ""
+        if str(bot.get("script", "")).startswith(f"ai/{folder.name}:"):
+            bot["script"] = "example"
+    else:
+        sid = str(body.get("id") or "")
+        path = arena_script_path(sid)
+        if not sid.startswith("mine/") or path is None or not path.exists():
+            return "Only your own bots can be deleted (the example stays)."
+        for side, state in ((1, ARENA_FIGHT), (2, ARENA_OPPONENT)):
+            if state.get("script") == sid:
+                arena_stop_script({}, side)
+        trash = path.parent / ".deleted"
+        trash.mkdir(exist_ok=True)
+        path.rename(trash / f"{path.stem} {stamp}.py")
+        if bot.get("script") == sid:
+            bot["script"] = "example"
+        if bot.get("opponent") == sid:
+            bot["opponent"] = "basic"
+    SETTINGS["arena_bot"] = bot
+    save_settings(SETTINGS)
+    return None
+
+
+def arena_zip_steps(path):
+    """A brain save's training steps (its .zip's "data"), or None."""
+    import zipfile
+    try:
+        return int(json.loads(zipfile.ZipFile(path).read("data")).get("num_timesteps", 0))
+    except Exception:  # noqa: BLE001 - missing, or being written
+        return None
+
+
+def arena_versions(folder):
+    """The bot's version list (newest first): each upload and each version tested against the live one."""
+    try:
+        return json.loads((folder / "arena_versions.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def arena_note_version(folder, row):
+    rows = [{"at": time.time(), **row}] + arena_versions(folder)
+    (folder / "arena_versions.json").write_text(json.dumps(rows[:40]), encoding="utf-8")
+
+
+def arena_upload_brain(bid, why="picked", score=None, vs=None, bot=None):
+    """An AI bot's brain to the arena's server (its plain-numbers file, export_brain.py; never the trainer's .zip): the
+    server fights with it. An error, or None."""
+    parts = arena_brain_parts(bid)
+    if parts is None:
+        return "That AI bot isn't on this PC."
+    folder, loadout, name, model = parts
+    out = folder / "brain.json"
+    py = shutil.which("python") or sys.executable
+    r = subprocess.run([py, str(AI_DIR / "export_brain.py"), "--loadout", loadout, "--brain", name, "--model", model,
+                        "--out", str(out)], cwd=AI_DIR, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=180)
+    if r.returncode != 0 or not out.exists():
+        return "Couldn't export the AI bot: " + ((r.stdout + r.stderr).strip().splitlines() or ["no output"])[-1]
+    # bot: its own ladder entry (user-asked 2026-12-15: each bot its own MMR); none: the account's own (practice).
+    path = "/arena/brain" + (f"?bot={urllib.parse.quote(bot)}" if bot else "")
+    up = arena_call("POST", path, json.loads(out.read_text()), timeout=60)
+    if not up.get("error"):
+        # The live version's copy (the next one is tested against it) and its line in the version list.
+        src = folder / f"{model}.zip"
+        if not src.exists():
+            src = folder / "pool" / f"{model}.zip"
+        try:
+            if src.resolve() != (folder / "pvp_arena_live.zip").resolve():
+                shutil.copy(src, folder / "pvp_arena_live.zip")
+            arena_note_version(folder, {"steps": arena_zip_steps(folder / "pvp_arena_live.zip"), "live": True,
+                                        "score": score, "vs": vs, "why": why})
+        except OSError:
+            pass
+    return up.get("error")
+
+
+def arena_new_ai(body):
+    """+ New AI bot (user-asked 2026-12-13): a new named brain trained in the background on the GPU trainer
+    (tools/ai/pvp_gpu_app.py) for the length picked; it shows in My bot's list once it's first saved (2 minutes)."""
+    name = " ".join(str(body.get("name") or "").split())
+    if not re.fullmatch(r"[A-Za-z0-9 _-]{1,12}", name):
+        return "A name is 1 to 12 letters, numbers, spaces, - or _ (it's the bot's name in the game)."
+    loadout = arena_bot()["loadout"]
+    if (AI_DIR / "models" / f"pvp_{loadout}~{name}").exists():
+        return f"There's already an AI bot called {name}."
+    err = arena_train({})
+    if err:
+        return err
+    steps = max(10, min(20000, int(body.get("steps") or 500)))
+    r = http("POST", f"http://127.0.0.1:{ARENA_TRAINER_PORT}/start", {"loadout": loadout, "envs": 16384, "steps": steps,
+                                                                     "new": False, "brain": name, "device": body.get("device")},
+             timeout=10, auth=False) or {}
+    if not r.get("ok"):
+        return r.get("message") or "The trainer didn't start."
+    return None
+
+
+def arena_ai_training():
+    """The GPU trainer's training now (for My bot's progress card), or None."""
+    if not arena_training() or not arena_trainer_up():
+        return None
+    try:
+        st = http("GET", f"http://127.0.0.1:{ARENA_TRAINER_PORT}/state", timeout=3, auth=False) or {}
+    except Exception:  # noqa: BLE001
+        return None
+    if not st.get("running") or st.get("kind") != "train":
+        return None
+    s, last = st.get("settings") or {}, st.get("last") or {}
+    return {"brain": s.get("brain") or "", "loadout": s.get("loadout"), "target": int(float(s.get("steps") or 0) * 1_000_000),
+            "steps": last.get("steps"), "score": last.get("score"), "started": st.get("started"),
+            "sps": last.get("sps")}
+
+
+AI_DEVICES = []
+
+
+def arena_ai_devices():
+    """The graphics cards and the CPU a new AI bot can train on (the trainer's list, kept once it's been seen)."""
+    if not AI_DEVICES and arena_training() and arena_trainer_up():
+        try:
+            AI_DEVICES.extend((http("GET", f"http://127.0.0.1:{ARENA_TRAINER_PORT}/state", timeout=3, auth=False) or {})
+                              .get("devices") or [])
+        except Exception:  # noqa: BLE001
+            pass
+    return AI_DEVICES
+
+
+def arena_ai_stop(body):
+    try:
+        http("POST", f"http://127.0.0.1:{ARENA_TRAINER_PORT}/stop", {}, timeout=5, auth=False)
+    except Exception:  # noqa: BLE001
+        return "The trainer didn't answer."
+    return None
+
+
+def arena_practice(body):
+    """A practice fight, unrated: the bot's fight script against the opponent picked in My bots: the server's Basic
+    Fighter, itself (a second copy of its script) or another of the player's scripts. Their character watches it."""
+    bot = arena_bot()
+    opponent = bot["opponent"]
+    ai = bot["script"].startswith("ai/")
+    if ai:
+        err = arena_upload_brain(bot["script"][3:])
+        arena_stop_script({}, 1)   # the server fights the AI bot: no script of ours on side 1
+    else:
+        err = arena_start_script({}) or arena_wait_ready(1)
+    if err:
+        return err
+    if opponent == "me":
+        return arena_practice_yourself(bot, ai)
+    own = opponent != "basic"
+    if own:
+        err = arena_start_script({"script": opponent}, side=2) or arena_wait_ready(2)
+        if err:
+            return "The opponent's script: " + err
+    else:
+        arena_stop_script({}, 2)
+    # The names above the bots in the fight: their scripts' names (the same twice: the server adds a 2).
+    r = arena_call("POST", "/arena/practice", {"name": arena_script_name(bot["script"]), "opponent": "script" if own else "basic",
+                                               "name2": arena_script_name(opponent) if own else "", "brain": ai})
+    if r.get("error"):
+        return r["error"]
+    # Watched as your watch character (arena_spectate), never your own: the client opens and it's taken in.
+    w = arena_spectate({})
+    if isinstance(w, str):
+        return w
+    ARENA_FIGHT["message"] = r.get("message", "") + ((" " + w["message"]) if w.get("message") else "")
+    return None
+
+
+def arena_practice_yourself(bot, ai):
+    """You against your bot (user-asked 2026-12-14: "option to try to fight it itself"), unrated: the game opens as your
+    sparring character, a separate account the server made for these fights (never your own or anyone's: "I dont want
+    it to mess up any characters in main game"). The server sets it up with the fight's kit; you do the fighting."""
+    arena_stop_script({}, 2)   # no second script: you are the opponent
+    r = arena_call("POST", "/arena/practice", {"name": arena_script_name(bot["script"]), "opponent": "me", "brain": ai})
+    if r.get("error"):
+        return r["error"]
+    login, password = r.get("login") or "", r.get("password") or ""
+    if not login or not password:
+        return "The server didn't say which character to fight as."
+    ARENA_FIGHT["message"] = (r.get("message", "") + f" The game opens as your sparring character {login}:"
+                              " the fight starts once it's in. It has its own items and levels, not your character's.")
+    arena_open_client(login, password, wait=5 if r.get("new") else 0)
+    return None
+
+
+def _listening(port):
+    with socket.socket() as s:
+        s.settimeout(0.3)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+# The spectator client (user-asked 2026-12-20: "spectator client just like opens quickly ... so we can like open it
+# instantly"): the watch character's client runs with its own RuneLite home (.botscape-spectator: its own settings, a
+# copy of the game cache the first time), started by the hub, never through Open-RuneLite.bat. The player's own client
+# (.botscape-client, Open-RuneLite.bat, the plugin) is untouched by it (user-asked: "make sure this doesnt break the
+# actual game client"). Opened ahead of time, minimized, when the Bot Arena is opened: Watch then only moves the watch
+# character into the fight and brings the window up.
+SPECTATOR_HOME = ROOT / ".botscape-spectator"
+SPECTATOR_WARM = {"at": 0.0, "busy": False}
+
+
+def _spectator_ps_filter():
+    home = str(SPECTATOR_HOME).replace("'", "''")
+    return ("Get-CimInstance Win32_Process -Filter \"Name='javaw.exe' or Name='java.exe'\" | "
+            "? { $_.CommandLine -like '*user.home=" + home + " *' -or $_.CommandLine -like '*user.home=" + home + "\"*' }")
+
+
+def arena_spectator_running():
+    """A spectator client (its own RuneLite home) is open."""
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-c", "if (" + _spectator_ps_filter() + ") { 'yes' }"],
+                             capture_output=True, text=True, timeout=20, creationflags=NO_WINDOW).stdout
+        return "yes" in out
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+# The plugins the spectator keeps on (user-asked 2026-12-20: "is there way to not load the runelite plugins?"): Bot
+# Scape's own, the GPU's (its smooth view) and the settings panel. Every other built-in one is off in its own profile.
+SPECTATOR_PLUGINS_ON = {"botscapeplugin", "gpuplugin", "configplugin"}
+
+
+def arena_spectator_slim():
+    """Turns off every RuneLite built-in plugin but SPECTATOR_PLUGINS_ON in the spectator's own profiles (its home's
+    profiles2, never the player's .botscape-client): RuneLite still lists them at start but starts none, so it opens
+    sooner and waits on less memory. Before each start (the client rewrites the file while it runs)."""
+    import zipfile
+    names = set()
+    for jar in (ROOT / "tools" / "runelite" / "lib").glob("*.jar"):
+        try:
+            with zipfile.ZipFile(jar) as z:
+                names |= {n.rsplit("/", 1)[1][:-6].lower() for n in z.namelist()
+                          if n.startswith("net/runelite/client/plugins/") and n.endswith("Plugin.class") and "$" not in n}
+        except (OSError, zipfile.BadZipFile):
+            continue
+    for prof in (SPECTATOR_HOME / ".runelite" / "profiles2").glob("*.properties"):
+        if prof.name.startswith("$"):
+            continue
+        try:
+            lines = prof.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        keep = [ln for ln in lines if not (ln.startswith("runelite.") and ln.split("=", 1)[0][9:] in names)]
+        keep += [f"runelite.{n}={'true' if n in SPECTATOR_PLUGINS_ON else 'false'}" for n in sorted(names)]
+        try:
+            prof.write_text("\n".join(keep) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+
+
+def arena_spectator_launch(login, host, password, minimized=False):
+    """Starts the spectator client as [login] on [host] (it logs itself in: BotScapePlugin's own login with the
+    password given). False when RuneLite isn't fetched yet (the caller opens it the usual way then)."""
+    lib = ROOT / "tools" / "runelite" / "lib"
+    if not (lib / "botscape-injected-anyhost-client.jar").exists():
+        return False
+    # Its own home; the game cache and the RuneLite settings copied from the player's client once (no 190 MB download).
+    own, mine = SPECTATOR_HOME / ".runelite", ROOT / ".botscape-client" / ".runelite"
+    for part in ("jagexcache", "profiles2"):
+        if not (own / part).exists() and (mine / part).exists():
+            try:
+                shutil.copytree(mine / part, own / part)
+            except OSError:
+                pass
+    arena_spectator_slim()
+    java = ROOT / "runtime" / "jre" / "bin" / "javaw.exe"
+    java = str(java) if java.exists() else (shutil.which("javaw") or "javaw")
+    args = [java, "-XX:+DisableAttachMechanism", "-Xmx768m", "-Xss2m", "-XX:CompileThreshold=1500",
+            f"-Duser.home={SPECTATOR_HOME}", f"-Dbotscape.root={ROOT}{os.sep}.", f"-Dbotscape.main={SETTINGS['main']}",
+            f"-Dbotscape.login={login}", f"-Dbotscape.gateway=http://{host}:7780",
+            "-cp", str(lib / "*"), "net.runelite.client.RuneLite", f"--jav_config=http://{host}:8080/jav_config.ws"]
+    SPECTATOR_HOME.mkdir(exist_ok=True)
+    subprocess.Popen(args, cwd=ROOT, env=dict(os.environ, BOTSCAPE_CLIENT_PASSWORD=password or ""))
+    if minimized:
+        threading.Thread(target=arena_spectator_minimize, daemon=True).start()
+    return True
+
+
+def arena_spectator_minimize():
+    """Keeps the just-started spectator client minimized (no focus taken) while it starts and logs in: its windows
+    (the splash, then the client) are minimized as they appear, for 90 s. Watch brings it up (focus_client)."""
+    script = (
+        "Add-Type -Name W -Namespace S -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool ShowWindow(System.IntPtr h, int c);"
+        "[DllImport(\"user32.dll\")] public static extern bool IsIconic(System.IntPtr h);';"
+        "$end = (Get-Date).AddSeconds(90); while ((Get-Date) -lt $end) { "
+        + _spectator_ps_filter() + " | % { $h = (Get-Process -Id $_.ProcessId).MainWindowHandle;"
+        " if ($h -ne 0 -and -not [S.W]::IsIconic($h)) { [S.W]::ShowWindow($h, 7) | Out-Null } }; Start-Sleep -Milliseconds 400 }")
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-c", script], timeout=100, creationflags=NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def arena_spectator_warm(body=None):
+    """The Bot Arena was opened: the spectator client started now, minimized and logged in, so Watch is instant. Not
+    when one is open already, the player turned it off (settings "arena_spectator_ready": false), or it was tried in
+    the last 5 minutes. In the background; never an error on the page."""
+    if SETTINGS.get("arena_spectator_ready") is False or SPECTATOR_WARM["busy"] or time.time() - SPECTATOR_WARM["at"] < 300:
+        return None
+    SPECTATOR_WARM.update(at=time.time(), busy=True)
+
+    def run():
+        try:
+            if arena_spectator_running():
+                return
+            r = arena_call("POST", "/arena/watch", {"spectator": True, "ready": True}, timeout=30)
+            if r.get("error") or not r.get("login") or not r.get("password"):
+                return
+            arena_open_client(r["login"], r["password"], wait=5 if r.get("new") else 0, minimized=True)
+        except Exception:  # noqa: BLE001 - a warm-up that fails leaves Watch as it was
+            pass
+        finally:
+            SPECTATOR_WARM["busy"] = False
+    threading.Thread(target=run, daemon=True).start()
+    return None
+
+
+def arena_open_client(login=None, password=None, wait=0, minimized=False):
+    """The client for an arena fight: your main to watch it, or [login] with [password] (your sparring character, to
+    fight it yourself; [wait] seconds first after the server just made it, so its first save is done)."""
+    if wait:
+        time.sleep(wait)
+    # A changed plugin is made first, as Open client does (user-reported 2026-12-15: the arena's client kept the old
+    # one: this path ran Open-RuneLite.bat without it). If a client has it open it can't go in: opened anyway.
+    prepare_client()
+    test = arena_gateway() == _arena_test_server()
+    if login:
+        if focus_client(login, "127.0.0.1" if test else server_host()):
+            return None
+    elif not test:
+        return open_client(SETTINGS["main"])
+    # A developer's test server (the live one has no fight scripts yet): the client on 127.0.0.1 reaches it through
+    # SPECTATE-TEST.bat's two helpers (the ports forwarded, the client's config page), started here when they aren't
+    # running, and logs in with the test server's own password (BOTSCAPE_CLIENT_PASSWORD: bot.env keeps the live one).
+    if not login and focus_client(SETTINGS["main"], "127.0.0.1"):
+        return None
+    if login and not test:
+        if arena_spectator_launch(login, server_host(), password, minimized):
+            return None
+        subprocess.Popen(["cmd", "/c", str(ROOT / CLIENT_BAT), SETTINGS["main"], login, server_host()], cwd=ROOT,
+                         creationflags=NO_WINDOW, env=dict(os.environ, BOTSCAPE_CLIENT_PASSWORD=password))
+        return None
+    py = shutil.which("python") or sys.executable
+    osrs = ROOT.parent / "OSRS"
+    # Both forwarded ports: the game (43594) and the gateway (7780) the plugin asks (its hider, the bot's view). A
+    # forwarder holding only one of them (two were started; the one stopped had the gateway) left the plugin blind.
+    if not (_listening(43594) and _listening(7780)):
+        subprocess.run(["powershell", "-NoProfile", "-c", "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
+                        "? { $_.CommandLine -like '*forward_ports.py*' } | % { Stop-Process -Id $_.ProcessId -Force }"],
+                       creationflags=NO_WINDOW, timeout=20)
+        subprocess.Popen([py, str(ROOT / "tools" / "archive" / "forward_ports.py")], cwd=ROOT, creationflags=NO_WINDOW)
+    if not _listening(8080) and (osrs / "launcher" / "config_server.py").exists():
+        subprocess.Popen([py, str(osrs / "launcher" / "config_server.py")], cwd=osrs, creationflags=NO_WINDOW,
+                         env=dict(os.environ, BOTSCAPE_GATEWAY=arena_gateway(), INVOCATION_ID="spectate"))
+    if not login:
+        try:
+            password = (ROOT / "rsmod" / ".data" / "quest-live-password").read_text().strip()
+        except OSError:
+            password = ""
+    if login and arena_spectator_launch(login, "127.0.0.1", password, minimized):
+        return None
+    subprocess.Popen(["cmd", "/c", str(ROOT / CLIENT_BAT), SETTINGS["main"], login or SETTINGS["main"], "127.0.0.1"], cwd=ROOT,
+                     creationflags=NO_WINDOW, env=dict(os.environ, BOTSCAPE_CLIENT_PASSWORD=password))
+    return None
+
+
+def arena_log_tail(n=8, side=1):
+    try:
+        lines = arena_fight_log(side).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    return [ln for ln in lines if ln.strip()][-n:]
+
+
+def arena_bot_count():
+    """Your bots: your own fight scripts and your AI bots of this season."""
+    return sum(1 for x in arena_fight_scripts() if x.get("mine")) + len(arena_my_ai_bots())
+
+
+def arena_copy_example(body):
+    """A new bot (My bot's + New bot, user-asked 2026-12-13: "where I can create new... as someone who doesnt wanna make
+    ai bot"): the example fighter copied into the player's scripts folder under the name given (the bot's name in the
+    game), or My Fighter, My Fighter 2..., and picked. Not past ARENA_MAX_BOTS bots (your scripts and AI bots together:
+    the ladder plays at most that many of yours, user-asked 2026-12-20: "make it clear that u can like make only 5")."""
+    have = arena_bot_count()
+    if have >= ARENA_MAX_BOTS:
+        return f"You have {have} bots, the most you can have: delete one (right-click it) to make another."
+    folder = bot_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    wanted = " ".join(str((body or {}).get("name") or "").split())
+    if wanted:
+        if not re.fullmatch(r"[A-Za-z0-9 _-]{1,12}", wanted):
+            return "A name is 1 to 12 letters, numbers, spaces, - or _ (it's the bot's name in the game)."
+        if (folder / f"{wanted}.py").exists():
+            return f"There's already a bot called {wanted}."
+        name = f"{wanted}.py"
+    else:
+        n, name = 1, "My Fighter.py"
+        while (folder / name).exists():
+            n += 1
+            name = f"My Fighter {n}.py"
+    text = ARENA_TEMPLATE.read_text(encoding="utf-8").replace('"""Arena Fighter: a basic fighting script',
+                                                               f'"""{name[:-3]}: my fighting script (from Arena Fighter,', 1)
+    (folder / name).write_text(text, encoding="utf-8")
+    return arena_set_bot({"script": "mine/" + name})
+
+
+def arena_edit(body):
+    """Opens the bot's fight script in an editor (VS Code, Cursor, PyCharm, Notepad++...). The example is copied first
+    (My Fighter.py): the hub's updates replace the example, never the player's own copy. VS Code and the like get the
+    SDK on their Python path, so f. lists everything a fight has (sdk/arena.py)."""
+    editor = next((e for e in EDITORS if e["id"] == (body.get("editor") or SETTINGS.get("editor"))), None) or (EDITORS[0] if EDITORS else None)
+    if editor is None:
+        return "No editor found on this PC."
+    # Right-click > Open (user-asked 2026-12-20: "right click my hardcoded scripts too ... and open them"): that script;
+    # the example opens as it is, to read (the hub's updates replace it: + New bot makes your own copy).
+    asked = str(body.get("script") or "")
+    if asked == "example":
+        return open_path_in_editor(ARENA_TEMPLATE, editor["id"])
+    if asked.startswith("mine/"):
+        sid = asked
+    else:
+        if not arena_bot()["script"].startswith("mine/"):
+            err = arena_copy_example({})
+            if err:
+                return err
+        sid = arena_bot()["script"]
+    if editor["id"] in ("vscode", "cursor", "windsurf"):
+        conf = bot_dir() / ".vscode" / "settings.json"
+        try:
+            data = json.loads(conf.read_text(encoding="utf-8")) if conf.exists() else {}
+            paths = data.setdefault("python.analysis.extraPaths", [])
+            if str(ROOT / "sdk") not in paths:
+                paths.append(str(ROOT / "sdk"))
+                conf.parent.mkdir(parents=True, exist_ok=True)
+                conf.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        except (OSError, ValueError):
+            pass   # a settings file we can't read: the editor still opens, without the SDK's hints
+    return open_in_editor({"script": sid, "editor": editor["id"]})
+
+
+def arena_live_fights():
+    """The fights running now on the arena's server (user-asked 2026-12-13: "some UI where I can click to go see active
+    fights if multiple are happening"): id, the bots' names as shown, practice or ranked, HP, tick."""
+    r = arena_call("GET", "/arena/matches", timeout=4)
+    return [{"id": m.get("id"), "a": m.get("aName") or m.get("a"), "b": m.get("bName") or m.get("b"),
+             "a_account": m.get("a"), "b_account": m.get("b"), "records": m.get("records"),
+             "rated": bool(m.get("rated")), "tourney": m.get("tourney"), "phase": m.get("phase"), "hp": m.get("hp") or [None, None],
+             "ticks": m.get("ticks"), "watchers": m.get("watchers", 0),
+             "mine": SETTINGS["main"].lower() in (str(m.get("aOwner") or m.get("a", "")).lower().split("~")[0].removesuffix("#2"),
+                                                  str(m.get("bOwner") or m.get("b", "")).lower().split("~")[0].removesuffix("#2")),
+             # Which side is yours (user-asked 2026-12-20: your bot's name marked in Fights now, not a "Yours" tag).
+             "mineSides": [SETTINGS["main"].lower() == str(m.get(k + "Owner") or m.get(k, "")).lower().split("~")[0].removesuffix("#2")
+                           for k in ("a", "b")]}
+            for m in (r.get("live") or []) if not str(m.get("b", "")).endswith("#you")]   # sparring fights can't be watched
+
+
+def arena_spectate(payload):
+    """Watch as your watch character (user-asked 2026-12-20: "we dont interfere with our main botscape accounts ... spectate
+    them ... from their acc"): the server readies your sparring character (a separate account it made, hidden, that can't
+    trade or keep anything) with a new password and takes it in; the client opens logged in as it. Your own character
+    is never moved. The server's answer, or an error."""
+    r = arena_call("POST", "/arena/watch", dict(payload, spectator=True), timeout=30)
+    if r.get("error"):
+        return r["error"]
+    login, password = r.get("login") or "", r.get("password") or ""
+    if not login or not password:
+        return "The server didn't say which character to watch as."
+    arena_open_client(login, password, wait=5 if r.get("new") else 0)
+    return r
+
+
+def arena_watch_match(body):
+    """Watch one of the running fights in the game, as your watch character (arena_spectate): the client opens as it."""
+    # "bot": watch that bot (user-asked 2026-12-16): its match now, or wait for its next one, and on to each after.
+    r = arena_spectate({"match": body.get("match"), "side": body.get("side") or None, "bot": body.get("bot") or None})
+    if isinstance(r, str):
+        return r
+    ARENA_FIGHT["message"] = r.get("message", "")
+    return None
+
+
+def arena_fight_state_restart():
+    """A fight script the server signed out (a server restart: sdk/arena.py ends with code 3): started again, signed in."""
+    for side, state in ((1, ARENA_FIGHT), (2, ARENA_OPPONENT)):
+        p = state["proc"]
+        if p is not None and p.poll() == 3 and state.get("script"):
+            arena_token(fresh=True)
+            arena_start_script({"script": state["script"]}, side)
+
+
+def arena_fight_state():
+    arena_fight_state_restart()
+    return {"running": arena_fight_running(), "script": ARENA_FIGHT["script"], "log": arena_log_tail(),
+            "opponentRunning": arena_fight_running(2), "opponentScript": ARENA_OPPONENT["script"], "opponentLog": arena_log_tail(4, 2),
+            "message": ARENA_FIGHT.get("message", ""), "server": arena_gateway()}
 
 
 # --- web server ----------------------------------------------------------------------------------
@@ -2589,6 +4240,26 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:  # noqa: BLE001 - offline: the last ones
                     pass
             return self.send(200, {"posts": NEWS["posts"], "newsAdmin": NEWS_ADMIN["value"] if zazuosu_token() else False})
+        if url.path == "/api/arena":
+            return self.send(200, arena_state())
+        if url.path == "/api/arena-progress":
+            return self.send(200, arena_progress())
+        if url.path == "/api/arena-bot":
+            # A bot's profile (a leaderboard name or an opponent clicked).
+            return self.send(200, arena_profile((urllib.parse.parse_qs(url.query).get("key") or [""])[0]))
+        if url.path == "/api/arena-limits":
+            # The GPU trainer's page (Train my bot): the biggest brain the arena's server takes.
+            return self.send(200, {"maxBrainBytes": (arena_live_season() or {}).get("maxBrainBytes")})
+        if ADMIN_HOOKS.get("get"):
+            got = ADMIN_HOOKS["get"](url)
+            if got:
+                return self.send(*got)
+        if url.path == "/api/inferno-brain":
+            # The Inferno card (user-asked 2026-12-16): the server's brain and its runs against the script's.
+            try:
+                return self.send(200, gw("GET", "/inferno/brain", timeout=5) or {})
+            except Exception:  # noqa: BLE001
+                return self.send(200, {"brain": None, "stats": {}, "offline": True})
         if url.path == "/api/hiscores":
             try:
                 return self.send(200, gw("GET", "/hiscores", timeout=10) or {})
@@ -2617,11 +4288,20 @@ class Handler(BaseHTTPRequestHandler):
             after = int(urllib.parse.parse_qs(url.query).get("after", ["0"])[0])
             return self.send(200, RUNNER.since(after))
         name = "index.html" if url.path in ("/", "") else url.path.lstrip("/")
-        path = (UI_DIR / name).resolve()
-        if UI_DIR.resolve() in path.parents and path.is_file():
-            types = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
-                     ".png": "image/png", ".svg": "image/svg+xml"}
-            return self.send(200, path.read_bytes(), types.get(path.suffix, "application/octet-stream"))
+        for folder in (UI_DIR, ADMIN_DIR) if ADMIN_HOOKS else (UI_DIR,):
+            path = (folder / name).resolve()
+            if folder.resolve() in path.parents and path.is_file():
+                types = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
+                         ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ttf": "font/ttf"}
+                body = path.read_bytes()
+                if name == "index.html" and ADMIN_HOOKS:
+                    body = admin_page(body)
+                return self.send(200, body, types.get(path.suffix, "application/octet-stream"))
+        if name.startswith("ai-icons/"):   # the AI tools' item icons (tools/ai/icons), for the arena's loadouts
+            icon = (AI_DIR / "icons" / urllib.parse.unquote(name[9:])).resolve()
+            if (AI_DIR / "icons").resolve() in icon.parents and icon.is_file():
+                return self.send(200, icon.read_bytes(), "image/png")
+            return self.send(404, {"error": "not found"})
         # Artwork: /brand/... and /ui/... from assets/, anything else from assets/icons/.
         first, _, rest = name.partition("/")
         base = ROOT / "assets" / first if first in ("brand", "ui") and rest else ROOT / "assets" / "icons"
@@ -2787,6 +4467,7 @@ def main_embedded():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=stop_orphan_scripts, daemon=True).start()
     threading.Thread(target=WORLD.loop, daemon=True).start()
+    threading.Thread(target=arena_follow_latest, daemon=True).start()   # the active AI bot plays its newest save
     threading.Thread(target=zazuosu_sign_in, daemon=True).start()
     threading.Thread(target=script_sync_loop, daemon=True).start()
     remove_old_client_bat()
@@ -2845,6 +4526,7 @@ def main():
         # Opened from the Zazuosu launcher: sign in as the player's zazuosu account first.
         zazuosu_sign_in()
     threading.Thread(target=WORLD.loop, daemon=True).start()
+    threading.Thread(target=arena_follow_latest, daemon=True).start()   # the active AI bot plays its newest save
     if player_install() or git_clone():
         threading.Thread(target=update_check_loop, daemon=True).start()
     remove_old_client_bat()
@@ -2883,6 +4565,25 @@ def server_thread_wait():
             time.sleep(3600)
     except KeyboardInterrupt:
         RUNNER.stop_local()
+
+
+# The admin's own tools (user-asked 2026-12-18: "have my own admin botscape-client which have these. So we dont push
+# these Tools to the players"): launcher/admin (the AI Tools tab: the Inferno brain, Skills to 99) is only on the admin's
+# PC. It's never in the players' download or the public client repo (build_package.py refuses to ship it), so players'
+# hubs don't have its code at all. Its Python runs in this file's names and registers itself in ADMIN_HOOKS.
+ADMIN_DIR = ROOT / "launcher" / "admin"
+ADMIN_HOOKS = {}
+
+
+def admin_page(html):
+    """The hub's page with the admin's script and style (before the page's own script, so its tabs are there first)."""
+    return html.replace(b"</head>", b'<link rel="stylesheet" href="/admin_ai.css">\n</head>', 1) \
+        .replace(b"\n<script>", b'\n<script src="/admin_ai.js"></script>\n<script>', 1)
+
+
+# admin_ai.py first (the others use its names), then each admin_*.py.
+for _admin in sorted(ADMIN_DIR.glob("admin_*.py"), key=lambda f: (f.name != "admin_ai.py", f.name)):
+    exec(compile(_admin.read_text(encoding="utf-8"), str(_admin), "exec"), globals())
 
 
 if __name__ == "__main__":

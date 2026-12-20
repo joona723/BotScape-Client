@@ -333,10 +333,19 @@
 
   /* main area */
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .tabs { display: flex; gap: 4px; padding: 10px 20px 0; border-bottom: 1px solid var(--border); background: var(--page); }
-  .tab { padding: 9px 14px 11px; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 500; }
-  .tab:hover { color: var(--text); }
-  .tab.active { color: var(--text); border-bottom-color: var(--gold); }
+  /* Five groups on top, the open group's tabs under them (user-asked 2026-12-12: the labels no longer wrap). */
+  .groups { display: flex; gap: 4px; padding: 10px 20px 0; border-bottom: 1px solid var(--border); background: var(--page); }
+  .grp { padding: 9px 16px 11px; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 600; white-space: nowrap; }
+  .grp:hover { color: var(--text); }
+  .grp.active { color: var(--text); border-bottom-color: var(--gold); }
+  .grp .tab-icon { opacity: .7; } .grp:is(:hover, .active) .tab-icon { opacity: 1; }
+  .tabs { display: flex; gap: 6px; padding: 8px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  .tabs[hidden] { display: none; }
+  .tab { padding: 5px 12px; color: var(--muted); border-radius: 7px; font-weight: 500; font-size: 13px; white-space: nowrap;
+    border: 1px solid transparent; }
+  .tab:hover { color: var(--text); background: rgba(255,255,255,.03); }
+  .tab.active { color: var(--text); background: rgba(224,168,58,.1); border-color: var(--gold-dim); }
+  .tab.off-group { display: none; }
   .tab .count { font-size: 11px; color: var(--faint); margin-left: 4px; }
   .tab-icon { width: 16px; height: 16px; vertical-align: middle; margin-right: 6px; opacity: .7; .tab:is(:hover, .active) & { opacity: 1; } }
   .view { flex: 1; min-height: 0; overflow: auto; padding: 20px; display: none; }
@@ -352,6 +361,8 @@
   .section-head .count { background: var(--card); border: 1px solid var(--border); border-radius: 999px;
     padding: 1px 8px; font-size: 11.5px; color: var(--muted); }
   .section-head .sub { color: var(--muted); font-size: 12px; flex: 1; }
+  .script.ai-script { border-color: rgba(255,152,31,.35); background: linear-gradient(160deg, rgba(255,152,31,.07), transparent 60%), var(--card); }
+  .tag.ai { background: rgba(155,109,255,.18); color: #c9b3ff; border: 1px solid rgba(155,109,255,.4); }
   .section-empty { grid-column: 1/-1; color: var(--muted); font-size: 13px; padding: 18px; text-align: center;
     border: 1px dashed var(--border); border-radius: var(--radius); }
   /* scripts */
@@ -833,6 +844,13 @@
   .script .opt input { accent-color: var(--gold); margin: 0; cursor: pointer; }
   .script .opt .opt-num { width: 64px; padding: 3px 6px; font-size: 12px; cursor: text; }
   .script .opts-hint { color: var(--faint); font-size: 12px; margin: 2px 0 10px; }
+  .script .inf-brain { margin: 2px 0 10px; font-size: 12px; color: var(--muted); }
+  .script .inf-brain label { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 13px; cursor: pointer; }
+  .script .inf-brain .line { margin: 3px 0 6px 22px; }
+  .script .inf-brain table { border-collapse: collapse; margin-left: 22px; }
+  .script .inf-brain th, .script .inf-brain td { padding: 1px 10px 1px 0; text-align: right; }
+  .script .inf-brain th:first-child, .script .inf-brain td:first-child { text-align: left; }
+  .script .inf-brain th { color: var(--faint); font-weight: 500; }
   /* The options window fits the screen: its options scroll, Start/Cancel stay at the bottom, and
      number goals (AIO has 20) sit in two columns. */
   #optionsDialog .box { width: 640px; max-width: calc(100vw - 32px); max-height: calc(100vh - 48px);
@@ -1050,6 +1068,527 @@
   .part.slow .part-state, .part.updating .part-state { color: #e0a83a; }
 
   /* Hall of Fame (user-asked 2026-12-11: the server's firsts by group, the rarest items; the same in the hub and on the website) */
+  /* AI Arena (branch claude/ai-ladder, a preview): train a PvP brain, climb a ranked ladder. */
+  /* The Bot Arena's backdrop (tools/ai/arena_art.py backdrop: a castle at night), darkened so the cards stay readable;
+     held still while the page scrolls. Without the picture: the page's own colour. */
+  #view-arena, #view-tournament { background: linear-gradient(180deg, rgba(12,13,17,.55) 0%, rgba(12,13,17,.78) 45%, rgba(12,13,17,.93) 100%),
+    url(arena/backdrop.jpg) center top / cover fixed, var(--page); }
+  .ar { max-width: 1240px; margin: 0 auto; padding: 4px 4px 30px; }
+  .ar-load { max-width: 420px; margin: 60px auto; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .ar-load-t { font-weight: 600; }
+  .ar-load-steps { width: 100%; }
+  .ar-load-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.07); overflow: hidden; }
+  .ar-load-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold-dim), var(--gold)); transition: width .25s; }
+  .ar-load-head { display: flex; justify-content: space-between; margin: 6px 0 8px; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .ar-load-row { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: center; padding: 3px 0; font-size: 12.5px; color: var(--faint); }
+  .ar-load-row.done { color: var(--muted); } .ar-load-row.done .mk { color: var(--green); }
+  .ar-load-row.now { color: var(--text); font-weight: 600; }
+  .ar-load-row.now .mk { width: 10px; height: 10px; border: 2px solid var(--gold); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  .ar-load-row .s { font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .ar-preview { display: flex; gap: 10px; align-items: center; padding: 9px 14px; border-radius: 10px; margin-bottom: 14px;
+    background: rgba(224,168,58,.08); border: 1px solid var(--gold-dim); color: #f0c46a; font-size: 13px; }
+  .ar-hero { position: relative; overflow: hidden; border-radius: 14px; padding: 20px 24px; margin-bottom: 14px;
+    /* The arena banner (tools/ai/arena_art.py, Z-Image), darkened behind the text; relative: the website is under /osrs/. */
+    background: linear-gradient(90deg, rgba(12,13,17,.92) 0%, rgba(12,13,17,.62) 38%, rgba(12,13,17,.55) 100%),
+                var(--season-bg, none) center 50% / cover, url(arena/banner.jpg) center 58% / cover, var(--card);
+    border: 1px solid var(--border); display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+  .ar-hero h2 { margin: 0; font-size: 26px; letter-spacing: .4px; }
+  .ar-title { display: flex; gap: 14px; align-items: center; min-width: 260px; }
+  .ar-title .ar-pic.ar-title-pic { width: 58px; height: 58px; flex: none; filter: drop-shadow(0 4px 10px rgba(224,168,58,.35)); }
+  .ar-title h2 { white-space: nowrap; font-size: 28px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;
+    background: linear-gradient(180deg, #ffe7a8 0%, #e0a83a 55%, #a8721f 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+  .ar-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .ar-chip { padding: 2px 9px; border-radius: 999px; font-size: 11.5px; color: var(--muted); background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.08); white-space: nowrap; }
+  .ar-chip b { color: var(--text); } .ar-chip.gold { color: #f0c46a; border-color: var(--gold-dim); } .ar-chip.gold b { color: #ffe1a0; }
+  .ar-hero .season { color: var(--muted); margin-top: 4px; }
+  .ar h4 { margin: 16px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .ar-board-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .ar-board-h h3 { margin: 0; }
+  .ar-find { width: 220px; max-width: 50%; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: rgba(0,0,0,.25); color: var(--text); font: inherit; font-size: 12.5px; }
+  .ar-pg { min-width: 28px; height: 28px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--border); background: rgba(0,0,0,.2); color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .ar-pg.on { color: var(--text); border-color: var(--gold-dim); background: rgba(224,168,58,.14); font-weight: 700; }
+  .ar-pg:disabled { opacity: .35; cursor: default; }
+  .ar-pgap { color: var(--faint); padding: 0 2px; }
+  .ar-hero .season b { color: var(--text); }
+  .ar-subtabs { display: flex; gap: 6px; margin-top: 14px; }
+  .ar-subtabs button { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); background: rgba(0,0,0,.15); }
+  .ar-subtabs button.on { color: var(--text); border-color: var(--gold-dim); background: rgba(224,168,58,.1); }
+  .ar-me { display: flex; gap: 16px; align-items: center; padding: 14px 18px; border-radius: 12px; background: rgba(0,0,0,.25);
+    border: 1px solid var(--border); min-width: 330px; }
+  .ar-me .mmr { font-size: 30px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ar-me .l { color: var(--muted); font-size: 12px; }
+  .ar-me .rec { font-size: 13px; margin-top: 4px; }
+  .ar-mybots { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .ar-mybot { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; background: rgba(0,0,0,.25);
+              border: 1px solid rgba(255,255,255,.06); min-width: 190px; }
+  .ar-mybot.on { border-color: rgba(255, 80, 80, .45); }
+  .ar-mybot .n { font-size: 13px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .ar-mybot .n .ar-onair { margin-left: 2px; }
+  .ar-mybot .mmr { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .ar-mybot .mmr .l, .ar-mybot .rec { color: var(--muted); font-size: 12px; }
+  .ar-mybot .rec .ar-up, .ar-mybot .rec .ar-down { font-size: 12px; }
+  .ar-match .bot { color: var(--muted); font-size: 12px; }
+  .ar-badge { --c: #b0703c; width: 54px; height: 60px; flex: none; display: grid; place-items: center; font-weight: 800; font-size: 22px;
+    color: #111; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--c) 55%, white), var(--c) 55%, color-mix(in srgb, var(--c) 60%, black)); }
+  .ar-badge.sm { width: 22px; height: 25px; font-size: 10px; }
+  .ar-rank { width: 72px; height: 72px; flex: none; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.5)); }
+  .ar-rank.sm { width: 28px; height: 28px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); vertical-align: middle; }
+  .t-Bronze { --c: #c07a3f; } .t-Iron { --c: #7d8085; } .t-Steel { --c: #b9c2cc; } .t-Mithril { --c: #6c6fd8; }
+  .t-Adamant { --c: #4caf6a; } .t-Rune { --c: #3fc7d6; } .t-Dragon { --c: #e0544a; }
+  .ar-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .ar-btn { padding: 10px 16px; border-radius: 9px; font-weight: 600; border: 1px solid var(--border); background: var(--card); }
+  .ar-btn:hover { background: var(--card-hover); }
+  .ar-btn.main { background: var(--green); color: #07160d; border-color: var(--green); }
+  .ar-btn.main:hover { filter: brightness(1.08); }
+  .ar-btn.gold { background: var(--gold); color: #1d1405; border-color: var(--gold); }
+  .ar-tiers { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-bottom: 14px; }
+  .ar-tier { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); }
+  .ar-tier.mine { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; }
+  .ar-tier .n { font-weight: 700; } .ar-tier .f { color: var(--muted); font-size: 12px; }
+  .ar-cols { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 1100px) { .ar-cols { grid-template-columns: 1fr; } .ar-tiers { grid-template-columns: repeat(4, 1fr); } }
+  .ar-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .ar-card + .ar-card { margin-top: 14px; }
+  .ar-card h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .ar-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .ar-table th { text-align: left; color: var(--faint); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .ar-table td { padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,.04); white-space: nowrap; }
+  .ar-table tr:hover td { background: rgba(255,255,255,.025); }
+  .ar-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .ar-table .rk { color: var(--muted); width: 34px; }
+  .ar-table tr.top1 .rk { color: #f5c84c; font-weight: 700; } .ar-table tr.top2 .rk { color: #cfd6df; font-weight: 700; } .ar-table tr.top3 .rk { color: #d08a4c; font-weight: 700; }
+  /* Your bots on the leaderboard (user-asked 2026-12-15: "show your bots in a different colour or bg") */
+  .ar-table tr.mine td { background: rgba(88, 166, 255, .10); }
+  .ar-table tr.mine:hover td { background: rgba(88, 166, 255, .15); }
+  .ar-table tr.mine td:first-child { box-shadow: inset 3px 0 0 #58a6ff; }
+  .ar-table tr.mine .ar-brain { color: #8cc4ff; }
+  .ar-pager { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .ar-pager .ar-small:disabled { opacity: .4; cursor: default; }
+  .ar-rank.unranked { opacity: .35; filter: grayscale(1); }
+  .ar-brain { font-weight: 600; } .ar-owner { color: var(--muted); font-size: 12px; margin-left: 6px; }
+
+  /* A deleted bot on the leaderboard (user-asked 2026-12-16): its name greyed and marked, its MMR and record as it left them. */
+  tr.gone .ar-brain, tr.gone .ar-owner { color: var(--muted); opacity: .55; }
+  .ar-gone { margin-left: 8px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px;
+    border-radius: 999px; border: 1px solid currentColor; color: var(--muted); }
+  .ar-watchnext { margin-left: 6px; padding: 1px 8px; font-size: 11px; }
+  .ar-more { padding: 0 8px; border-radius: 6px; color: var(--muted); font-size: 16px; line-height: 20px; cursor: pointer; }
+  .ar-more:hover { background: rgba(255,255,255,.08); color: var(--text); }
+  .ar-live { display: inline-flex; align-items: center; gap: 5px; color: #7fdca2; font-size: 11px; font-weight: 700; margin-left: 8px; }
+  .ar-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); }
+  /* On air (user-asked 2026-12-15: "that nice red circle live icon"): a red pulsing dot; on the leaderboard and the
+     Watch it live button it takes you in to watch. */
+  .ar-onair { display: inline-flex; align-items: center; gap: 6px; color: #ff5d5d; font: 800 11px "Segoe UI", system-ui, sans-serif;
+              letter-spacing: .5px; margin-left: 8px; padding: 2px 9px 2px 7px; border-radius: 999px; cursor: pointer;
+              background: rgba(255, 59, 59, .1); border: 1px solid rgba(255, 80, 80, .45); vertical-align: middle; }
+  .ar-onair:hover { background: rgba(255, 59, 59, .2); }
+  .ar-onair.static { cursor: default; margin-left: 0; }
+  .ar-onair::before, .ar-btn.onair::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b;
+              animation: arOnAir 1.4s infinite; flex: none; }
+  @keyframes arOnAir { 0% { box-shadow: 0 0 0 0 rgba(255, 59, 59, .75); } 70% { box-shadow: 0 0 0 7px rgba(255, 59, 59, 0); }
+                       100% { box-shadow: 0 0 0 0 rgba(255, 59, 59, 0); } }
+  .ar-btn.onair { display: inline-flex; align-items: center; gap: 8px; border-color: rgba(255, 80, 80, .6); color: #ff6b6b;
+                  background: rgba(255, 59, 59, .08); }
+  .ar-btn.onair:hover { background: rgba(255, 59, 59, .16); }
+  .ar-ver-more summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 6px 0 2px; }
+  .ar-up { color: #7fdca2; } .ar-down { color: #f0938d; }
+  .ar-match { display: grid; grid-template-columns: 46px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
+  .ar-match:last-child { border-bottom: 0; }
+  .ar-btn.active-on { border-color: var(--green); color: var(--green); }
+  .ar-activebar { border: 1px solid color-mix(in srgb, var(--green) 45%, var(--border)); background: color-mix(in srgb, var(--green) 8%, var(--card));
+                  border-radius: 9px; padding: 9px 12px; margin: -4px 0 14px; font-size: 13px; }
+  .ar-mmr { width: 100%; height: 70px; display: block; margin: 6px 0 2px; }
+  .ar-mmr path { fill: none; stroke: var(--accent, #6ea8fe); stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+  .ar-mmr circle.w { fill: var(--green); } .ar-mmr circle.l { fill: #ef5d5d; } .ar-mmr circle.d { fill: #8b93a3; }
+  /* Tournaments (2026-12-19): the bracket's columns of rounds; the same in the monitor, the hub and the website. */
+  .tn-card { margin-bottom: 14px; }
+  .tn-none { padding: 40px 16px; text-align: center; color: var(--muted); font-size: 15px; }
+  .tn-hero { display: flex; gap: 14px; align-items: center; margin-bottom: 4px; }
+  .tn-hero .ar-pic.tn-hero-pic { width: 60px; height: 60px; flex: none; filter: drop-shadow(0 4px 12px rgba(224,168,58,.4)); }
+  .tn-hero h2 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap;
+    background: linear-gradient(180deg, #ffe7a8 0%, #e0a83a 55%, #a8721f 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,.7)); }
+  .ar-chip.st { font-weight: 700; } .ar-chip.st-done { color: #f0c46a; border-color: var(--gold-dim); }
+  .ar-chip.st-running { color: #7ee2a1; border-color: rgba(63,185,107,.5); } .ar-chip.st-signup { color: #8cc4ff; border-color: rgba(140,196,255,.45); }
+  /* A bot's tournament statistics (tnBotStats). */
+  .tns .tns-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; padding-right: 30px; }
+  .tns .tns-head > div { flex: 1; }
+  .tns .ar-pic.tns-pic { width: 64px; height: 64px; }
+  .tns .tns-name { font-size: 20px; font-weight: 800; }
+  .tns .tns-sub { color: var(--muted); font-size: 13px; margin-top: 2px; } .tns .tns-sub b { color: #ffe1a0; }
+  .tns-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin-bottom: 6px; }
+  .tns-tiles div { padding: 8px 6px; border-radius: 10px; text-align: center; background: rgba(255,255,255,.04); border: 1px solid var(--border); }
+  .tns-tiles b { display: block; font-size: 17px; } .tns-tiles span { font-size: 11px; color: var(--muted); }
+  .tns-series { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; overflow: hidden; background: rgba(0,0,0,.15); }
+  .tns-sh { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: rgba(255,255,255,.03); font-size: 13px; }
+  .tns-sh > span:nth-child(2) { flex: 1; }
+  .tns-round { min-width: 120px; color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+  .tns-link { cursor: pointer; } .tns-link:hover { color: #8cc4ff; text-decoration: underline; }
+  .tns-tag { padding: 1px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 800; color: var(--muted); background: rgba(255,255,255,.06); }
+  .tns-tag.w { color: #0d2416; background: #5fd88a; } .tns-tag.l { color: #fff; background: #b83a31; }
+  .tns-game { display: grid; grid-template-columns: 22px 64px 1fr; gap: 8px; align-items: center; padding: 5px 12px; font-size: 12.5px; color: var(--muted);
+    border-top: 1px solid rgba(255,255,255,.04); }
+  .tns-game > b { text-align: center; border-radius: 5px; font-size: 11px; } .tns-game.w > b { color: #5fd88a; } .tns-game.l > b { color: #ec6a5f; }
+  .tns-game span b { color: var(--text); }
+  .ar-mix { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 6px 0; }
+  .ar-mix-l { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .ar-mix-l i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+
+  .ar.ar-tn { max-width: none; }
+  /* The Tournament tab (user-asked 2026-12-20: "nice to see the bg also here"): the season's picture behind the
+     bracket, dimmed; the card see-through over the page's backdrop; the bracket in the middle of it. */
+  /* One background only (user-asked 2026-12-20: "theres like 2 layers"): the card and the bracket's area see-through,
+     the page's own backdrop behind them. */
+  .ar-tn .tn-full { background: transparent; border-color: transparent; box-shadow: none; }
+  .ar-tn .tn-canvas { background: transparent; border-color: transparent; }
+  .ar-tn .tn-canvas[data-tn-canvas="all"] { flex-wrap: nowrap; align-content: normal; }
+  .ar-tn .tn-pblock { background: linear-gradient(180deg, rgba(30,35,44,.92), rgba(18,21,27,.92)); }
+  .tn-full { display: flex; flex-direction: column; margin-bottom: 0; }
+  .tn-full .tn-canvas { max-height: none; height: calc(100vh - 250px); min-height: 420px; }
+  .tn-podline { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; }
+  .tn-pl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 6px; border-radius: 999px; font-size: 13px;
+    background: rgba(0,0,0,.25); border: 1px solid var(--border); }
+  .tn-pl.p1 { border-color: var(--gold-dim); background: linear-gradient(90deg, rgba(224,168,58,.22), rgba(0,0,0,.2)); }
+  .tn-pl.p1 b { color: #ffe1a0; }
+  .tn-pl i { color: var(--faint); font-style: normal; padding-left: 6px; }
+  .tn-pl .ar-pic.tn-pl-pic { width: 26px; height: 26px; }
+  .tn-pl .ar-pic-emoji.tn-pl-pic { font-size: 18px; }
+  .tn-teaser { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; padding: 12px 16px;
+    background: linear-gradient(90deg, rgba(224,168,58,.14), rgba(224,168,58,.02)), var(--card); border-color: var(--gold-dim); }
+  .tn-teaser > div { flex: 1; } .tn-teaser .ar-btn { margin: 0; }
+  .ar-pic.mid { width: 34px; height: 34px; vertical-align: middle; }
+  .tn-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .tn-title { font-size: 18px; font-weight: 700; }
+  .tn-line, .tn-note, .tn-own { color: var(--muted); font-size: 12.5px; }
+  .tn-own { margin-left: 4px; font-size: 12px; }
+  .tn-status { display: inline-block; width: auto; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; font-size: 11.5px; font-weight: 600; }
+  .tn-status.st-signup { color: var(--blue); } .tn-status.st-running { color: var(--green); } .tn-status.st-done { color: var(--gold); } .tn-status.st-cancelled { color: var(--muted); }
+  .tn-champ { margin: 12px 0 4px; padding: 10px 14px; border-radius: 10px; background: linear-gradient(90deg, rgba(224,168,58,.18), rgba(224,168,58,.03)); border: 1px solid var(--gold-dim); font-size: 15px; }
+  .tn-places { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 2px; font-size: 13px; }
+  .tn-medal { display: inline-block; width: 26px; }
+  .ar-pic { width: 1.25em; height: 1.25em; object-fit: contain; vertical-align: -0.25em; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+  .ar-pic.big { width: 80px; height: 80px; vertical-align: middle; }
+  .tn-medal .ar-pic { width: 22px; height: 22px; }
+  .tn-podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 10px; max-width: 640px; margin: 16px auto 6px; }
+  .tn-step { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+  .tn-step b { font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tn-step .tn-own { margin: 0 0 6px; }
+  .tn-step-pic { margin-bottom: 6px; }
+  .ar-pic-emoji.ar-pic { display: inline-grid; place-items: center; width: auto; height: auto; filter: none; }
+  .tn-step .ar-pic-emoji.tn-podium-pic { font-size: 52px; line-height: 74px; } .tn-step.first .ar-pic-emoji.tn-podium-pic { font-size: 76px; line-height: 104px; }
+  .tn-step .ar-pic.tn-podium-pic { width: 74px; height: 74px; filter: drop-shadow(0 6px 14px rgba(0,0,0,.5)); }
+  .tn-step.first .ar-pic.tn-podium-pic { width: 104px; height: 104px; filter: drop-shadow(0 0 18px rgba(224,168,58,.45)) drop-shadow(0 6px 14px rgba(0,0,0,.5)); }
+  .tn-step.first b { font-size: 18px; color: #ffe1a0; }
+  .tn-block { width: 100%; display: grid; place-items: center; border-radius: 10px 10px 4px 4px; font-weight: 800; letter-spacing: .08em;
+    text-transform: uppercase; font-size: 12px; border: 1px solid var(--border); background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(0,0,0,.25)); }
+  .tn-step.first .tn-block { height: 70px; color: #ffe1a0; border-color: var(--gold-dim); background: linear-gradient(180deg, rgba(224,168,58,.35), rgba(224,168,58,.06)); }
+  .tn-step.second .tn-block { height: 48px; color: #dfe6ee; background: linear-gradient(180deg, rgba(200,210,222,.22), rgba(0,0,0,.2)); }
+  .tn-step.third .tn-block { height: 34px; color: #e7a77a; background: linear-gradient(180deg, rgba(196,120,70,.25), rgba(0,0,0,.2)); }
+  .tn-step.empty { visibility: hidden; }
+  .tn-rest { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 4px 0 10px; font-size: 13px; }
+  .tn-rest i { color: var(--faint); font-style: normal; }
+  .tn-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+  .tn-bot { display: flex; gap: 8px; align-items: center; padding: 6px 10px 6px 8px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0,0,0,.15); cursor: pointer; }
+  .tn-bot.on { border-color: var(--green); background: rgba(63,185,107,.1); }
+  .tn-bot input { accent-color: var(--green); }
+  .tn-bot > span { display: flex; flex-direction: column; } .tn-bot .tn-own { margin: 0; }
+  .tn-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .tn-entered { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; }
+  .tn-entered .mine b { color: #8cc4ff; }
+  .tn-bracket { margin-top: 12px; }
+  .tn-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .tn-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: rgba(0,0,0,.25); border: 1px solid var(--border); }
+  .tn-seg button { padding: 5px 12px; border-radius: 7px; border: 0; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .tn-seg button span { margin-left: 4px; font-weight: 500; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .tn-seg button.on { background: rgba(224,168,58,.14); color: var(--text); box-shadow: inset 0 0 0 1px var(--gold-dim); }
+  .tn-find { flex: 1; min-width: 160px; max-width: 280px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: rgba(0,0,0,.25); color: var(--text); font-size: 12.5px; }
+  .tn-chip { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border); background: rgba(0,0,0,.2); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .tn-chip.on { color: #8cc4ff; border-color: rgba(140,196,255,.5); background: rgba(140,196,255,.1); }
+  .tn-chip.live { color: #ff8a80; border-color: rgba(224,90,82,.5); }
+  .tn-chip.live span { margin-left: 3px; font-variant-numeric: tabular-nums; }
+  .tn-zoom { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .tn-zoom button { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--border); background: rgba(0,0,0,.2); color: var(--muted); cursor: pointer; }
+  .tn-zoom span { min-width: 38px; text-align: center; }
+  .tn-found { width: 100%; color: var(--muted); font-size: 11.5px; min-height: 0; }
+  .tn-found:empty { display: none; }
+  .tn-canvas { overflow: auto; max-height: 72vh; border: 1px solid var(--border); border-radius: 12px; padding: 0 14px 14px;
+    background: radial-gradient(circle at 1px 1px, rgba(255,255,255,.045) 1px, transparent 0) 0 0 / 18px 18px, rgba(0,0,0,.18); }
+  .tn-canvas .tn-ptitle { position: sticky; left: 0; padding-top: 12px; }
+  .tn-canvas[data-tn-canvas="all"] { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 56px; }
+  .tn-ptitle { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  .tn-tree { display: flex; gap: 22px; width: max-content; }
+  .tn-col { flex: none; width: 188px; display: flex; flex-direction: column; }
+  .tn-rname { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin: 0 -11px 6px;
+    padding: 10px 11px 6px; font-size: 11px; color: var(--faint); background: linear-gradient(var(--card) 75%, transparent); }
+  .tn-rname b { color: var(--muted); font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; }
+  .tn-rname span { font-variant-numeric: tabular-nums; }
+  .tn-dot { display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: #e05a52; box-shadow: 0 0 6px #e05a52; vertical-align: 1px; }
+  .tn-list { flex: 1; display: flex; flex-direction: column; }
+  /* A pair: its two matches share its height; the line joins them to the next round's match, level with its middle. */
+  .tn-pair { flex: 1; display: flex; flex-direction: column; position: relative; }
+  .tn-pair:not(.one)::after { content: ""; position: absolute; right: -12px; top: 25%; bottom: 25%; width: 11px;
+    border: 1.5px solid rgba(255,255,255,.13); border-left: 0; border-radius: 0 7px 7px 0; }
+  .tn-pair:not(.one)::before { content: ""; position: absolute; right: -23px; top: 50%; width: 11px; border-top: 1.5px solid rgba(255,255,255,.13); }
+  .tn-pair.one.single::after { content: ""; position: absolute; right: -23px; top: 50%; width: 22px; border-top: 1.5px solid rgba(255,255,255,.13); }
+  .tn-slot { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 4px 0; }
+  .tn-match { position: relative; border: 1px solid var(--border); border-radius: 8px; background: var(--card); font-size: 12.5px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: opacity .15s, box-shadow .15s; }
+  .tn-match > .tn-side:nth-last-child(2) { border-radius: 7px 7px 0 0; } .tn-match > .tn-side:last-child { border-radius: 0 0 7px 7px; }
+  .tn-match.live { border-color: #e05a52; box-shadow: 0 0 0 1px rgba(224,90,82,.4), 0 0 14px rgba(224,90,82,.25); }
+  .tn-match.bye { opacity: .45; box-shadow: none; border-style: dashed; }
+  .tn-flag { position: absolute; right: 6px; top: -9px; z-index: 1; font-size: 10.5px; }
+  .tn-flag .ar-onair { margin: 0; transform: scale(.85); transform-origin: right center; }
+  .tn-flag .tn-how { padding: 0 6px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); }
+  .tn-how { color: var(--muted); }
+  .tn-bracket.filtering .tn-match:not(.hit) { opacity: .22; }
+  .tn-match.hit { box-shadow: 0 0 0 2px rgba(140,196,255,.7), 0 0 12px rgba(140,196,255,.3); }
+  .tn-side { display: grid; grid-template-columns: 20px 1fr auto; gap: 6px; align-items: center; padding: 4px 8px; min-height: 25px; box-sizing: border-box; }
+  .tn-side + .tn-side { border-top: 1px solid rgba(255,255,255,.05); }
+  .tn-side.tbd { color: var(--faint); font-style: italic; }
+  .tn-side.won b { color: var(--text); } .tn-side.won { background: rgba(63,185,107,.1); box-shadow: inset 2px 0 0 var(--green); }
+  .tn-side.lost { opacity: .5; } .tn-side.lost b { font-weight: 500; text-decoration: line-through; text-decoration-color: rgba(255,255,255,.3); }
+  .tn-side.mine .tn-name b { color: #8cc4ff; }
+  .tn-seed { color: var(--faint); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+  .tn-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tn-dmg { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+
+  /* The bracket's look (user-asked 2026-12-20: "rework this so its like much nicer"): each bracket a panel in its colour
+     (winners gold, losers copper, the grand final gold), centred; cards with round seeds, the winner's row lit. */
+  .tn-canvas { display: flex; }
+  .tn-canvas[hidden] { display: none; }
+  .tn-stage { margin: auto; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; justify-content: center; padding: 16px 0; }
+  .tn-canvas[data-tn-canvas="all"] { display: flex; gap: 0; }
+  .tn-pblock { position: relative; padding: 4px 18px 18px; border-radius: 16px; border: 1px solid rgba(255,255,255,.07);
+    background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.18)); box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  .tn-pblock::before { content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 2px; border-radius: 2px; background: var(--tn-acc); opacity: .8; }
+  .tn-pb-W { --tn-acc: linear-gradient(90deg, transparent, #e0a83a, transparent); }
+  .tn-pb-L { --tn-acc: linear-gradient(90deg, transparent, #c8784a, transparent); }
+  .tn-pb-GF { --tn-acc: linear-gradient(90deg, transparent, #ffd36e, transparent);
+    background: radial-gradient(120% 80% at 50% 0%, rgba(224,168,58,.12), transparent 60%), linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.18)); }
+  .tn-canvas .tn-ptitle { position: static; padding: 12px 0 2px; font-size: 12.5px; font-weight: 800; letter-spacing: .12em; color: #e9c47a; }
+  .tn-pb-L .tn-ptitle { color: #e0a080; } .tn-pb-GF .tn-ptitle { color: #ffd98a; }
+  .tn-ptitle span { margin-left: 6px; font-weight: 500; letter-spacing: .02em; text-transform: none; color: var(--faint); }
+  .tn-tree { gap: 34px; }
+  .tn-col { width: 212px; }
+  .tn-rname { position: sticky; top: 0; display: block; margin: 0 0 8px; padding: 8px 0 6px; background: none; }
+  .tn-rname b { font-size: 11px; letter-spacing: .1em; color: var(--muted); }
+  .tn-rname span { float: right; font-size: 11px; color: var(--faint); }
+  .tn-rbar { display: block; height: 3px; margin-top: 6px; border-radius: 2px; background: rgba(255,255,255,.06); overflow: hidden; }
+  .tn-rbar i { display: block; height: 100%; background: linear-gradient(90deg, #3fb96b, #7ee2a1); }
+  .tn-pair:not(.one)::after { right: -18px; width: 17px; border: 2px solid rgba(255,255,255,.16); border-left: 0; border-radius: 0 10px 10px 0; }
+  .tn-pair:not(.one)::before { right: -35px; width: 17px; border-top: 2px solid rgba(255,255,255,.16); }
+  .tn-pair.one.single::after { right: -35px; width: 34px; border-top: 2px solid rgba(255,255,255,.16); }
+  .tn-slot { padding: 7px 0; }
+  .tn-match { border-radius: 11px; border: 1px solid rgba(255,255,255,.08); background: linear-gradient(180deg, #252c37, #1c212a);
+    box-shadow: 0 6px 16px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04); font-size: 13px; }
+  .tn-match:hover { border-color: rgba(224,168,58,.4); }
+  .tn-match > .tn-side:nth-last-child(2) { border-radius: 10px 10px 0 0; } .tn-match > .tn-side:last-child { border-radius: 0 0 10px 10px; }
+  .tn-side { grid-template-columns: 22px 1fr auto; gap: 8px; padding: 7px 10px; min-height: 34px; }
+  .tn-side + .tn-side { border-top: 1px solid rgba(255,255,255,.06); }
+  .tn-seed { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700;
+    color: var(--muted); background: rgba(255,255,255,.06); text-align: center; }
+  .tn-side.tbd .tn-seed { background: none; }
+  .tn-side.won { background: linear-gradient(90deg, rgba(63,185,107,.2), rgba(63,185,107,.04)); box-shadow: inset 3px 0 0 #3fb96b; }
+  .tn-side.won .tn-seed { color: #0d2416; background: #5fd88a; }
+  .tn-side.won b { color: #fff; }
+  .tn-side.lost { opacity: .55; } .tn-side.lost b { text-decoration: none; font-weight: 500; }
+  .tn-dmg.wins { min-width: 22px; padding: 1px 6px; border-radius: 6px; text-align: center; background: rgba(255,255,255,.06); color: var(--muted); font-size: 12.5px; }
+  .tn-side.won .tn-dmg.wins { color: #0d2416; background: #5fd88a; }
+  .tn-flag { right: 10px; top: -10px; }
+  .tn-flag .tn-how { padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: var(--muted);
+    background: #161b22; border: 1px solid rgba(255,255,255,.12); }
+  .tn-pb-GF .tn-match { border-color: rgba(224,168,58,.45); box-shadow: 0 0 0 1px rgba(224,168,58,.15), 0 8px 24px rgba(224,168,58,.12); }
+  .tn-pb-GF .tn-side.won .tn-name b::after { content: " 🏆"; }
+  .tn-match.live { border-color: #e05a52; box-shadow: 0 0 0 1px rgba(224,90,82,.45), 0 0 18px rgba(224,90,82,.3); }
+  .ar-watchas { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; border-color: var(--blue); }
+  .ar-cred { display: flex; gap: 8px; align-items: center; } .ar-cred span { color: var(--muted); font-size: 12px; }
+  .ar-cred code { background: rgba(0,0,0,.3); padding: 3px 8px; border-radius: 6px; font-size: 13px; user-select: all; }
+  .ar-watchas #arWatchAsClose { margin-left: auto; }
+  /* Fight reports and bot profiles (2026-12-19): a match row opens its report; any bot's name its profile. */
+  details.ar-mrow { border-bottom: 1px solid rgba(255,255,255,.04); }
+  details.ar-mrow:last-child { border-bottom: 0; }
+  details.ar-mrow > summary { list-style: none; cursor: pointer; border-bottom: 0; }
+  details.ar-mrow > summary::-webkit-details-marker { display: none; }
+  details.ar-mrow > summary:hover { background: rgba(255,255,255,.025); }
+  details.ar-mrow[open] .ar-replink { color: var(--text); }
+  .ar-replink { color: var(--blue); }
+  .ar-plink { cursor: pointer; }
+  .ar-plink:hover { text-decoration: underline; color: var(--blue); }
+  .ar-rep { margin: 0 0 10px 56px; padding: 8px 12px; border-radius: 9px; background: rgba(0,0,0,.18); border: 1px solid var(--border); font-size: 12.5px; }
+  .ar-rep-row { display: grid; grid-template-columns: 1fr 130px 1fr; gap: 8px; padding: 3px 0; font-variant-numeric: tabular-nums; }
+  .ar-rep-row > b:first-child { text-align: right; } .ar-rep-row > span { text-align: center; color: var(--muted); }
+  .ar-rep-row > b { font-weight: 600; } .ar-rep-row.head { border-bottom: 1px solid var(--border); margin-bottom: 3px; padding-bottom: 5px; }
+  /* The bot profile opens in the middle of the screen (user-asked 2026-12-20); a taller one scrolls from its top. */
+  .ar-pov { position: fixed; inset: 0; z-index: 200; background: rgba(4,6,9,.62); display: flex; overflow-y: auto; padding: 24px 16px; }
+  .ar-pcard { margin: auto; position: relative; width: min(860px, 100%); background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .ar-pcard h4 { margin: 18px 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .ar-pclose { position: absolute; top: 12px; right: 14px; color: var(--muted); font-size: 16px; padding: 4px 8px; border-radius: 6px; }
+  .ar-pclose:hover { background: var(--card-hover); color: var(--text); }
+  .ar-phead { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding-right: 30px; }
+  .ar-phead .n { font-size: 18px; }
+  .ar-pnums { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+  .ar-pnums > div { display: flex; flex-direction: column; align-items: center; min-width: 64px; padding: 6px 10px; border-radius: 9px; background: var(--card); border: 1px solid var(--border); }
+  .ar-pnums > div b { font-size: 16px; font-variant-numeric: tabular-nums; } .ar-pnums > div span { color: var(--muted); font-size: 11px; }
+  .ar-pnums.tiles { margin: 10px 0 0; } .ar-pnums.tiles > div { flex: 1; }
+  .ar-mix { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--card); }
+  .ar-mix i { display: block; height: 100%; }
+  .ar-mixkey { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; color: var(--muted); font-size: 12px; }
+  .ar-mixkey i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+  .ar-pcols { display: grid; grid-template-columns: 1fr 1.3fr; gap: 18px; }
+  @media (max-width: 760px) { .ar-pcols { grid-template-columns: 1fr; } .ar-rep { margin-left: 0; } .ar-rep-row { grid-template-columns: 1fr 100px 1fr; } }
+  .ar-mmr-k { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .ar-mmr-sum { font-size: 13px; margin-bottom: 2px; }
+  .ar-matchlist { max-height: 420px; overflow: auto; }
+  .ar-live-ver { display: flex; gap: 12px; align-items: center; }
+  .ar-live-ver > div { flex: 1; }
+  .ar-ver.big { font-size: 22px; font-weight: 800; padding: 4px 12px; border-radius: 9px; border: 1px solid var(--green);
+                color: var(--green); background: color-mix(in srgb, var(--green) 10%, transparent); }
+  .ar-ver-row { display: grid; grid-template-columns: 70px 1fr auto; gap: 10px; align-items: center; padding: 6px 0;
+                border-bottom: 1px solid rgba(255,255,255,.04); font-size: 13px; }
+  .ar-ver-row:last-child { border-bottom: 0; }
+  .ar-ver-row.up .ar-ver { color: var(--green); font-weight: 700; }
+  .ar-ver-row.kept { color: var(--muted); }
+  .ar-wl { font-weight: 800; font-size: 12px; text-align: center; padding: 4px 0; border-radius: 6px; }
+  .ar-wl.w { background: rgba(63,185,107,.16); color: #7fdca2; } .ar-wl.l { background: rgba(224,90,82,.15); color: #f0938d; }
+  .ar-match .m { color: var(--muted); font-size: 12px; }
+  .ar-fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }
+  .ar-fcard { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 12px; background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(0,0,0,.15)); }
+  .ar-fcard.mine { border-color: rgba(140,196,255,.45); box-shadow: inset 3px 0 0 #8cc4ff; }
+  .ar-ftop { display: flex; gap: 8px; align-items: center; color: var(--faint); font-size: 11.5px; margin-bottom: 8px; }
+  .ar-fwatch { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px; border-radius: 8px; border: 0; cursor: pointer;
+    font: inherit; font-size: 12.5px; font-weight: 700; color: #fff; background: linear-gradient(180deg, #e8564b, #b83a31);
+    box-shadow: 0 2px 8px rgba(224,84,74,.35), inset 0 1px 0 rgba(255,255,255,.2); }
+  .ar-fwatch:hover { filter: brightness(1.12); }
+  .ar-fwatch i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: ar-pulse 1.4s ease-in-out infinite; }
+  @keyframes ar-pulse { 50% { opacity: .35; transform: scale(.8); } }
+  .ar-fkind { color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; }
+  .ar-fvs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
+  .ar-fside { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .ar-fside.r { flex-direction: row-reverse; text-align: right; }
+  .ar-fside .who { flex: 1; min-width: 0; } .ar-fside b { font-size: 14px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ar-fside .ar-rank { width: 34px; height: 34px; flex: none; }
+  .ar-fside .ar-owner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ar-fside.mine { padding: 4px 6px; margin: -4px -6px; border-radius: 9px; background: radial-gradient(120% 140% at 0% 50%, rgba(140,196,255,.16), transparent 70%); }
+  .ar-fside.r.mine { background: radial-gradient(120% 140% at 100% 50%, rgba(140,196,255,.16), transparent 70%); }
+  .ar-fside.mine b { color: #8cc4ff; text-shadow: 0 0 10px rgba(140,196,255,.45); }
+  .ar-fstar { color: #f0c46a; font-size: 12px; text-shadow: none; }
+  .ar-fx { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 12px; color: var(--gold);
+    background: radial-gradient(circle, rgba(224,168,58,.18), rgba(0,0,0,.3)); border: 1px solid var(--gold-dim); }
+  .ar-fhp { position: relative; height: 14px; margin-top: 5px; border-radius: 7px; background: rgba(255,255,255,.07); overflow: hidden; }
+  .ar-fhp i { display: block; height: 100%; background: linear-gradient(90deg, #2f9e58, #5fd88a); transition: width .4s; }
+  .ar-fhp i.mid { background: linear-gradient(90deg, #b97c1c, #f0b44a); } .ar-fhp i.low { background: linear-gradient(90deg, #a33a33, #ec6a5f); }
+  .ar-fside.r .ar-fhp i { margin-left: auto; }
+  .ar-fhp span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+  .ar-fight { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
+  .ar-fight:last-child { border-bottom: 0; }
+  .ar-fight .vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; font-size: 13px; }
+  .ar-fight .vs .r { text-align: right; } .ar-fight .vs .x { color: var(--faint); font-size: 11px; font-weight: 700; }
+  .ar-hp { height: 6px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; margin-top: 4px; }
+  .ar-hp i { display: block; height: 100%; background: linear-gradient(90deg, var(--green), #8be3a9); }
+  .ar-fight .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; color: var(--muted); font-size: 12px; }
+  .ar-small { padding: 4px 10px; border-radius: 7px; border: 1px solid var(--border); font-size: 12px; background: rgba(0,0,0,.2); }
+  .ar-small:hover { border-color: var(--gold-dim); color: var(--gold); }
+  .ar-empty { text-align: center; padding: 50px 20px; color: var(--muted); }
+  .ar-empty h3 { color: var(--text); margin: 0 0 8px; font-size: 18px; }
+  .ar-brains { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .ar-brainc { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .ar-brainc.season { border-color: var(--gold-dim); }
+  .ar-brainc .h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .ar-brainc .h b { font-size: 15px; }
+  .ar-brainc .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 12px 0; }
+  .ar-brainc .stats div { background: rgba(0,0,0,.2); border-radius: 8px; padding: 7px 9px; }
+  .ar-brainc .stats .k { color: var(--muted); font-size: 11px; } .ar-brainc .stats .v { font-weight: 700; }
+  .ar-brainc .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ar-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--gold-dim); color: var(--gold); }
+  .ar-steps { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.5; }
+  .ar-steps b { color: var(--text); }
+  .ar-watch { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px;
+    background: rgba(63,185,107,.08); border: 1px solid var(--green-dim); font-size: 13px; }
+  .ar-watch > span:nth-child(2) { flex: 1; }
+  .ar-watch.err { background: rgba(224,90,82,.08); border-color: #5c2a27; color: #f0938d; }
+  .ar-watchrow { display: flex; gap: 6px; margin-bottom: 8px; }
+  .ar-watchrow select { flex: 1; min-width: 0; background: rgba(0,0,0,.25); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
+  .ar-watchbtn { padding: 7px 12px; font-size: 13px; }
+  /* My bots: its name, loadout and script */
+  .ar-ready { display: grid; grid-template-columns: 1fr minmax(280px, 360px) auto; gap: 14px; align-items: center; padding: 14px 18px; margin-bottom: 14px;
+    border-radius: 12px; background: var(--card); border: 1px solid var(--gold-dim); }
+  .ar-ready.off { border-color: var(--border); }
+  .ar-ready .who b { font-size: 18px; color: var(--text); } .ar-ready .l { color: var(--muted); font-size: 12px; }
+  .ar-ready .ar-watchrow { margin: 0; }
+  .ar-btn:disabled { opacity: .45; cursor: default; filter: none; }
+  .ar-menu { position: fixed; z-index: 1000; min-width: 200px; padding: 6px; border-radius: 8px; background: var(--card);
+    border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .ar-menu-item { display: block; width: 100%; text-align: left; padding: 7px 10px; border-radius: 6px; border: 0; background: none;
+    color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+  .ar-menu-item:hover { background: rgba(255,255,255,.06); }
+  .ar-menu-danger { color: #f0938d; }
+  .ar-ai { border-color: rgba(95,179,240,.6); color: #8fc8f5; margin-left: 4px; }
+  .ar-ver { color: #8fc8f5; font-weight: 600; margin-left: 4px; }
+  .ar-trainbar { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: 10px; align-items: center; padding: 9px 12px;
+    margin-bottom: 8px; border-radius: 8px; border: 1px solid rgba(95,179,240,.35); background: rgba(95,179,240,.07); font-size: 13px; }
+  .ar-trainprog { height: 6px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; min-width: 80px; }
+  .ar-trainprog i { display: block; height: 100%; background: linear-gradient(90deg, #5fb3f0, #8fd0ff); }
+  .ar-menu-label { color: var(--muted); font-size: 11.5px; padding: 2px 4px 6px; }
+  .ar-menu-input { width: 100%; box-sizing: border-box; background: rgba(0,0,0,.3); color: var(--text); border: 1px solid var(--gold-dim);
+    border-radius: 6px; padding: 7px 9px; font: inherit; font-size: 14px; font-weight: 600; outline: none; }
+  .ar-vs { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 16px; align-items: center; padding: 16px 18px; margin-bottom: 14px;
+    border-radius: 12px; background: var(--card); border: 1px solid var(--gold-dim); }
+  .ar-fighter { padding: 10px 14px; border-radius: 10px; background: rgba(0,0,0,.2); border: 1px solid var(--border); min-width: 0; }
+  .ar-fighter > b { font-size: 18px; display: block; margin: 2px 0; }
+  .ar-fighter .l, .ar-vs-go .l { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .ar-fighter .l b, .ar-vs-go .l b { color: var(--text); }
+  .ar-fighter.them { border-color: rgba(224,84,74,.35); }
+  .ar-fighter select { width: 100%; margin: 4px 0; background: rgba(0,0,0,.3); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 14px; font-weight: 600; }
+  .ar-vs-x { font-weight: 900; font-size: 20px; color: var(--gold); letter-spacing: 1px; }
+  .ar-vs-go { display: grid; gap: 6px; justify-items: stretch; min-width: 190px; }
+  @media (max-width: 1000px) { .ar-vs { grid-template-columns: 1fr; } .ar-vs-x { text-align: center; } }
+  .ar-small.ar-edit-main { border-color: var(--gold-dim); color: var(--gold); }
+  .ar-log { margin: 10px 0 0; padding: 8px 10px; max-height: 150px; overflow: auto; background: #0b0d10; border: 1px solid var(--border);
+    border-radius: 8px; font: 12px/1.45 ui-monospace, Consolas, monospace; color: #b9c0ca; white-space: pre-wrap; }
+  .ar-steps3 { display: grid; gap: 14px; }
+  .ar-step { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .ar-step-h { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+  .ar-step-h b { font-size: 15px; } .ar-step-sub { color: var(--muted); font-size: 12.5px; }
+  .ar-los:has(.ar-lo-os) { display: block; }
+  .ar-lo.ar-lo-os { max-width: none; cursor: default; }
+  .ar-kit { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; align-items: flex-start; }
+  .ar-kit .panel { width: 242px; box-sizing: border-box; height: auto !important; min-height: 0 !important; margin: 0; }
+  .ar-kit .panel-title span { float: right; color: #ffff00; font-weight: 400; }
+  .ar-kit-skills { width: auto !important; }
+  .ar-botcount { margin-left: 6px; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--muted);
+    background: rgba(255,255,255,.06); border: 1px solid var(--border); vertical-align: 2px; }
+  .ar-botcount.full { color: #ffe1a0; border-color: var(--gold-dim); background: rgba(224,168,58,.14); }
+  .ar-step-n { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800;
+    border: 1px solid var(--gold-dim); color: var(--gold); }
+  .ar-step.done .ar-step-n { background: var(--green); border-color: var(--green); color: #07160d; }
+  .ar-name { display: flex; gap: 8px; max-width: 420px; }
+  .ar-name input { flex: 1; min-width: 0; background: rgba(0,0,0,.25); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 11px; font: inherit; font-size: 15px; font-weight: 600; }
+  .ar-name input:focus { outline: none; border-color: var(--gold-dim); }
+  .ar-los { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .ar-lo { text-align: left; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0,0,0,.18); color: var(--text); font: inherit; cursor: pointer; }
+  .ar-lo:hover { border-color: var(--gold-dim); }
+  .ar-lo.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; background: rgba(224,168,58,.07); }
+  .ar-lo .h { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .ar-lo .d { color: var(--muted); font-size: 12.5px; margin: 4px 0 8px; }
+  .ar-icons { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ar-icon { width: 32px; height: 32px; object-fit: contain; background: rgba(0,0,0,.25); border-radius: 6px; padding: 2px; }
+  .ar-lv { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; text-transform: capitalize; }
+  .ar-lv b { color: var(--text); }
+  .ar-sup { font-size: 12px; color: var(--faint); margin-top: 6px; }
+  .ar-scs { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
+  .ar-sc { display: grid; grid-template-columns: 22px 1fr auto 90px 64px; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid transparent; background: rgba(0,0,0,.15); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+  .ar-sc:hover { border-color: var(--border); }
+  .ar-sc.on { border-color: var(--gold-dim); background: rgba(224,168,58,.08); }
+  .ar-sc .k { color: var(--muted); font-size: 12px; text-align: right; } .ar-sc .k b { color: var(--text); }
+  .ar-radio { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); }
+  .ar-sc.on .ar-radio { border-color: var(--gold); background: radial-gradient(circle, var(--gold) 45%, transparent 50%); }
+  @media (max-width: 900px) { .ar-ready { grid-template-columns: 1fr; } }
   .hof { max-width: 1180px; margin: 0 auto; padding: 4px 4px 30px; }
   .hof-hero { position: relative; overflow: hidden; border-radius: 14px; padding: 22px 26px; margin-bottom: 18px;
     background: radial-gradient(120% 140% at 0% 0%, rgba(224,168,58,.28), transparent 55%), linear-gradient(135deg, #22190b, #14171c 60%);
@@ -1128,17 +1667,27 @@
       </div>
     </aside>
     <main>
+      <nav class="groups" id="groups">
+        <button class="grp" data-group="map"><img class="tab-icon" src="/map-16.png" alt="">Live map</button>
+        <button class="grp active" data-group="play"><img class="tab-icon" src="/scripts-16.png" alt="">Scripts</button>
+        <button class="grp" data-group="mine"><img class="tab-icon" src="/character-16.png" alt="">My group</button>
+        <button class="grp" data-group="community"><img class="tab-icon" src="/hiscores-16.png" alt="">Community<span class="tab-badge" id="communityBadge" hidden></span></button>
+        <button class="grp" data-group="arena"><span class="tab-icon" style="font-size:14px;line-height:16px">⚔️</span>Bot Arena</button>
+      </nav>
       <nav class="tabs" id="tabs">
-        <button class="tab" data-view="map"><img class="tab-icon" src="/map-16.png" alt="">Live map</button>
-        <button class="tab active" data-view="scripts"><img class="tab-icon" src="/scripts-16.png" alt="">Scripts</button>
-        <button class="tab" data-view="skills"><img class="tab-icon" src="/character-16.png" alt="">Character</button>
-        <button class="tab" data-view="bank"><img class="tab-icon" src="/group-bank-16.png" onerror="this.src='/bank-16.png'" alt="">Group bank <span class="count" id="bankCount"></span></button>
-        <button class="tab" data-view="hiscores"><img class="tab-icon" src="/hiscores-16.png" alt="">Highscores</button>
-        <button class="tab" data-view="timeline"><img class="tab-icon" src="/timeline-16.png" onerror="this.onerror=null;this.src='/hiscores-16.png'" alt="">Timeline</button>
-        <button class="tab" data-view="halloffame"><span class="tab-icon" style="font-size:14px;line-height:16px">🏆</span>Hall of Fame</button>
-        <button class="tab" data-view="output"><img class="tab-icon" src="/output-16.png" alt="">Output</button>
-        <button class="tab" data-view="news" style="margin-left:auto"><img class="tab-icon" src="/output-16.png" alt="">News</button>
-        <button class="tab" data-view="forum"><img class="tab-icon" src="/output-16.png" alt="">Forum</button>
+        <button class="tab" data-group="map" data-view="map"><img class="tab-icon" src="/map-16.png" alt="">Live map</button>
+        <button class="tab active" data-group="play" data-view="scripts"><img class="tab-icon" src="/scripts-16.png" alt="">Scripts</button>
+        <button class="tab" data-group="play" data-view="output"><img class="tab-icon" src="/output-16.png" alt="">Output</button>
+        <button class="tab" data-group="mine" data-view="skills"><img class="tab-icon" src="/character-16.png" alt="">Character</button>
+        <button class="tab" data-group="mine" data-view="bank"><img class="tab-icon" src="/group-bank-16.png" onerror="this.src='/bank-16.png'" alt="">Group bank <span class="count" id="bankCount"></span></button>
+        <button class="tab" data-group="community" data-view="hiscores"><img class="tab-icon" src="/hiscores-16.png" alt="">Highscores</button>
+        <button class="tab" data-group="community" data-view="halloffame"><span class="tab-icon" style="font-size:14px;line-height:16px">🏆</span>Hall of Fame</button>
+        <button class="tab" data-group="community" data-view="timeline"><img class="tab-icon" src="/timeline-16.png" onerror="this.onerror=null;this.src='/hiscores-16.png'" alt="">Timeline</button>
+        <button class="tab" data-group="community" data-view="news"><img class="tab-icon" src="/output-16.png" alt="">News</button>
+        <button class="tab" data-group="community" data-view="forum"><img class="tab-icon" src="/output-16.png" alt="">Forum</button>
+        <button class="tab" data-group="arena" data-view="arena" data-arena="ladder"><img class="tab-icon" src="/ranks/dragon.png" alt="">Ladder</button>
+        <button class="tab" data-group="arena" data-view="arena" data-arena="bot"><span class="tab-icon" style="font-size:13px;line-height:16px">🤖</span>My bots</button>
+        <button class="tab" data-group="arena" data-view="arena" data-arena="tournament"><img class="tab-icon" src="arena/trophy.png" onerror="this.outerHTML='<span class=&quot;tab-icon&quot; style=&quot;font-size:13px;line-height:16px&quot;>🏆</span>'" alt="">Tournament</button>
       </nav>
       <section class="view active" id="view-scripts">
         <div class="toolbar">
@@ -1166,6 +1715,7 @@
         <div id="hiscores"></div>
       </section>
       <section class="view" id="view-halloffame"><div id="halloffame"></div></section>
+      <section class="view" id="view-arena"><div id="arena"></div></section>
       <section class="view" id="view-timeline">
         <div class="toolbar tl-bar"><div class="tl-grp"><span class="tl-lab">View</span><div class="tl-scope" id="tlMode"></div></div><div class="tl-grp"><span class="tl-lab">Who</span><div class="tl-scope" id="tlScope"></div></div><div class="tl-grp" id="tlLineGrp"><span class="tl-lab">Line</span><div class="tl-scope" id="tlLine"></div></div><div class="tl-grp" id="tlByGrp"><span class="tl-lab">Lines</span><div class="tl-scope" id="tlBy"></div></div><div class="tl-grp"><span class="tl-lab">Show</span><div class="tl-types" id="tlTypes"></div></div></div>
         <div id="timeline"></div>
@@ -1360,6 +1910,7 @@ function forumSetUnread(n) {
     b.textContent = n > 9 ? "9+" : String(n); b.hidden = !n;
   }
   const bell = $("forumBellCount"); if (bell) { bell.textContent = n > 9 ? "9+" : String(n); bell.hidden = !n; }
+  const cb = $("communityBadge"); if (cb) { cb.textContent = n > 9 ? "9+" : String(n); cb.hidden = !n; }
 }
 async function forumPollNotes() {
   if (idlePaused) return;   // "Still there?" is up
@@ -2074,6 +2625,42 @@ function tierUpgrade(s, points) {
   return `<button class="qupgrade tier-up" data-unlock="${esc(t.p2p.shopId)}" ${short ? "disabled" : ""}
     title="${esc(tierGives(t, "p2p") + "\n\n" + (short ? `You have ${points} of ${t.p2p.cost} points (1 point per vote).` : `Upgrade for ${t.p2p.cost} points.`))}">Upgrade to P2P (${t.p2p.cost} points)</button>`;
 }
+// The Inferno brain (user-asked 2026-12-16; the same in the hub and on the website): the Inferno card's switch lets the
+// brain trained on the graphics card pick the protection prayer and the target on waves 63-68 (ServerInferno --brain),
+// with the brain the server has and how its runs from wave 63 went against the script's in the last 24 h.
+let infernoUse = false, infernoInfo = null, infernoAt = 0;
+try { infernoUse = localStorage.getItem("infernoBrain") === "1"; } catch (e) { /* no storage */ }
+function isInferno(id) { return /(^|\/)Inferno(\.py)?$/.test(String(id || "")); }
+function infernoSet(on) {
+  infernoUse = !!on;
+  try { localStorage.setItem("infernoBrain", on ? "1" : "0"); } catch (e) { /* no storage */ }
+  renderScripts();
+}
+async function loadInferno() {
+  infernoAt = Date.now();
+  try { infernoInfo = await (await fetch("/api/inferno-brain", { cache: "no-store" })).json(); } catch (e) { infernoInfo = infernoInfo || {}; }
+  renderScripts();
+}
+// What a run of [id] takes along: { brain } for the Inferno (only when the server has a brain).
+function infernoArgs(id) { return isInferno(id) ? { brain: infernoUse && !!(infernoInfo && infernoInfo.brain) } : {}; }
+function infSteps(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? Math.round(n / 1e6) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n || 0); }
+function infernoBlock() {
+  if (Date.now() - infernoAt > 60000) loadInferno();
+  const i = infernoInfo || {}, b = i.brain, st = i.stats || {};
+  const when = b && b.exported ? new Date(b.exported).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+  const line = !infernoInfo ? "Asking the server for its brain…"
+    : i.offline ? "The game server isn't answering."
+    : b ? `Brain from ${esc(when)}, ${infSteps(b.steps)} steps of practice${b.waves ? ` · waves ${b.waves[0]}-${b.waves[1]}` : ""}`
+    : esc(i.brainError || "No brain on the server yet: the script plays alone.");
+  const row = (name, r) => r ? `<tr><td>${name}</td><td>${r.runs}</td><td>${r.cleared63}%</td><td>${r.damage}</td><td>${r.through}</td></tr>`
+    : `<tr><td>${name}</td><td colspan="4" style="text-align:left">no runs from wave 63</td></tr>`;
+  return `<div class="inf-brain">
+    <label title="The brain picks the protection prayer and what to shoot on the waves it was trained on; everything else, and the other waves, stay the script's.">
+      <input type="checkbox" ${infernoUse ? "checked" : ""} ${b ? "" : "disabled"} onchange="infernoSet(this.checked)">Use the Inferno brain on waves ${b && b.waves ? b.waves.join("-") : "63-68"}</label>
+    <div class="line">${line}</div>
+    ${b || st.script || st.brain ? `<table><tr><th>Last 24 h</th><th>runs</th><th>clear 63</th><th>damage</th><th>hits through</th></tr>${row("script", st.script)}${row("brain", st.brain)}</table>` : ""}
+  </div>`;
+}
 // User-requested 2026-12-01: every skill script's Auto / Choose method (the same in the hub and on the website). Auto: the
 // best method for the level; a chosen one goes to the game server with the run. Only the AIO picks methods by itself.
 let methodPick = {};
@@ -2126,6 +2713,8 @@ function methodSelect(s) {
     `<option value="">Auto</option>` + methodOptions(ms, pick) + `</select>`;
 }
 let scriptsHtml = "";
+// Which AI script each character was started with (the Inferno's card shows Running on its brain's card).
+const aiRunning = {};
 function renderScripts() {
   const q = $("search").value.trim().toLowerCase();
   const sel = (data.characters || []).find(c => c.name === selected);
@@ -2151,6 +2740,7 @@ function renderScripts() {
       <div class="head"><div class="badge">${icon}</div><div class="title">${esc(s.display || s.name)}</div>${tierPill(s)}${trialLeft(s)}${s.quester && !running ? `<span class="qtier t-${questerTier()}">${QUESTER_TIER_NAMES[questerTier()]}</span>` : ""}${tag}</div>
       <div class="desc">${esc(s.description || "No description.")}</div>
       ${s.quester ? questerBlock() : ""}
+      ${isInferno(s.id) && s.source === "botscape" && !s.locked ? infernoBlock() : ""}
       ${(s.options || []).length ? `<div class="opts-hint">⚙ ${s.options.length} options: asked when you press Run</div>` : ""}
       <div class="row">
         ${s.comingLater ? `<button class="unlock-btn" disabled title="Not available yet: it comes later"><svg class="lock-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Coming later</button>`
@@ -2177,6 +2767,27 @@ function renderScripts() {
     <button class="btn small" id="ownFolder"><img src="/open-client-16.png" alt="">Open folder</button></div>`;
   html += own.length ? own.map(card).join("") : `<div class="section-empty">${q && ownTotal ? "None of your scripts match."
     : "No scripts of your own yet. Put a .py file in your scripts folder (start from <b>MyFirstScript.py</b>) and it shows up here."}</div>`;
+  // AI scripts (user-asked 2026-12-18: "transfer this script to my scripts tab so I can like select it and run it on my
+  // character ... seperate section like AI scripts"): each Inferno brain trained on this PC (AI Tools > Inferno brain)
+  // runs the Inferno on the character, the brain picking the prayers and targets (uploaded as your account's first).
+  const infernoScript = (data.scripts || []).find(s => isInferno(s.id) && s.source === "botscape");
+  const ai = (data.aiScripts || []).filter(b => !q || ("inferno " + b.name).toLowerCase().includes(q));
+  if ((data.aiScripts || []).length) {
+    const who = shown((data.characters || []).find(c => c.name === selected)) || selected || "";
+    const aiCard = b => {
+      const running = sel && sel.script === "Inferno" && aiRunning[selected] === b.id;
+      return `<div class="script ai-script ${running ? "is-running" : ""}">
+        <div class="head"><div class="badge"><img src="/api/item-icon/21295.png" alt="" onerror="this.src='/scripts-24.png'" style="width:27px;height:24px;image-rendering:pixelated"></div>
+          <div class="title">Inferno · ${esc(b.name)}</div><span class="ar-ver">${arVer(b.steps)}</span> <span class="tag ai">AI</span>${running ? `<span class="tag run">Running</span>` : ""}</div>
+        <div class="desc">Your AI brain plays the Inferno: it picks the protection prayer and what to shoot, the Inferno script does the rest (gear, supplies, moving, the barrage).
+          Trained ${arSteps(b.steps)} steps${b.best ? `, best ${b.best >= 70 ? "the cape" : "wave " + b.best}` : ""}.</div>
+        <div class="row">${running ? `<button class="stop-btn" data-stop="${esc(selected)}"><img src="/stop-16.png" alt="">Stop</button>`
+          : `<button class="run-btn" data-ai-run="${esc(b.id)}" ${infernoScript ? "" : "disabled title=\"The Inferno script isn't installed\""}><img src="/play-16.png" alt="">Run on ${esc(who)}</button>`}</div></div>`;
+    };
+    html += `<div class="section-head"><h3>AI scripts</h3><span class="count">${ai.length}</span>
+      <span class="sub">Your brains trained in AI Tools › Inferno brain: they play with what they learned.</span></div>`;
+    html += ai.length ? ai.map(aiCard).join("") : `<div class="section-empty">None match.</div>`;
+  }
   // User-reported 2026-11-26: the refresh redrew this every few seconds and the AIO Quester's quest list jumped back
   // to the top. Unchanged: nothing is redrawn; changed: the list keeps its scroll (same on the website).
   if (html === scriptsHtml) return;
@@ -2190,6 +2801,14 @@ function renderScripts() {
     const r = await post("vote-buy", { id: el.dataset.unlock });
     if (!r.ok) { alert(r.error || "Couldn't unlock it."); el.disabled = false; }
   });
+  $("scripts").querySelectorAll("[data-ai-run]").forEach(el => el.onclick = async () => {
+    const s = (data.scripts || []).find(x => isInferno(x.id) && x.source === "botscape");
+    if (!s || !selected) return alert(selected ? "The Inferno script isn't installed." : "Pick a character first.");
+    el.disabled = true; el.textContent = "Sending the brain…";
+    const r = await post("run", { character: selected, script: s.id, brain: "mine:" + el.dataset.aiRun });
+    if (r && r.ok) aiRunning[selected] = el.dataset.aiRun;
+    else { el.disabled = false; alert((r && r.error) || "It didn't start."); renderScripts(); }
+  });
   $("scripts").querySelectorAll("[data-run]").forEach(el => el.onclick = () =>
     withOptions(el.dataset.run, () => runScript(selected, el.dataset.run)));
   $("scripts").querySelectorAll("[data-stop]").forEach(el => el.onclick = () => post("stop", { character: el.dataset.stop }));
@@ -2197,7 +2816,7 @@ function renderScripts() {
     const quests = questerChosen(el.dataset.team);
     if (quests && !quests.length) return alert("Choose at least one quest first, or switch to Auto.");
     const method = methodChosen(el.dataset.team);
-    withOptions(el.dataset.team, () => post("run-team", { script: el.dataset.team, ...(quests ? { quests } : {}), method: method || "" }));
+    withOptions(el.dataset.team, () => post("run-team", { script: el.dataset.team, ...(quests ? { quests } : {}), method: method || "", ...infernoArgs(el.dataset.team) }));
   });
   $("scripts").querySelectorAll("[data-script]").forEach(el => el.oncontextmenu = e => {
     e.preventDefault();
@@ -2240,7 +2859,7 @@ function runScript(name, id) {
   } catch (e) {}
   const quests = questerChosen(id);
   if (quests && !quests.length) { alert("Choose at least one quest first, or switch to Auto."); return Promise.resolve({}); }
-  return post("run", { character: name, script: id, ...(quests ? { quests } : {}), method: methodChosen(id) || "" });
+  return post("run", { character: name, script: id, ...(quests ? { quests } : {}), method: methodChosen(id) || "", ...infernoArgs(id) });
 }
 
 // --- right-click menus --------------------------------------------------------------------------
@@ -2413,7 +3032,7 @@ function scriptCardMenu(s) {
     ...chars.map(c => ({ label: shown(c), cls: c.script === s.name ? "running" : "",
       icon: `<span style="width:10px;height:10px;border-radius:50%;background:${colorFor(c.name)}"></span>`,
       kbd: c.script && c.script !== s.name ? c.script : "", run: () => withOptions(s.id, () => runScript(c.name, s.id)) })),
-    { label: "Whole team", icon: `<img src="/family-16.png" alt="">`, cls: "green", run: () => withOptions(s.id, () => post("run-team", { script: s.id })) }];
+    { label: "Whole team", icon: `<img src="/family-16.png" alt="">`, cls: "green", run: () => withOptions(s.id, () => post("run-team", { script: s.id, ...infernoArgs(s.id) })) }];
   if (s.source !== "botscape") {
     // Your own scripts: open them in your editor, or a terminal (with an AI tool) in the scripts folder.
     const editors = data.editors || [];
@@ -2435,7 +3054,7 @@ function scriptCardMenu(s) {
   }
   return items;
 }
-function switchView(name) { document.querySelector(`.tab[data-view="${name}"]`).click(); }
+function switchView(name) { tabFor(name).click(); }
 function followOnMap(name, shownName) {
   const frame = $("mapFrame");
   if (frame.contentWindow) frame.contentWindow.postMessage({ follow: name, shown: shownName || name }, "*");
@@ -3267,7 +3886,7 @@ function renderHallOfFame() {
   const steps = d.dropLadder || [];
   const ladder = steps.slice(0, 10).map(ladderStep).join("");   // the top 10 drops (user-asked 2026-12-12)
   box.innerHTML = `<div class="hof">
-    <div class="hof-hero"><h2>Hall of Fame</h2><div class="sub">The server's firsts and its rarest finds, and the groups that got there first · ${claimed} claimed</div><div class="trophy">🏆</div></div>
+    <div class="hof-hero"><h2>Hall of Fame</h2><div class="sub">The server's firsts and its rarest finds, and the groups that got there first · ${claimed} claimed</div><div class="trophy">${arPic("trophy", "🏆", "big")}</div></div>
     <div class="hof-records">${rec}</div>
     ${sections}
     <h3>Most valuable drops <span class="n">the top ${(d.dropLadder || []).length} of every drop</span></h3>
@@ -3275,6 +3894,1057 @@ function renderHallOfFame() {
   </div>`;
   box.querySelectorAll("[data-hof-player]").forEach(a => a.onclick = () => openJourney(a.dataset.hofPlayer));
 }
+
+// ---------------------------------------------------------------- AI Arena (branch claude/ai-ladder: a preview)
+// Train a PvP brain on this PC (the GPU trainer, tools/ai), upload it, climb a ranked ladder: one fight a match,
+// Glicko-2 MMR, a fixed loadout a season. The training and "My brains" are real; the ladder is sample data for now.
+const arena = { data: null, sub: "ladder", at: 0, trainerUrl: "" };
+try { arena.sub = localStorage.getItem("ui.arenaSub") || "ladder"; } catch (e) { /* no storage */ }
+// A link straight to a part of the Arena: ?arena=bot / train / ladder ("brains" was My bot's old name).
+if (["ladder", "tournament", "bot", "brains", ...Object.keys(window.ADMIN_PAGES || {})].includes(new URLSearchParams(location.search).get("arena"))) arena.sub = new URLSearchParams(location.search).get("arena");
+if (arena.sub === "brains") arena.sub = "bot";
+// The arena's first load: what it's loading and how far it is (user-asked 2026-12-20: "show like more detailed what we
+// are loading... and progress"). Asks [url] every quarter second ({steps, step, took, now, total}); returns stop().
+function arLoading(box, title, url) {
+  box.innerHTML = `<div class="ar-load"><div class="ld-ring"></div><div class="ar-load-t">${title}</div><div class="ar-load-steps"></div></div>`;
+  const draw = pr => {
+    const el = box.querySelector(".ar-load-steps");
+    if (!el || !pr || !pr.steps) return;
+    const n = pr.steps.length, i = Math.min(pr.step, n);
+    el.innerHTML = `<div class="ar-load-bar"><i style="width:${Math.round(100 * i / n)}%"></i></div>
+      <div class="ar-load-head"><span>Step ${Math.min(i + 1, n)} of ${n}</span><span>${(pr.total || 0).toFixed(1)} s</span></div>
+      ${pr.steps.map((t, k) => `<div class="ar-load-row ${k < i ? "done" : k === i ? "now" : ""}"><span class="mk">${k < i ? "✓" : k === i ? "" : "·"}</span>
+        <span>${esc(t)}</span><span class="s">${k < i && pr.took[k] != null ? pr.took[k].toFixed(1) + " s" : k === i ? (pr.now || 0).toFixed(1) + " s" : ""}</span></div>`).join("")}`;
+  };
+  const poll = setInterval(async () => { try { draw(await (await fetch(url, { cache: "no-store" })).json()); } catch (e) { /* the next one */ } }, 250);
+  return () => clearInterval(poll);
+}
+async function loadArena(quiet) {
+  const box = $("arena");
+  // The spectator client started ahead, minimized, so Watch opens at once (the hub does it in the background, once).
+  if (!arena.warmAsked && !(window.ADMIN_PAGES || {})[arena.sub]) {
+    arena.warmAsked = true;
+    fetch("/api/arena-spectator-warm", { method: "POST", body: "{}" }).catch(() => {});
+  }
+  // An AI Tools page (launcher/admin) says its own name while loading, not the Bot Arena's (user-reported 2026-12-20).
+  const own = ((window.ADMIN_PAGES || {})[arena.sub] || {}).title;
+  const stop = !arena.data && !quiet ? arLoading(box, `Opening ${esc(own || "the Bot Arena")}…`, "/api/arena-progress") : null;
+  try {
+    arena.data = await (await fetch("/api/arena", { cache: "no-store" })).json();
+    arena.at = Date.now();
+  } catch (e) { if (stop) stop(); if (!arena.data) { box.innerHTML = `<div class="empty"><h3>${esc(own || "Bot Arena")} unavailable</h3><div>The hub didn't answer.</div></div>`; return; } }
+  if (stop) stop();
+  renderArena();
+}
+function arenaSub(name) {
+  arena.sub = name;
+  document.querySelectorAll('.tab[data-arena]').forEach(t => t.classList.toggle("active", view === "arena" && t.dataset.arena === name));
+  try { localStorage.setItem("ui.arenaSub", name); } catch (e) { /* no storage */ }
+  renderArena();
+}
+function arAgo(min) { return min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`; }
+// An AI bot's version (user-asked 2026-12-14: "DoggyDog700 or whatever the good naming convention would be"): its
+// training in millions of steps, "v2000" for 2.0B. It only grows, and an earlier save keeps its own (v252).
+function arVer(n) { return n == null ? "" : "v" + Math.floor(n / 1e6); }
+function arSteps(n) { return n == null ? "-" : n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(0) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n); }
+const AR_MARK = { Bronze: "B", Iron: "I", Steel: "S", Mithril: "M", Adamant: "A", Rune: "R", Dragon: "🐉" };
+// The tier's icon (launcher/ui/ranks: made with Z-Image, tools/ai/rank_icons.py); the drawn badge if it's missing.
+function arBadge(tier, small) {
+  const hex = `<span class="ar-badge ${small ? "sm" : ""} t-${esc(tier)}">${AR_MARK[tier] || esc(tier).slice(0, 1)}</span>`;
+  // Unranked (placement matches): Iron's icon, faded (user-asked 2026-12-15: "unranked transparent icon of iron").
+  if (!AR_MARK[tier]) return `<img class="ar-rank unranked ${small ? "sm" : ""}" src="/ranks/iron.png" alt="Unranked" title="Unranked: placement matches"
+    onerror="this.outerHTML=this.dataset.hex" data-hex="${esc(hex)}">`;
+  return `<img class="ar-rank ${small ? "sm" : ""}" src="/ranks/${esc(String(tier).toLowerCase())}.png" alt="${esc(tier)}" title="${esc(tier)}"
+    onerror="this.outerHTML=this.dataset.hex" data-hex="${esc(hex)}">`;
+}
+function arPreviewNote(what) { toast(`${what} comes with the ladder server (this is a preview on the claude/ai-ladder branch).`); }
+function renderArena() {
+  const d = arena.data; if (!d) return;
+  const box = $("arena");
+  // The AI training is the host's only (user-asked 2026-12-13); its page is AI Tools > PvP brain (launcher/admin).
+  // The PvP trainer is in AI Tools now (launcher/admin, user-asked 2026-12-20): an old "train" goes there, or My bots.
+  if (arena.sub === "train") arena.sub = (window.ADMIN_PAGES || {}).pvp && d.training ? "pvp" : "bot";
+  // The admin's own pages (launcher/admin, only on the admin's PC): each draws itself, with no arena around it.
+  const page = (window.ADMIN_PAGES || {})[arena.sub];
+  // Keep the trainer's page (an iframe) as it is while it's open: re-rendering would reload it every refresh.
+  if (page && page.keep && page.keep(box)) return;
+  const s = d.season, me = d.me;
+  // Your bots' cards only on the Ladder (My bots lists them; the Tournament has its own, user-asked 2026-12-20).
+  const hero = `<div class="ar-hero" style="${arSeasonBg(s)}">${arHeroTitle(s, d.players)}
+    ${arena.sub !== "ladder" ? "" : arMyBots(me, `<div class="ar-me">${arBadge(me.tier)}<div>
+      <div class="l">${esc(arBotName(d) || me.name)} · ${esc(me.tier)} · ${me.rank ? "#" + me.rank : `placement ${me.placements}/5`}</div>
+      <div class="mmr">${me.mmr} <span class="l">MMR</span></div>
+      <div class="rec"><span class="ar-up">${me.wins} W</span> · <span class="ar-down">${me.losses} L</span> · ±${me.rd} uncertain</div>
+    </div></div>`)}</div>`;
+  const w = d.watch || {};
+  const watchBar = w.on ? `<div class="ar-watch"><span class="ar-live" style="margin:0">${w.status === "fighting" ? "LIVE" : "…"}</span>
+      <span>${w.status === "fighting"
+        ? `Your <b>${esc(w.loadout)}</b> bot is fighting <b>${esc(w.opponent === "random" ? "a random clicker" : w.opponent === "pvp_latest" ? "itself" : "its older self")}</b> on the test server. The game client opens as your bot: its backpack, gear, prayers and spec bar.`
+        : esc(w.status)}</span>
+      <button class="ar-small" id="arWatchStop">Stop watching</button></div>`
+    : w.error ? `<div class="ar-watch err">Couldn't start the fight: ${esc(w.error)}</div>` : "";
+  const banner = d.preview ? `<div class="ar-preview">👀 <span><b>Preview.</b> My bots and their practice fights are real. The ladder, rank and matches are sample data for now.</span></div>`
+    : d.offline != null ? `<div class="ar-preview">⏳ <span><b>The arena's server isn't answering</b> (restarting?)${d.offline >= 0
+      ? `: this is the ladder from ${d.offline < 60 ? d.offline + " s" : Math.round(d.offline / 60) + " min"} ago` : ""}. It comes back by itself.</span></div>` : "";
+  let body = "";
+  if (page) body = page.render(d);
+  else if (arena.sub === "bot") body = arenaBot(d);
+  else if (arena.sub === "tournament") body = d.preview ? `<div class="ar-card ar-empty"><h3>Tournaments</h3><div>Not in the preview.</div></div>` : tnPage(d.tournament, (d.me || {}).bots || []);
+  else body = arenaLadder(d);
+  // The Tournament tab is the bracket, the whole page (user-asked 2026-12-20): no hero over it.
+  box.innerHTML = page ? `<div class="ar">${body}</div>` : `<div class="ar${arena.sub === "tournament" ? " ar-tn" : ""}" style="${arSeasonBg(s)}">${banner}${watchBar}${arena.sub === "tournament" ? "" : hero}${body}</div>`;
+  box.querySelectorAll("[data-ar-sub]").forEach(b => b.onclick = () => arenaSub(b.dataset.arSub));
+  if (page && page.wire) page.wire(box, d);
+  box.querySelectorAll("[data-ar-preview]").forEach(b => b.onclick = () => arPreviewNote(b.dataset.arPreview));
+  box.querySelectorAll("[data-ar-watch]").forEach(b => b.onclick = async () => {
+    const card = b.closest("[data-loadout]");
+    const sel = card && card.querySelector("select");
+    const r = await post("arena-watch", { loadout: (card && card.dataset.loadout) || d.bot.loadout, brain: (card && card.dataset.brain) || d.bot.brain,
+                                          opponent: b.dataset.arWatch || (sel ? sel.value : "random") });
+    if (r && r.ok) toast("Starting the fight: the game client opens when it's ready");   // else post() showed the error
+    loadArena(true);
+  });
+  // The opponent picked on each brain stays picked through the refreshes.
+  box.querySelectorAll("[data-loadout] select").forEach(sel => {
+    const l = sel.closest("[data-loadout]").dataset.loadout;
+    arena.opp = arena.opp || {};
+    if (arena.opp[l]) sel.value = arena.opp[l];
+    sel.onchange = () => { arena.opp[l] = sel.value; };
+  });
+  arenaBotWire(box, d);
+  const fm = box.querySelector("#arFindMatch");
+  if (fm) fm.onclick = async () => {
+    fm.disabled = true; fm.textContent = "⏳ Getting your bot ready…";
+    const r = await post("arena-queue", {});
+    if (r && r.ok) toast("In the queue: when a match is found the game opens to watch it");
+    loadArena(true);
+  };
+  const lq = box.querySelector("#arLeaveQueue");
+  if (lq) lq.onclick = async () => { await post("arena-queue", { leave: true }); loadArena(true); };
+  // The leaderboard's pages.
+  box.querySelectorAll("[data-ar-page]").forEach(b => b.onclick = () => { arena.boardPage = (arena.boardPage || 0) + Number(b.dataset.arPage); renderArena(); });
+  box.querySelectorAll("[data-ar-page-to]").forEach(b => b.onclick = () => { arena.boardPage = Number(b.dataset.arPageTo); renderArena(); });
+  arBoardWire(box, renderArena);
+  tnWire(box, async bots => {
+    const r = await post("arena-tournament-enter", { bots });
+    if (r && r.ok) toast(bots.length ? `Entered ${bots.length} bot${bots.length === 1 ? "" : "s"} in the tournament` : "Your bots are out of the tournament");
+    tnPick = null;
+    loadArena(true);
+  });
+  const cv = box.querySelector("#arCheckVersion");
+  if (cv) cv.onclick = async () => { cv.disabled = true; await post("arena-check-version"); toast("Testing the newest save against the live one…"); setTimeout(() => loadArena(true), 4000); };
+  const ac = box.querySelector("#arActive");
+  if (ac) ac.onclick = async () => {
+    const on = ac.dataset.on === "1";
+    ac.disabled = true; if (on) ac.textContent = "⏳ Getting your bot ready…";
+    const r = await post("arena-active", { active: on });
+    if (r && r.ok) toast(on ? "Active: your bot plays ranked matches by itself" : "Paused: no more ranked matches until you resume");
+    loadArena(true);
+  };
+  const stop = box.querySelector("#arWatchStop");
+  if (stop) stop.onclick = async () => { await post("arena-watch-stop"); loadArena(true); };
+}
+// Active (user-asked 2026-12-15: "set my bot to active so it tries to find matches ... see the match history and
+// mmr gains"): the button, the line saying what it's doing now, and My matches with the MMR over them.
+// Always active (user-asked 2026-12-15: "why theres still this active pause button"): no button; a ready bot plays
+// ranked by itself (the hub and the server make it active), the Active line says what it's doing. Only an account
+// paused before this (by the old Stop) gets Resume.
+function arActiveBtn(me, can, why) {
+  return me.paused && !me.active ? `<button class="ar-btn" id="arActive" data-on="1" ${can ? "" : "disabled"} title="${esc(why)}">▶ Resume ranked</button>` : "";
+}
+// My bots (user-asked 2026-12-15: "1 player can have multiple bots ... show the elo of all of them"): each bot on the
+// ladder as a small card, its tier, version, MMR, W-L and rank, LIVE when it's in a match.
+function arMyBots(me, fallback) {
+  const bots = me.bots || [];
+  if (!bots.length) return fallback;
+  return `<div class="ar-mybots">${bots.map(b => `<div class="ar-mybot ${b.liveMatch != null ? "on" : ""}">${arBadge(b.tier, true)}
+      <div><div class="n"><b>${esc(b.name)}</b> <span class="ar-ver">${arVer(b.steps)}</span>${b.liveMatch != null
+        ? `<button class="ar-onair" data-ar-watch-match="${b.liveMatch}" data-ar-watch-bot="${esc(b.key || "")}" title="Watch it live, and its matches after">LIVE</button>`
+        : `<button class="ar-small ar-watchnext" data-ar-watch-match="" data-ar-watch-bot="${esc(b.key || "")}" title="Wait in the game for its next match, and watch each one after">👁 Watch</button>`}</div>
+      <div class="mmr">${b.mmr} <span class="l">MMR</span></div>
+      <div class="rec"><span class="ar-up">${b.wins}W</span> · <span class="ar-down">${b.losses}L</span> · ${b.placed ? esc(b.tier) + (b.rank ? " #" + b.rank : "") : `placement ${b.placements}/5`}</div></div></div>`).join("")}</div>`;
+}
+function arMatches(matches) {
+  if (!matches.length) return `<div class="ar-owner" style="margin:0">No ranked matches yet: Find a match, or set your bot active.</div>`;
+  // The MMR after each match, oldest first (and before the first), as a line.
+  // One bot's line (the newest match's bot): several bots' MMRs in one line would mislead.
+  const focus = matches[0].bot;
+  const old = [...matches].filter(m => m.bot === focus).reverse();
+  const pts = [old[0].mmr != null ? old[0].mmr - old[0].delta : null, ...old.map(m => m.mmr)].filter(v => v != null);
+  const w = matches.filter(m => m.won).length, l = matches.filter(m => m.won === false).length;
+  const sum = matches.reduce((a, m) => a + (m.delta || 0), 0);
+  let chart = "";
+  if (pts.length > 1) {
+    const lo = Math.min(...pts), hi = Math.max(...pts), span = Math.max(20, hi - lo);
+    const X = i => (4 + i * 292 / (pts.length - 1)).toFixed(1), Y = v => (56 - (v - lo) * 48 / span).toFixed(1);
+    const line = pts.map((v, i) => `${i ? "L" : "M"}${X(i)},${Y(v)}`).join("");
+    const dots = old.map((m, i) => `<circle cx="${X(i + pts.length - old.length)}" cy="${Y(m.mmr)}" r="2.6" class="${m.won ? "w" : m.won === false ? "l" : "d"}"><title>${m.won ? "Win" : m.won === false ? "Loss" : "Draw"} vs ${esc(m.opponent)}: ${m.delta > 0 ? "+" : ""}${m.delta} → ${m.mmr}</title></circle>`).join("");
+    chart = `<svg class="ar-mmr" viewBox="0 0 300 62" preserveAspectRatio="none"><path d="${line}"/>${dots}</svg>
+      <div class="ar-mmr-k"><span>${lo} MMR</span>${focus ? `<span>${esc(focus)}'s MMR</span>` : ""}<span>${hi} MMR</span></div>`;
+  }
+  const head = `<div class="ar-mmr-sum">Last ${matches.length}: <span class="ar-up">${w} W</span> · <span class="ar-down">${l} L</span> ·
+    <b class="${sum >= 0 ? "ar-up" : "ar-down"}">${sum >= 0 ? "+" : ""}${sum} MMR</b></div>`;
+  const rows = arMatchRows(matches);
+  return head + chart + `<div class="ar-matchlist">${rows}</div>`;
+}
+const AR_PROFILE_URL = "/api/arena-bot";
+function tnSide(s, won, lost, dealt, wins) {
+  if (!s) return `<div class="tn-side tbd"><span class="tn-seed"></span><span class="tn-name">waiting</span></div>`;
+  if (s.bye) return `<div class="tn-side tbd"><span class="tn-seed"></span><span class="tn-name">bye</span></div>`;
+  return `<div class="tn-side ${won ? "won" : lost ? "lost" : ""}${s.mine ? " mine" : ""}"><span class="tn-seed">${s.seed ?? ""}</span>
+    <span class="tn-name"><b class="ar-plink" data-tn-stats="${esc(s.key)}" title="${esc(s.bot)} · ${esc(s.owner)}: its tournament statistics">${esc(s.bot)}</b></span>${dealt != null ? `<span class="tn-dmg${wins ? " wins" : ""}" title="${wins ? "fights won" : "damage dealt"}">${dealt}</span>` : ""}</div>`;
+}
+function tnMatch(m, watch, bestOf) {
+  // A series (best of 3 or 5): each side's fights won; a single fight: its damage.
+  const dealt = bestOf > 1 ? (m.score || (m.done && !m.walkover ? null : [null, null]) || [null, null])
+    : m.done && !m.walkover && m.dealt ? m.dealt : [null, null];
+  const aWon = m.done && m.a && m.winner === m.a.key, bWon = m.done && m.b && m.winner === m.b.key;
+  const how = m.playing ? (watch && m.arena != null ? `<button class="ar-onair" data-ar-watch-match="${m.arena}" title="Watch it in the game">LIVE</button>` : `<span class="ar-onair static">LIVE</span>`)
+    : m.how && m.how !== "won" ? `<span class="tn-how">${esc(m.how)}</span>` : m.tries > 1 && !m.done ? `<span class="tn-how">fought ${m.tries}×</span>` : "";
+  // What Find a bot and My bots look for: both sides' names and owners.
+  const who = [m.a, m.b].filter(s => s && !s.bye).map(s => `${s.bot} ${s.owner}`).join(" | ").toLowerCase();
+  const mine = [m.a, m.b].some(s => s && s.mine);
+  return `<div class="tn-match${m.playing ? " live" : ""}${m.done ? " done" : ""}${m.walkover ? " bye" : ""}" data-tn-who="${esc(who)}"${mine ? " data-tn-mine" : ""} title="${esc(m.id)}">
+    ${how ? `<div class="tn-flag">${how}</div>` : ""}${tnSide(m.a, aWon, bWon, dealt[0], bestOf > 1)}${tnSide(m.b, bWon, aWon, dealt[1], bestOf > 1)}</div>`;
+}
+// Tournaments (user-asked 2026-12-19: "a pvp tournament ... double elimination tournament bracket"; 2026-12-20: "support
+// like also 200 players ... nice ui design for it"): each bracket (winners, losers, the grand final) a tree you scroll,
+// its rounds' names on top, lines joining each pair to the match they lead to; Find a bot, My bots, Jump to LIVE and a
+// zoom. Everything is drawn once and switched with classes, so the page's refresh every few seconds keeps what you did
+// (tnView). The same drawing in the monitor, the hub and the website.
+const tnView = { part: null, q: "", mine: false, zoom: 1, scroll: {}, focus: false, tid: null };
+function tnPartName(br) { return { W: "Winners", L: "Losers", GF: "Grand final", all: "All" }[br]; }
+function tnBracket(t, watch) {
+  const ms = t.matches || [];
+  if (tnView.tid !== t.id) Object.assign(tnView, { part: null, scroll: {}, tid: t.id });
+  const bestOf = t.bestOf || 1;
+  const real = m => !m.walkover;
+  const parts = ["W", "L", "GF"].filter(br => ms.some(m => m.bracket === br && (br !== "GF" || real(m))));
+  // Which to show first: All for a small cup, else where the fighting is (a LIVE match, then the earliest one to play).
+  const small = ms.filter(real).length <= 14;
+  const now = ms.find(m => m.playing) || ms.find(m => !m.done && m.a && m.b && !m.a.bye && !m.b.bye);
+  if (!tnView.part || (tnView.part !== "all" && !parts.includes(tnView.part))) tnView.part = small ? "all" : now ? now.bracket : t.status === "done" ? "GF" : "W";
+  const tree = br => {
+    const rounds = [...new Set(ms.filter(m => m.bracket === br).map(m => m.round))].sort((a, b) => a - b);
+    const last = rounds[rounds.length - 1];
+    const lists = rounds.map(r => ms.filter(m => m.bracket === br && m.round === r && (br !== "GF" || real(m)))).filter(l => l.length);
+    const cols = lists.map((list, i) => {
+      const r = list[0].round;
+      const name = br === "GF" ? (r === 1 ? "Grand final" : "Reset") : br === "W" ? (r === last ? "Winners final" : `Round ${r}`) : (r === last ? "Losers final" : `Losers ${r}`);
+      const played = list.filter(m => m.done && real(m)).length, fights = list.filter(real).length, live = list.filter(m => m.playing).length;
+      const next = lists[i + 1];
+      // Two matches lead into one: drawn as a pair with its bracket line; one into one (the losers' drop-in rounds): a line.
+      const join = !next ? "end" : next.length * 2 === list.length ? "pair" : "single";
+      const slot = m => `<div class="tn-slot">${tnMatch(m, watch, bestOf)}</div>`;
+      const body = join === "pair"
+        ? Array.from({ length: list.length / 2 }, (_, k) => `<div class="tn-pair">${slot(list[2 * k])}${slot(list[2 * k + 1])}</div>`).join("")
+        : list.map(m => `<div class="tn-pair one ${join}">${slot(m)}</div>`).join("");
+      return `<div class="tn-col" data-tn-round="${r}"><div class="tn-rname"><b>${name}</b><span>${live ? `<i class="tn-dot"></i>${live} live · ` : ""}${played}/${fights}</span>
+        <i class="tn-rbar"><i style="width:${fights ? Math.round(100 * played / fights) : 0}%"></i></i></div>
+        <div class="tn-list">${body}</div></div>`;
+    }).join("");
+    return `<div class="tn-tree tn-${br}">${cols}</div>`;
+  };
+  const count = br => {
+    const list = ms.filter(m => (br === "all" || m.bracket === br) && real(m));
+    return `${list.filter(m => m.done).length}/${list.length}`;
+  };
+  const lives = ms.filter(m => m.playing).length;
+  const anyMine = ms.some(m => (m.a && m.a.mine) || (m.b && m.b.mine));
+  const segs = (small ? ["all", ...parts] : parts).map(br => `<button class="${tnView.part === br ? "on" : ""}" data-tn-part="${br}">${tnPartName(br)} <span>${count(br)}</span></button>`).join("");
+  const bar = `<div class="tn-bar"><div class="tn-seg">${segs}</div>
+    <input class="tn-find" data-tn-find type="search" placeholder="Find a bot or player…" value="${esc(tnView.q)}">
+    ${anyMine ? `<button class="tn-chip ${tnView.mine ? "on" : ""}" data-tn-mine-btn>★ My bots</button>` : ""}
+    ${lives ? `<button class="tn-chip live" data-tn-live>● Jump to LIVE <span>${lives}</span></button>` : ""}
+    <span class="tn-zoom"><button data-tn-zoom="-1" title="Smaller">−</button><span data-tn-zoomv>${Math.round(tnView.zoom * 100)}%</span><button data-tn-zoom="1" title="Bigger">+</button></span>
+    <span class="tn-found" data-tn-found></span></div>`;
+  const canvases = (small ? ["all", ...parts] : parts).map(br => `<div class="tn-canvas" data-tn-canvas="${br}" ${tnView.part === br ? "" : "hidden"}>${br === "all"
+    ? `<div class="tn-stage">${parts.map(p => `<div class="tn-pblock tn-pb-${p}"><div class="tn-ptitle">${p === "L" ? "Losers bracket <span>one more loss and out</span>" : p === "W" ? "Winners bracket" : "Grand final"}</div>${tree(p)}</div>`).join("")}</div>`
+    : `<div class="tn-stage"><div class="tn-pblock tn-pb-${br}">${tree(br)}</div></div>`}</div>`).join("");
+  return bar + canvases;
+}
+// The bracket's controls (after every drawing): sections, Find a bot, My bots, LIVE, zoom; scroll kept per section.
+function tnBracketWire(root) {
+  const el = root.querySelector(".tn-bracket");
+  if (!el) return;
+  const canvas = () => el.querySelector(`[data-tn-canvas="${tnView.part}"]`);
+  const filter = () => {
+    const q = tnView.q.trim().toLowerCase();
+    let n = 0;
+    el.querySelectorAll(".tn-match").forEach(m => {
+      const hit = (q && m.dataset.tnWho.includes(q)) || (tnView.mine && m.hasAttribute("data-tn-mine"));
+      m.classList.toggle("hit", !!hit);
+      if (hit && canvas() && canvas().contains(m)) n++;
+    });
+    el.classList.toggle("filtering", !!(q || tnView.mine));
+    const f = el.querySelector("[data-tn-found]");
+    if (f) f.textContent = q || tnView.mine ? (n ? `${n} match${n === 1 ? "" : "es"} here` : "none in this section") : "";
+  };
+  const zoom = () => { el.querySelectorAll(".tn-tree").forEach(x => { x.style.zoom = tnView.zoom; }); const v = el.querySelector("[data-tn-zoomv]"); if (v) v.textContent = Math.round(tnView.zoom * 100) + "%"; };
+  // Where the section was scrolled to; the first time, the round being fought.
+  const place = () => {
+    const c = canvas();
+    if (!c) return;
+    const s = tnView.scroll[tnView.part];
+    if (s) { c.scrollLeft = s[0]; c.scrollTop = s[1]; return; }
+    const at = c.querySelector(".tn-match.live") || [...c.querySelectorAll(".tn-match:not(.done)")].find(m => !m.querySelector(".tn-side.tbd"));
+    if (at) {
+      const box = c.getBoundingClientRect(), col = at.closest(".tn-col").getBoundingClientRect(), m = at.getBoundingClientRect();
+      c.scrollLeft += col.left - box.left - 14;
+      c.scrollTop += m.top - box.top - c.clientHeight / 3;
+    }
+  };
+  el.querySelectorAll("[data-tn-canvas]").forEach(c => c.onscroll = () => { tnView.scroll[c.dataset.tnCanvas] = [c.scrollLeft, c.scrollTop]; });
+  el.querySelectorAll("[data-tn-part]").forEach(b => b.onclick = () => {
+    tnView.part = b.dataset.tnPart;
+    el.querySelectorAll("[data-tn-part]").forEach(x => x.classList.toggle("on", x === b));
+    el.querySelectorAll("[data-tn-canvas]").forEach(c => { c.hidden = c.dataset.tnCanvas !== tnView.part; });
+    fit(); zoom(); filter(); place();
+  });
+  const find = el.querySelector("[data-tn-find]");
+  if (find) {
+    find.oninput = () => {
+      tnView.q = find.value; filter();
+      const first = canvas() && canvas().querySelector(".tn-match.hit");
+      if (first && tnView.q.trim()) first.scrollIntoView({ block: "center", inline: "center" });
+    };
+    find.onfocus = () => { tnView.focus = true; };
+    find.onblur = () => { tnView.focus = false; };
+    if (tnView.focus) { find.focus(); find.setSelectionRange(find.value.length, find.value.length); }
+  }
+  const mb = el.querySelector("[data-tn-mine-btn]");
+  if (mb) mb.onclick = () => { tnView.mine = !tnView.mine; mb.classList.toggle("on", tnView.mine); filter(); };
+  const lv = el.querySelector("[data-tn-live]");
+  if (lv) lv.onclick = () => {
+    const live = el.querySelector(".tn-match.live");
+    if (!live) return;
+    const part = live.closest("[data-tn-canvas]").dataset.tnCanvas;
+    if (part !== tnView.part) el.querySelector(`[data-tn-part="${part}"]`).click();
+    live.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+  };
+  el.querySelectorAll("[data-tn-zoom]").forEach(b => b.onclick = () => {
+    tnView.zoomSet = true;
+    tnView.zoom = Math.min(1.6, Math.max(0.4, Math.round((tnView.zoom + 0.1 * Number(b.dataset.tnZoom)) * 10) / 10));
+    zoom();
+  });
+  // Until the zoom is changed by hand: the widest tree fits the canvas (a small cup bigger, a big one smaller).
+  const fit = () => {
+    if (tnView.zoomSet) return;
+    const c = canvas(), trees = c ? [...c.querySelectorAll(".tn-tree")] : [];
+    if (!trees.length || !c.clientWidth) return;
+    // Measured at 100%: the widest tree, and everything's height; the zoom that shows it all (a big cup: its width).
+    trees.forEach(x => { x.style.zoom = 1; });
+    const widest = Math.max(c.scrollWidth - 28, ...trees.map(x => x.scrollWidth)), tall = c.scrollHeight;
+    const byWidth = (c.clientWidth - 32) / widest, byHeight = (c.clientHeight - 16) / tall;
+    // Readable first: fitting its height never goes under 85% (a bigger cup scrolls down instead, from the round on).
+    const z = Math.min(byWidth, Math.max(byHeight, 0.85));
+    tnView.zoom = Math.min(1.6, Math.max(0.45, Math.floor(z * 20) / 20));
+  };
+  fit(); zoom(); filter(); place();
+}
+function tnWhen(s) { return s ? new Date(s * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; }
+// The top of the card: its name, where it stands, the champion and the places once it's over.
+function tnHead(t, compact) {
+  const st = { signup: "taking sign-ups", running: "running", done: "finished", cancelled: "cancelled" }[t.status] || t.status;
+  const n = (t.entries || []).length, owners = new Set((t.entries || []).map(e => e.owner)).size;
+  const left = (t.entries || []).filter(e => !e.out).length;
+  let line = `<span class="tn-status st-${esc(t.status)}">${st}</span> · ${n} bot${n === 1 ? "" : "s"} from ${owners} player${owners === 1 ? "" : "s"}`;
+  if ((t.bestOf || 1) > 1) line += ` · best of ${t.bestOf}`;
+  if (t.status === "signup") line += ` · up to ${t.perPlayer} bots each`;
+  if (t.status === "running") line += ` · ${left} still in · double elimination: two losses and out`;
+  if (t.status === "done") line += ` · ${tnWhen(t.ended)}`;
+  // A finished cup's podium (user-asked 2026-12-20: "nicer medals, nicer format"): the champion in the middle, raised,
+  // with the trophy; 2nd left and 3rd right with their medals (Z-Image, tools/ai/arena_art.py); 4th and on below.
+  const medal = ["trophy", "medal-silver", "medal-bronze"], emoji = ["🏆", "🥈", "🥉"];
+  const at = n => (t.placings || []).find(p => p.place === n);
+  const step = (n, cls) => { const p = at(n); if (!p) return `<div class="tn-step ${cls} empty"></div>`;
+    return `<div class="tn-step ${cls}"><div class="tn-step-pic">${arPic(medal[n - 1], emoji[n - 1], "tn-podium-pic")}</div>
+      ${p.bots.map(b => `<b class="ar-plink" data-ar-profile="${esc(b.key)}">${esc(b.bot)}</b><span class="tn-own">${esc(b.owner)}</span>`).join("")}
+      <div class="tn-block"><span>${n === 1 ? "Champion" : n === 2 ? "2nd" : "3rd"}</span></div></div>`; };
+  const rest = (t.placings || []).filter(p => p.place > 3);
+  // The Tournament tab shows no places over its bracket (user-asked 2026-12-20: "this looks ugly... rather no need that").
+  const places = compact ? ""
+    : t.status === "done" && t.placings ? `<div class="tn-podium">${step(2, "second")}${step(1, "first")}${step(3, "third")}</div>
+    ${rest.length ? `<div class="tn-rest">${rest.map(p => `<span><i>${p.place}.</i> ${p.bots.map(b => `<b class="ar-plink" data-ar-profile="${esc(b.key)}">${esc(b.bot)}</b> <span class="tn-own">${esc(b.owner)}</span>`).join(", ")}</span>`).join("")}</div>` : ""}` : "";
+  const champ = "";
+  // The Tournament tab's title (user-asked 2026-12-20: "this much nicer"): the trophy, the cup's name in gold, its
+  // details as chips (the champion's in gold once it's over).
+  if (compact) {
+    const chip = (x, cls = "") => `<span class="ar-chip ${cls}">${x}</span>`;
+    const won = t.status === "done" && t.champion ? chip(`🏆 <b>${esc(t.champion.bot)}</b> won`, "gold") : "";
+    return `<div class="tn-hero">${arPic("trophy", "🏆", "tn-hero-pic")}<div><h2>${esc(t.name)}</h2><div class="ar-chips">
+      ${chip(st, `st st-${esc(t.status)}`)}${won}${chip(`${n} bot${n === 1 ? "" : "s"} · ${owners} player${owners === 1 ? "" : "s"}`)}
+      ${(t.bestOf || 1) > 1 ? chip(`best of ${t.bestOf}`) : ""}${t.status === "running" ? chip(`${left} still in`) : ""}
+      ${t.status === "done" && t.ended ? chip(esc(tnWhen(t.ended))) : ""}${t.status === "running" ? chip("two losses and out") : ""}</div></div></div>${places}`;
+  }
+  return `<div class="tn-head"><div><div class="tn-title">${arPic("trophy", "🏆")} ${esc(t.name)}</div><div class="tn-line">${line}</div></div></div>${champ}${places}`;
+}
+// A player's sign-up: tick up to [perPlayer] of their bots (ready for this season), then Enter. [tnPick] keeps the
+// ticks while the page is drawn again every few seconds.
+let tnPick = null, tnPickFor = null;
+function tnSignup(t, bots) {
+  const mine = (t.entries || []).filter(e => e.mine).map(e => e.key);
+  if (tnPickFor !== t.id || !tnPick) { tnPick = new Set(mine); tnPickFor = t.id; }
+  const list = (bots || []).filter(b => b.key);
+  if (!list.length) return `<div class="tn-note">You have no bots on the ladder yet: make one in My bots, then enter it here.</div>`;
+  const same = mine.length === tnPick.size && mine.every(k => tnPick.has(k));
+  return `<div class="tn-pick">${list.map(b => `<label class="tn-bot ${tnPick.has(b.key) ? "on" : ""}"><input type="checkbox" data-tn-bot="${esc(b.key)}" ${tnPick.has(b.key) ? "checked" : ""}>
+      ${arBadge(b.tier, true)}<span><b>${esc(b.name)}</b><span class="tn-own">${b.mmr} MMR</span></span></label>`).join("")}</div>
+    <div class="tn-actions"><button class="ar-btn main" id="tnEnter" ${same ? "disabled" : ""}>${same && mine.length ? "✓ Entered" : tnPick.size ? `Enter ${tnPick.size} bot${tnPick.size === 1 ? "" : "s"}` : same ? "Pick your bots" : "Withdraw my bots"}</button>
+      <span class="tn-note">${mine.length ? `Entered: ${mine.length} of ${t.perPlayer}.` : `Pick up to ${t.perPlayer}.`} Seeded by MMR when it starts. Tournament fights don't change MMR.</span></div>`;
+}
+// The arena's medals and trophy (launcher/ui/arena: Z-Image, tools/ai/arena_art.py); the emoji if a picture is missing.
+function arPic(name, emoji, cls = "") {
+  return `<img class="ar-pic ${cls}" src="arena/${name}.png" alt="${emoji}" onerror="const e = document.createElement('span'); e.className = 'ar-pic-emoji ' + this.className; e.textContent = this.alt; this.replaceWith(e)">`;
+}
+// The Ladder's line about a tournament on now (user-asked 2026-12-20: the tournament has its own tab): its name, where
+// it stands, and the way to it. [open]: the button's attributes.
+function tnTeaser(t, open) {
+  if (!t || !["signup", "running"].includes(t.status)) return "";
+  const n = (t.entries || []).length, left = (t.entries || []).filter(e => !e.out).length;
+  const what = t.status === "signup" ? `is taking sign-ups · ${n} bot${n === 1 ? "" : "s"} entered` : `is on · ${left} of ${n} bots still in`;
+  return `<div class="ar-card tn-teaser">${arPic("trophy", "🏆", "mid")}<div><b>${esc(t.name)}</b> <span class="tn-own">${what}</span></div>
+    <button class="ar-btn main" ${open}>${t.status === "signup" ? "Enter your bots" : "See the bracket"}</button></div>`;
+}
+// The Tournament tab: the card, or what's coming.
+function tnPage(t, bots) {
+  // No tournament: just a line saying so (user-asked 2026-12-20: "no need to show this... just a text").
+  return tnCard(t, bots, true) || `<div class="tn-none">No tournament right now.</div>`;
+}
+// The hero's title (user-asked 2026-12-20: "this graphic much nicer"): the trophy, BOT ARENA in gold on one line, and
+// the season as small chips (the season, its loadout, the ground, trainers, when it ends).
+function arHeroTitle(s, players, extra) {
+  const ends = s.ends ? `${s.ended ? "ended" : "ends"} ${new Date(s.ends).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "";
+  const chip = (t, cls = "") => t ? `<span class="ar-chip ${cls}">${t}</span>` : "";
+  return `<div class="ar-title">${arPic("trophy", "⚔️", "ar-title-pic")}<div><h2>Bot Arena</h2>
+    <div class="ar-chips">${chip(`Season ${esc(s.number)} · <b>${esc(s.name)}</b>`, "gold")}${chip(esc(s.ground || ""))}${chip(`${players} trainers`)}${chip(esc(ends))}${extra || ""}</div></div></div>`;
+}
+// The leaderboard's search and pages (user-asked 2026-12-20: "we probably needs pagination and search bar also"): the
+// rows matching the search (a bot's or its owner's name), [per] a page; numbered page buttons around the one open.
+function arBoardRows(d, per) {
+  const q = (arena.boardQ || "").trim().toLowerCase();
+  const list = q ? d.board.filter(r => `${r.brain} ${r.owner}`.toLowerCase().includes(q)) : d.board;
+  const pages = Math.max(1, Math.ceil(list.length / per));
+  arena.boardPage = Math.max(0, Math.min(arena.boardPage || 0, pages - 1));
+  return { list, pages, q };
+}
+function arBoardPager(pages, total, q, myAt, per) {
+  const p = arena.boardPage;
+  const nums = [...new Set([0, p - 2, p - 1, p, p + 1, p + 2, pages - 1])].filter(n => n >= 0 && n < pages).sort((a, b) => a - b);
+  let last = -1;
+  const btns = nums.map(n => { const gap = n - last > 1 ? `<span class="ar-pgap">…</span>` : ""; last = n;
+    return `${gap}<button class="ar-pg ${n === p ? "on" : ""}" data-ar-page-to="${n}">${n + 1}</button>`; }).join("");
+  return `<div class="ar-pager"><span class="ar-owner" style="margin:0">${total} bot${total === 1 ? "" : "s"}${q ? " found" : ""}</span>
+    ${pages > 1 ? `<button class="ar-pg" data-ar-page="-1" ${p ? "" : "disabled"} title="Previous page">‹</button>${btns}<button class="ar-pg" data-ar-page="1" ${p < pages - 1 ? "" : "disabled"} title="Next page">›</button>` : ""}
+    ${myAt >= 0 && !q && pages > 1 ? `<button class="ar-small" data-ar-page-to="${Math.floor(myAt / per)}">★ My bots</button>` : ""}</div>`;
+}
+function arBoardWire(box, redraw) {
+  const f = box.querySelector("[data-ar-find]");
+  if (!f) return;
+  f.oninput = () => { arena.boardQ = f.value; arena.boardPage = 0; arena.boardFocus = true; redraw(); };
+  f.onblur = () => { arena.boardFocus = false; };
+  if (arena.boardFocus) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+}
+// The fights now (user-asked 2026-12-20: "this part needs to be look much nicer"): a card each, the two bots facing
+// each other with their rank, MMR and an HP bar (green, gold, red as it drops), VS between, what kind of fight on top.
+// [watch]: show Watch (the website only for a signed-in viewer).
+function arFightCard(f, watch) {
+  const side = (i, right) => {
+    const r = (f.records || [])[i], hp = (f.hp || [])[i], pct = hp == null ? 0 : Math.max(0, Math.min(100, Math.round(100 * hp / 99)));
+    const col = pct > 50 ? "" : pct > 25 ? " mid" : " low";
+    const tier = r ? (r.placed === false ? "Unranked" : r.tier || "Unranked") : null;
+    const mine = !!(f.mineSides || [])[i];
+    return `<div class="ar-fside${right ? " r" : ""}${mine ? " mine" : ""}">${tier ? arBadge(tier, true) : ""}<div class="who">
+        <b title="${mine ? "Your bot" : ""}">${mine && right ? `${esc(f.b)} <span class="ar-fstar">★</span>` : mine ? `<span class="ar-fstar">★</span> ${esc(f.a)}` : esc(i ? f.b : f.a)}</b><div class="ar-owner" style="margin:0">${r ? `${esc(tier)} · ${r.mmr} MMR${r.placed === false ? ` · placement ${r.placements}/5` : ` · ${r.wins}-${r.losses}`}` : "&nbsp;"}</div>
+        <div class="ar-fhp"><i class="${col}" style="width:${pct}%"></i><span>${hp == null ? "" : hp + " hp"}</span></div></div></div>`;
+  };
+  const kind = f.tourney ? `🏆 ${esc(f.tourney)}` : f.rated ? "Ranked" : "Practice";
+  return `<div class="ar-fcard${f.mine ? " mine" : ""}"><div class="ar-ftop"><span class="ar-fkind">${kind}</span>
+      <span>${f.phase === "fight" ? `tick ${f.ticks}` : "getting ready"}${f.watchers ? ` · 👁 ${f.watchers}` : ""}</span>
+      ${watch ? `<button class="ar-fwatch" data-ar-watch-match="${f.id}" title="Watch this fight in the game"><i></i>Watch</button>` : ""}</div>
+    <div class="ar-fvs">${side(0, false)}<div class="ar-fx">VS</div>${side(1, true)}</div></div>`;
+}
+function arFightsCard(fights, watch, empty) {
+  return `<div class="ar-card" style="margin-bottom:14px"><h3>Fights now <span class="ar-owner">${fights.length || "none"}</span></h3>
+    ${fights.length ? `<div class="ar-fgrid">${fights.map(f => arFightCard(f, watch)).join("")}</div>` : `<div class="ar-owner" style="margin:0">${empty}</div>`}</div>`;
+}
+// The season's own banner (user-asked 2026-12-20: "graphic from like trollheim ... season 1 theme"): arena/season-<its
+// ground>.jpg over the arena's banner (tools/ai/arena_art.py season-<ground>); a season without one shows the banner.
+function arSeasonBg(s) {
+  const g = String((s && s.ground) || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return g ? `--season-bg: url(arena/season-${g}.jpg)` : "";
+}
+// The card on the hub's and the website's Bot Arena page. [bots]: the viewer's bots (null: not signed in).
+function tnCard(t, bots, full) {
+  window.tnLast = t;
+  if (!t || !t.status || t.status === "cancelled") return "";
+  const signup = t.status === "signup" ? (bots ? tnSignup(t, bots) : `<div class="tn-note">Sign in to enter your bots.</div>`)
+    + ((t.entries || []).length ? `<div class="tn-entered">${t.entries.map(e => `<span class="${e.mine ? "mine" : ""}"><b class="ar-plink" data-ar-profile="${esc(e.key)}">${esc(e.bot)}</b> <span class="tn-own">${esc(e.owner)}</span></span>`).join("")}</div>` : "") : "";
+  return `<div class="ar-card tn-card${full && t.status !== "signup" ? " tn-full" : ""}">${tnHead(t, full && t.status !== "signup")}${signup}${t.status !== "signup" ? `<div class="tn-bracket">${tnBracket(t, !!bots)}</div>` : ""}</div>`;
+}
+// A bot's tournament statistics (user-asked 2026-12-20: "pressing here show the tournament statistics"): from the cup's
+// own record of every fight of every series (TournamentStatus.matches[].games): its result, series and fights won,
+// damage, its biggest hit, how it fought (the fight reports added up) and its road through the bracket.
+function tnRoundName(t, m) {
+  const ms = t.matches || [];
+  const last = Math.max(...ms.filter(x => x.bracket === m.bracket).map(x => x.round));
+  return m.bracket === "GF" ? (m.round === 1 ? "Grand final" : "Reset") : m.bracket === "W" ? (m.round === last ? "Winners final" : `Winners round ${m.round}`)
+    : (m.round === last ? "Losers final" : `Losers round ${m.round}`);
+}
+function tnBotStats(t, key) {
+  const e = (t.entries || []).find(x => x.key === key) || {};
+  const mine = (t.matches || []).filter(m => !m.walkover && ((m.a && m.a.key === key) || (m.b && m.b.key === key)))
+    .sort((x, y) => (x.bracket === "GF") - (y.bracket === "GF") || x.round - y.round || (x.bracket === "L") - (y.bracket === "L"));
+  let sw = 0, sl = 0, fw = 0, fl = 0, dealt = 0, took = 0, ticks = 0, fights = 0, maxHit = 0, off = 0, atk = 0;
+  const kinds = { ice: 0, blood: 0, range: 0, melee: 0, spec: 0 };
+  const rows = mine.map(m => {
+    const me = m.a && m.a.key === key ? 0 : 1, them = me ? m.a : m.b;
+    if (m.done) { if (m.winner === key) sw++; else sl++; }
+    const games = (m.games || []).map((g, n) => {
+      const won = g.winner === me, d = (g.dealt || [])[me] || 0, tk = (g.dealt || [])[1 - me] || 0, hp = (g.hp || [])[me];
+      if (won) fw++; else fl++;
+      dealt += d; took += tk; ticks += g.ticks || 0; fights++;
+      const st = (g.stats || [])[me];
+      if (st) {
+        for (const k of Object.keys(kinds)) kinds[k] += st[k] || 0;
+        const n2 = (st.ice || 0) + (st.blood || 0) + (st.range || 0) + (st.melee || 0) + (st.spec || 0);
+        atk += n2; off += n2 - (st.intoPrayer || 0); maxHit = Math.max(maxHit, st.maxHit || 0);
+      }
+      return `<div class="tns-game ${won ? "w" : "l"}"><b>${won ? "W" : "L"}</b><span>Fight ${n + 1}</span><span>dealt <b>${d}</b> · took <b>${tk}</b>${hp != null ? ` · ${hp} hp left` : ""}${g.ticks ? ` · ${Math.round(g.ticks * 0.6)}s` : ""}${g.how && g.how !== "won" ? ` · ${esc(g.how)}` : ""}</span></div>`;
+    }).join("");
+    const sc = m.score ? `${m.score[me]}–${m.score[1 - me]}` : "";
+    const res = m.playing ? `<span class="ar-onair static">LIVE</span>` : !m.done ? `<span class="tns-tag">to play</span>` : m.winner === key ? `<span class="tns-tag w">WIN ${sc}</span>` : `<span class="tns-tag l">LOSS ${sc}</span>`;
+    return `<div class="tns-series"><div class="tns-sh"><span class="tns-round">${esc(tnRoundName(t, m))}</span>
+        <span>vs ${them && !them.bye ? `<b class="tns-link" data-tn-stats="${esc(them.key)}">${esc(them.bot)}</b> <span class="tn-own">${esc(them.owner)}</span>` : "<i>waiting</i>"}</span>${res}</div>${games}</div>`;
+  }).join("");
+  const place = (t.placings || []).find(p => p.bots.some(b => b.key === key));
+  const result = place ? (place.place === 1 ? "🏆 Champion" : place.place === 2 ? "🥈 2nd place" : place.place === 3 ? "🥉 3rd place" : `${place.place}th place`)
+    : e.withdrawn ? "Taken out" : e.out ? "Out: two losses" : t.status === "running" ? `Still in${e.losses ? " · one loss" : ""}` : "";
+  const tiles = [[`${sw}–${sl}`, "series"], [`${fw}–${fl}`, "fights"], [dealt.toLocaleString(), "damage dealt"], [took.toLocaleString(), "damage taken"],
+    [fights ? Math.round(ticks * 0.6 / fights) + "s" : "-", "a fight"], [maxHit || "-", "biggest hit"], [atk ? Math.round(100 * off / atk) + "%" : "-", "off their prayer"]];
+  const total = Object.values(kinds).reduce((a, b) => a + b, 0);
+  const col = { ice: "#5fb3f0", blood: "#e05a52", range: "#3fb96b", melee: "#e0a83a", spec: "#b07cf0" };
+  const mix = total ? `<div class="ar-mix">${Object.entries(kinds).filter(([, v]) => v).map(([k, v]) => `<i style="width:${100 * v / total}%;background:${col[k]}"></i>`).join("")}</div>
+    <div class="ar-mix-l">${Object.entries(kinds).filter(([, v]) => v).map(([k, v]) => `<span><i style="background:${col[k]}"></i>${cap(k)} ${Math.round(100 * v / total)}%</span>`).join("")}</div>` : "";
+  return `<button class="ar-pclose" data-ar-close title="Close">×</button>
+    <div class="tns-head">${arPic(place && place.place <= 3 ? ["trophy", "medal-silver", "medal-bronze"][place.place - 1] : "trophy", "🏆", "tns-pic")}<div>
+      <div class="tns-name">${esc(e.bot || key)} <span class="tn-own">${esc(e.owner || "")}</span></div>
+      <div class="tns-sub">${esc(t.name)}${e.seed ? ` · seed ${e.seed}` : ""}${result ? ` · <b>${result}</b>` : ""}</div></div>
+      <button class="ar-small" data-ar-profile="${esc(key)}">Ladder profile</button></div>
+    <div class="tns-tiles">${tiles.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("")}</div>
+    ${mix ? `<h4>How it fought in the cup</h4>${mix}` : ""}
+    <h4>Its road through the bracket</h4>${rows || `<div class="ar-owner" style="margin:0">No matches yet.</div>`}`;
+}
+function tnOpenStats(key) {
+  const t = window.tnLast;
+  if (!t) return;
+  let box = document.getElementById("tnStats");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "tnStats";
+    box.className = "ar-pov";
+    document.body.appendChild(box);
+    box.addEventListener("click", e => {
+      if (e.target === box || e.target.closest("[data-ar-close]")) { box.remove(); return; }
+      const s = e.target.closest("[data-tn-stats]");
+      if (s) { e.stopPropagation(); tnOpenStats(s.dataset.tnStats); }
+      if (e.target.closest("[data-ar-profile]")) box.remove();   // the ladder profile opens over the page instead
+    });
+  }
+  box.innerHTML = `<div class="ar-pcard tns">${tnBotStats(t, key)}</div>`;
+}
+// A bot's name in the bracket opens its tournament statistics (not its ladder profile: tnSide marks it data-tn-stats).
+document.addEventListener("click", e => {
+  const n = e.target.closest("[data-tn-stats]");
+  if (!n || n.closest("#tnStats")) return;
+  e.preventDefault();
+  tnOpenStats(n.dataset.tnStats);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") { const b = document.getElementById("tnStats"); if (b) b.remove(); } });
+// The ticks and the Enter button; [enter](keys) sends them (the hub's post, the website's api).
+function tnWire(box, enter) {
+  tnBracketWire(box);
+  box.querySelectorAll("[data-tn-bot]").forEach(c => c.onchange = () => {
+    const t = (window.tnLast || {});
+    if (c.checked && tnPick.size >= (t.perPlayer || 5)) { c.checked = false; toast(`At most ${t.perPlayer || 5} bots each`); return; }
+    if (c.checked) tnPick.add(c.dataset.tnBot); else tnPick.delete(c.dataset.tnBot);
+    c.closest(".tn-bot").classList.toggle("on", c.checked);
+    const b = box.querySelector("#tnEnter");
+    if (b) { b.disabled = false; b.textContent = tnPick.size ? `Enter ${tnPick.size} bot${tnPick.size === 1 ? "" : "s"}` : "Withdraw my bots"; }
+  });
+  const b = box.querySelector("#tnEnter");
+  if (b) b.onclick = async () => { b.disabled = true; await enter([...tnPick]); };
+}
+// The fight report (user-asked 2026-12-19, "make the pvp bot arena ladder even better"): what each bot did in a ranked
+// match, side by side: its attacks by kind, how many went off the opponent's prayer, how many of the opponent's its own
+// prayer blocked, the biggest hit, the food and doses used. Matches from before the reports have none.
+const arOpen = new Set();   // the match rows open (the page is drawn again every few seconds)
+function arPct(n, of) { return of ? Math.round(100 * n / of) + "%" : "-"; }
+function arAttacks(s) { return (s.ice || 0) + (s.blood || 0) + (s.range || 0) + (s.melee || 0) + (s.spec || 0); }
+function arReport(st, names) {
+  if (!st || !st[0] || !st[1]) return `<div class="ar-owner" style="margin:0">No fight report: this match was before they were kept.</div>`;
+  const [a, b] = st, na = arAttacks(a), nb = arAttacks(b);
+  // A row: the label in the middle, each side's number, the bigger one marked (none when [neutral]).
+  const row = (label, x, y, xs, ys, tip, neutral) => {
+    const win = neutral || x === y || x == null || y == null ? 0 : x > y ? 1 : -1;
+    return `<div class="ar-rep-row" title="${esc(tip)}"><b class="${win > 0 ? "ar-up" : ""}">${xs ?? x}</b><span>${label}</span><b class="${win < 0 ? "ar-up" : ""}">${ys ?? y}</b></div>`;
+  };
+  const off = s => arAttacks(s) - (s.intoPrayer || 0);
+  return `<div class="ar-rep"><div class="ar-rep-row head"><b>${esc(names[0])}</b><span></span><b>${esc(names[1])}</b></div>
+    ${row("Attacks", na, nb, null, null, "Attacks that went off")}
+    ${row("Ice / Blood", (a.ice || 0) + (a.blood || 0), (b.ice || 0) + (b.blood || 0), `${a.ice || 0} / ${a.blood || 0}`, `${b.ice || 0} / ${b.blood || 0}`, "Ice and Blood Barrages cast")}
+    ${row("Range", a.range || 0, b.range || 0, null, null, "Ranged attacks")}
+    ${row("Melee", a.melee || 0, b.melee || 0, null, null, "Melee hits")}
+    ${row("Specs", a.spec || 0, b.spec || 0, null, null, "Special attacks")}
+    ${row("Off their prayer", na ? off(a) / na : null, nb ? off(b) / nb : null, arPct(off(a), na), arPct(off(b), nb), "Its attacks the opponent's protection prayer didn't block")}
+    ${row("Prayed right", nb ? (b.intoPrayer || 0) / nb : null, na ? (a.intoPrayer || 0) / na : null, arPct(b.intoPrayer || 0, nb), arPct(a.intoPrayer || 0, na), "The opponent's attacks its own protection prayer blocked")}
+    ${row("Biggest hit", a.maxHit || 0, b.maxHit || 0, null, null, "Its biggest hit (a spec's hits added up)")}
+    ${row("Food & doses", a.supplies || 0, b.supplies || 0, null, null, "Food, karambwans and potion doses used", true)}</div>`;
+}
+// An MMR line over matches: [{mmr, change, won, label}], oldest first; the start before the first match too.
+function arMmrChart(pts, focus, tall) {
+  if (!pts.length) return "";
+  const vals = [pts[0].mmr - (pts[0].change || 0), ...pts.map(p => p.mmr)];
+  if (vals.length < 2) return "";
+  const H = tall ? 110 : 62, lo = Math.min(...vals), hi = Math.max(...vals), span = Math.max(20, hi - lo);
+  const X = i => (4 + i * 292 / (vals.length - 1)).toFixed(1), Y = v => (H - 6 - (v - lo) * (H - 14) / span).toFixed(1);
+  const line = vals.map((v, i) => `${i ? "L" : "M"}${X(i)},${Y(v)}`).join("");
+  const dots = pts.length > 80 ? "" : pts.map((p, i) => `<circle cx="${X(i + 1)}" cy="${Y(p.mmr)}" r="2.6" class="${p.won ? "w" : p.won === false ? "l" : "d"}"><title>${p.won ? "Win" : p.won === false ? "Loss" : "Draw"}${p.label ? " vs " + esc(p.label) : ""}: ${p.change > 0 ? "+" : ""}${p.change} → ${p.mmr}</title></circle>`).join("");
+  return `<svg class="ar-mmr" style="height:${H}px" viewBox="0 0 300 ${H}" preserveAspectRatio="none"><path d="${line}"/>${dots}</svg>
+    <div class="ar-mmr-k"><span>${lo} MMR</span>${focus ? `<span>${esc(focus)}'s MMR</span>` : ""}<span>${hi} MMR</span></div>`;
+}
+// Match rows (My matches and a profile's): click one for its fight report; a bot's name opens its profile.
+function arMatchRows(matches, self) {
+  return matches.map(m => {
+    const id = `${m.id}`;
+    return `<details class="ar-mrow" data-ar-mid="${esc(id)}" ${arOpen.has(id) ? "open" : ""}><summary class="ar-match"><div class="ar-wl ${m.won ? "w" : m.won === false ? "l" : ""}">${m.won ? "WIN" : m.won === false ? "LOSS" : "DRAW"}</div>
+      <div><div>${m.bot ? `<b class="ar-plink" data-ar-profile="${esc(m.botKey || "")}">${esc(m.bot)}</b> <span class="bot">vs</span> ` : "vs "}<b class="ar-plink" data-ar-profile="${esc(m.oppKey || "")}">${esc(m.opponent)}</b> <span class="ar-owner">${esc(m.owner)} · ${m.opp_mmr}</span></div>
+      <div class="m">${esc(m.how)} · ${m.ticks} ticks · ${arAgo(m.ago)}${m.stats ? ` · <span class="ar-replink">fight report ▾</span>` : ""}</div></div>
+      <div style="text-align:right"><div class="${m.delta > 0 ? "ar-up" : "ar-down"}" style="font-weight:700">${m.delta > 0 ? "+" : ""}${m.delta}</div>
+      ${m.mmr != null ? `<div class="m">${m.mmr}</div>` : ""}</div></summary>${arReport(m.stats, [m.bot || self || "This bot", m.opponent])}</details>`;
+  }).join("");
+}
+// A bot's profile (user-asked 2026-12-19): any name on the leaderboard or in a match opens it: its card, MMR over the
+// season, how it fights (its fight reports added up), its record against each opponent and its matches.
+async function arOpenProfile(key) {
+  let box = document.getElementById("arProfile");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "arProfile";
+    box.className = "ar-pov";
+    document.body.appendChild(box);
+    box.addEventListener("click", e => { if (e.target === box || e.target.closest("[data-ar-close]")) box.remove(); });
+  }
+  box.innerHTML = `<div class="ar-pcard"><div class="ld"><div class="ld-ring"></div><div>Opening the bot's profile…</div></div></div>`;
+  let p;
+  try { p = await (await fetch(AR_PROFILE_URL + "?key=" + encodeURIComponent(key), { cache: "no-store" })).json(); }
+  catch (e) { p = { error: "The server didn't answer." }; }
+  if (!document.body.contains(box)) return;
+  if (p.error) { box.innerHTML = `<div class="ar-pcard"><button class="ar-pclose" data-ar-close>✕</button><h3>Bot profile</h3><div class="ar-owner" style="margin:0">${esc(p.error)}</div></div>`; return; }
+  const games = p.wins + p.losses + p.draws;
+  const head = `<div class="ar-phead">${arBadge(p.tier)}<div style="min-width:0">
+      <div class="n"><b>${esc(p.name)}</b> <span class="ar-ver">${arVer(p.steps)}</span>${p.deleted ? ` <span class="ar-gone">deleted</span>` : ""}${p.mine ? ` <span class="ar-up" style="font-size:12px">yours</span>` : ""}</div>
+      <div class="ar-owner" style="margin:0">${esc(p.owner)} · ${p.placed ? esc(p.tier) + (p.rank ? " · #" + p.rank : "") : `placement ${p.placements}/5`}</div></div>
+    <div class="ar-pnums"><div><b>${p.mmr}</b><span>MMR</span></div><div><b>${p.best}</b><span>best</span></div>
+      <div><b><span class="ar-up">${p.wins}</span>-<span class="ar-down">${p.losses}</span>${p.draws ? "-" + p.draws : ""}</b><span>W-L${p.draws ? "-D" : ""}</span></div>
+      <div><b>${arPct(p.wins, games)}</b><span>wins</span></div>
+      <div><b class="${p.streak > 0 ? "ar-up" : p.streak < 0 ? "ar-down" : ""}">${p.streak > 0 ? "W" + p.streak : p.streak < 0 ? "L" + -p.streak : "-"}</b><span>streak</span></div></div></div>`;
+  const chart = arMmrChart(p.series.map(s => ({ mmr: s.mmr, change: s.change, won: s.won })), p.name, true);
+  // How it fights: the attack mix as one bar, and the prayer and damage numbers.
+  const st = p.style;
+  let style = `<div class="ar-owner" style="margin:0">No fight reports yet: they start with its next match.</div>`;
+  if (st) {
+    const kinds = [["ice", "Ice", "#5fb3f0"], ["blood", "Blood", "#e05a52"], ["range", "Range", "#3fb96b"], ["melee", "Melee", "#e0a83a"], ["spec", "Spec", "#b48cf2"]];
+    const all = kinds.reduce((n, k) => n + (st.attacks[k[0]] || 0), 0) || 1;
+    const bar = kinds.map(([k, , c]) => st.attacks[k] ? `<i style="width:${100 * st.attacks[k] / all}%;background:${c}"></i>` : "").join("");
+    const key = kinds.map(([k, n, c]) => `<span><i style="background:${c}"></i>${n} ${arPct(st.attacks[k] || 0, all)}</span>`).join("");
+    const tile = (v, l, tip) => `<div title="${esc(tip)}"><b>${v}</b><span>${l}</span></div>`;
+    style = `<div class="ar-mix">${bar}</div><div class="ar-mixkey">${key}</div><div class="ar-pnums tiles">
+      ${tile(arPct(st.ownAttacks - st.intoPrayer, st.ownAttacks), "off their prayer", "Its attacks the opponent's protection prayer didn't block")}
+      ${tile(arPct(st.prayerBlocked, st.theirAttacks), "prayed right", "The opponents' attacks its own protection prayer blocked")}
+      ${tile(p.avgDealt, "dealt a fight", "Damage dealt in an average match")}
+      ${tile(p.avgTaken, "taken a fight", "Damage taken in an average match")}
+      ${tile(Math.round(p.avgTicks * 0.6) + "s", "a fight", "How long an average match lasts")}
+      ${tile(st.maxHit, "biggest hit", "Its biggest hit this season (a spec's hits added up)")}
+      ${tile((st.supplies / st.fights).toFixed(1), "food & doses", "Food, karambwans and potion doses used in an average match")}</div>
+      <div class="ar-owner" style="margin:6px 0 0">From its last ${st.fights} match${st.fights === 1 ? "" : "es"} with a fight report.</div>`;
+  }
+  const vs = p.vs.length ? `<table class="ar-table"><tr><th>Opponent</th><th class="num">W-L</th><th class="num">MMR</th></tr>${p.vs.map(v => `<tr>
+      <td><b class="ar-plink" data-ar-profile="${esc(v.key)}">${esc(v.name)}</b><span class="ar-owner">${esc(v.owner)}</span></td>
+      <td class="num"><span class="ar-up">${v.wins}</span>-<span class="ar-down">${v.losses}</span>${v.draws ? "-" + v.draws : ""}</td>
+      <td class="num ${v.change >= 0 ? "ar-up" : "ar-down"}">${v.change >= 0 ? "+" : ""}${v.change}</td></tr>`).join("")}</table>`
+    : `<div class="ar-owner" style="margin:0">No matches yet.</div>`;
+  box.innerHTML = `<div class="ar-pcard"><button class="ar-pclose" data-ar-close title="Close">✕</button>${head}
+    ${chart ? `<h4>MMR this season</h4>${chart}` : ""}
+    <h4>How it fights</h4>${style}
+    <div class="ar-pcols"><div><h4>Head to head</h4>${vs}</div>
+      <div><h4>Matches</h4>${p.matches.length ? `<div class="ar-matchlist">${arMatchRows(p.matches, p.name)}</div>` : `<div class="ar-owner" style="margin:0">No matches yet.</div>`}</div></div></div>`;
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-ar-profile]");
+  if (!t || !t.dataset.arProfile) return;
+  e.preventDefault();   // a name in a match row opens the profile, not the row's report
+  e.stopPropagation();
+  arOpenProfile(t.dataset.arProfile);
+}, true);
+document.addEventListener("toggle", e => {
+  const d = e.target;
+  if (!d.matches || !d.matches("details.ar-mrow")) return;
+  if (d.open) arOpen.add(d.dataset.arMid); else arOpen.delete(d.dataset.arMid);
+}, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") { const b = document.getElementById("arProfile"); if (b) b.remove(); } });
+// The Live version card (user-asked 2026-12-15: "show visually what version is active and automatically update the
+// latest version when you get a better version out"): the version playing ranked matches, and each newer save tested
+// against it (it goes live only when it beats it).
+function arLiveCard(d) {
+  const f = d.follow, me = d.me;
+  if (!f || d.preview) return "";
+  const when = t => new Date(t * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+  const pct = x => Math.round(x * 100) + "%";
+  const liveSteps = me.brainSteps != null ? me.brainSteps : ((f.versions || []).find(v => v.live) || {}).steps;
+  const what = v => v.why === "better" ? `beat ${arVer(v.vs)}: won ${pct(v.score)}` : v.why === "not better" ? `vs ${arVer(v.vs)}: won ${pct(v.score)}, not enough`
+    : v.why === "set active" ? "set active" : v.why === "first" ? "first upload" : "picked in My bots";
+  const row = v => `<div class="ar-ver-row ${v.live ? "up" : "kept"}"><span class="ar-ver">${arVer(v.steps)}</span>
+      <span>${what(v)}</span><span class="ar-owner" style="margin:0">${v.live ? "went live" : `kept ${arVer(v.vs)}`} · ${when(v.at)}</span></div>`;
+  const vs = f.versions || [];
+  const rows = vs.slice(0, 5).map(row).join("") + (vs.length > 5 ? `<details class="ar-ver-more" ${arena.verOpen ? "open" : ""}
+      ontoggle="arena.verOpen = this.open"><summary>Show all ${vs.length}</summary>${vs.slice(5).map(row).join("")}</details>` : "");
+  const testing = f.testing ? `<div class="ar-activebar" style="margin:8px 0">⏳ Testing <b>${arVer(f.testing.steps)}</b> against the live
+      <b>${arVer(f.testing.vs)}</b>: ${f.fights.toLocaleString()} fights in the simulator…</div>` : "";
+  const how = !f.follows ? "It plays the save picked in My bots. Pick its newest save there to update by itself."
+    : !me.active ? "Set it active to play ranked matches: newer saves then go live by themselves when they're better."
+    : `Every ${Math.round(f.every / 1e6)}M steps trained, the newest save (now ${arVer(f.newest)}) fights the live version
+       ${f.fights.toLocaleString()} times in the simulator, and goes live if it wins ${pct(f.needs)} or more. Needs the hub open.`;
+  return `<div class="ar-card"><h3>🟢 Live version</h3>
+    <div class="ar-live-ver"><span class="ar-ver big">${liveSteps != null ? arVer(liveSteps) : "-"}</span>
+      <div><b>${esc(f.bot)}</b><div class="ar-owner" style="margin:0">${me.active ? "active: playing ranked matches" : "not active"}</div></div>
+      ${f.follows && me.active && !f.testing ? `<button class="ar-small" id="arCheckVersion" title="Test the newest save against the live one now">🔍 Check now</button>` : ""}</div>
+    <div class="ar-owner" style="margin:8px 0">${how}</div>
+    ${f.error ? `<div class="ar-down" style="font-size:12px;margin-bottom:6px">${esc(f.error)}</div>` : ""}${testing}
+    ${rows || `<div class="ar-owner" style="margin:0">No versions yet: set it active to upload the first.</div>`}</div>`;
+}
+function arenaLadder(d) {
+  const me = d.me;
+  // Find a match (user-asked 2026-12-14): the real queue; queued, how long and Leave queue. The sample only says what it does.
+  const queued = me.queued;
+  const find = d.preview ? `<button class="ar-btn main" data-ar-preview="Finding a match">⚔️ Find a match</button>`
+    : queued ? `<button class="ar-btn main" id="arLeaveQueue" title="Leave the ranked queue">⏳ Finding a match${me.queuedFor != null ? ` · ${Math.floor(me.queuedFor / 60)}:${String(me.queuedFor % 60).padStart(2, "0")}` : ""} · Leave</button>`
+    : `<button class="ar-btn main" id="arFindMatch" title="Ranked: your bot against another player's, near your MMR. You watch it in the game.">⚔️ Find a match</button>`;
+  const activeBtn = d.preview ? "" : arActiveBtn(me, true, "Your bot keeps finding ranked matches by itself");
+  // Only with a bot of yours active (user-asked 2026-12-15: no Watch it live without an active bot).
+  const myFight = me.active ? (d.liveFights || []).find(f => f.mine && f.rated) : null;
+  // No Watch it live button (user-asked 2026-12-15): your bots' and the leaderboard's LIVE badges take you in.
+  void myFight;
+  // No Watch them fight / My bots / Train my bot buttons here (user-asked 2026-12-20: "they exist in top"): the tabs.
+  // No Find a match (user-asked 2026-12-20): bots play ranked by themselves.
+  const btns = `${activeBtn}`.trim();
+  const actions = (btns ? `<div class="ar-actions">${btns}</div>` : "");
+  const total = Object.values(d.spread).reduce((a, b) => a + b, 0) || 1;
+  const tiers = `<div class="ar-tiers">${d.tiers.map(t => `<div class="ar-tier t-${esc(t.name)} ${t.name === me.tier ? "mine" : ""}">${arBadge(t.name, true)}
+      <div><div class="n">${esc(t.name)}</div><div class="f">${t.from ? t.from + "+" : "start"} · ${(p => p > 0 && p < 1 ? "<1" : Math.round(p))(100 * (d.spread[t.name] || 0) / total)}%</div></div></div>`).join("")}</div>`;
+  // Pages of 20 (user-asked 2026-12-15: "pagination if we need in future"); your bots marked (a coloured row).
+  const per = 15, { list: shownBoard, pages, q: boardQ } = arBoardRows(d, per);
+  const myAt = d.board.findIndex(r => r.mine);
+  const rows = shownBoard.slice(arena.boardPage * per, (arena.boardPage + 1) * per).map(r => `<tr class="${r.rank <= 3 ? "top" + r.rank : ""}${r.mine ? " mine" : ""}${r.deleted ? " gone" : ""}">
+      <td class="rk">${r.rank}</td><td>${arBadge(r.tier, true)}</td>
+      <td><span class="ar-brain ar-plink" data-ar-profile="${esc(r.key || r.owner)}" title="Its profile">${esc(r.brain)}</span><span class="ar-owner">${esc(r.owner)}</span>${r.deleted ? `<span class="ar-gone" title="Its owner deleted it: it plays no more. Its record stays.">deleted</span>`
+        : r.liveMatch != null ? `<button class="ar-onair" data-ar-watch-match="${r.liveMatch}" data-ar-watch-bot="${esc(r.key || "")}" title="Watch it live, and its matches after">LIVE</button>` : ""}</td>
+      <td class="num"><b>${r.mmr}</b></td><td class="num">${r.wins}-${r.losses}</td>
+      <td class="num">${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>
+      <td class="num ${r.streak > 0 ? "ar-up" : r.streak < 0 ? "ar-down" : ""}">${r.streak > 0 ? "W" + r.streak : r.streak < 0 ? "L" + -r.streak : "-"}</td>
+</tr>`).join("");
+  const pager = arBoardPager(pages, shownBoard.length, boardQ, myAt, per);
+  const board = `<div class="ar-card"><div class="ar-board-h"><h3>${arPic("trophy", "🏆")} Leaderboard</h3>
+      <input class="ar-find" data-ar-find type="search" placeholder="Find a bot or player…" value="${esc(arena.boardQ || "")}"></div>${d.board.length ? "" : `<div class="ar-owner" style="margin:0 0 8px">Nobody has finished their 5 placement matches yet.</div>`}
+      ${boardQ && !shownBoard.length ? `<div class="ar-owner" style="margin:0 0 8px">No bot or player called “${esc(boardQ)}”.</div>` : ""}<table class="ar-table">
+      <tr><th>#</th><th></th><th>Brain</th><th class="num">MMR</th><th class="num">W-L</th><th class="num">Win</th><th class="num">Streak</th></tr>${rows}</table>${pager}</div>`;
+  const live = d.live.map(f => `<div class="ar-fight"><div class="vs">
+      <div><b>${esc(f.a)}</b><div class="ar-owner" style="margin:0">${esc(f.a_owner)}</div><div class="ar-hp"><i style="width:${f.hp[0]}%"></i></div></div>
+      <div class="x">VS</div>
+      <div class="r"><b>${esc(f.b)}</b><div class="ar-owner" style="margin:0">${esc(f.b_owner)}</div><div class="ar-hp"><i style="width:${f.hp[1]}%"></i></div></div></div>
+      <div class="foot"><span>tick ${f.tick}</span><button class="ar-small" data-ar-preview="Watching a live match">👁 Watch in game</button></div></div>`).join("");
+  return `${actions}${tiers}${d.preview ? "" : tnTeaser(d.tournament, `data-ar-sub="tournament"`)}<div class="ar-cols"><div>${board}</div><div>
+      ${arenaFightsNow(d)}
+      <div class="ar-card"><h3>My matches</h3>${arMatches(d.matches)}</div></div></div>`;
+}
+function arIcon(item) { return `<img class="ar-icon" src="/ai-icons/${encodeURIComponent(item)}.png" alt="" title="${esc(item)}" onerror="this.remove()">`; }
+function arenaBot(d) {
+  const bot = d.bot, lo = d.loadouts.find(l => l.id === bot.loadout);
+  const bots = arBots(d);
+  const script = bots.find(x => x.id === bot.script) || bots[0];
+  const fight = d.fight || {};
+  const when = t => new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const step = (n, title, done, sub, inner) => `<div class="ar-step ${done ? "done" : ""}">
+      <div class="ar-step-h"><span class="ar-step-n">${done ? "✓" : n}</span><div><b>${title}</b><div class="ar-step-sub">${sub}</div></div></div>${inner}</div>`;
+  // The bot's name is its script's (user-asked 2026-12-13: "script name is the bots name"; right-click > Rename).
+  const nameOf = x => !x ? "Your bot" : x.mine ? x.name.slice(0, 12) : "Arena Bot";
+  const isAi = !!(script && script.ai);
+  // The season's loadout only, shown, not chosen: the arena's admin sets it per season (user-asked 2026-12-15).
+  // The loadout as the game shows it (user-asked 2026-12-20: "like its in the osrs themed equipment skills etc."):
+  // the worn equipment, the 28-slot backpack and the skills, in the Character page's stone panels.
+  const LV = ["attack", "strength", "defence", "hitpoints", "ranged", "magic", "prayer"];
+  const osKit = l => !l.worn ? "" : `<div class="ar-kit">
+      <div class="panel opanel oldstone"><div class="panel-title">Worn equipment<span>${esc(cap(l.start || ""))} start</span></div><div class="ob"><div class="worn">${
+        WORN.flat().map(slot => slot === null ? `<div></div>` : itemSlot(l.worn[slot] ? { name: l.worn[slot], count: slot === 13 && l.ammoCount ? l.ammoCount : 1, id: (l.ids || {})[l.worn[slot]] } : null,
+          `<img class="ph" src="${wikiFile(SLOT_NAMES[slot] + " slot")}" alt="" title="${SLOT_NAMES[slot]}" onerror="this.remove()">`)).join("")}</div></div></div>
+      <div class="panel opanel oldstone"><div class="panel-title">Inventory<span>${l.inv.length}/28</span></div><div class="ob"><div class="inv">${
+        Array.from({ length: 28 }, (_, i) => itemSlot(l.inv[i] ? { name: l.inv[i][0], count: l.inv[i][1], id: (l.ids || {})[l.inv[i][0]] } : null)).join("")}</div></div></div>
+      <div class="panel opanel oldstone"><div class="panel-title">Skills<span>${l.spellbook ? esc(cap(l.spellbook)) + " spellbook" : ""}</span></div><div class="ob"><div class="skills ar-kit-skills">${
+        LV.filter(k => l.levels[k] != null).map(k => `<div class="skill" title="${cap(k)} ${l.levels[k]}"><img src="${skillIcon(k)}" alt="">
+          <div class="olvl"><b>${l.levels[k]}</b><i>${l.levels[k]}</i></div><div>${cap(k)}</div><div class="lvl">${l.levels[k]}</div></div>`).join("")}</div></div></div></div>`;
+  const loadouts = d.loadouts.map(l => l.worn ? `<div class="ar-lo on ar-lo-os">
+      <div class="h"><b>${esc(l.title)}</b>${l.season ? `<span class="ar-tag">Season ${d.season.number} · ranked</span>` : ""}</div>
+      <div class="d">${esc(l.detail)}</div>${osKit(l)}</div>` : `<div class="ar-lo on">
+      <div class="h"><b>${esc(l.title)}</b>${l.season ? `<span class="ar-tag">Season ${d.season.number} · ranked</span>` : `<span class="ar-owner">practice only</span>`}</div>
+      <div class="d">${esc(l.detail)}</div>
+      <div class="ar-icons">${l.weapons.map(arIcon).join("")}</div>
+      <div class="ar-lv">${Object.entries(l.levels).map(([k, v]) => `<span>${esc(k.slice(0, 3))} <b>${v}</b></span>`).join("")}${l.spellbook ? `<span>${esc(l.spellbook)}s</span>` : ""}</div>
+      <div class="ar-sup">${l.supplies.map(esc).join(" · ")}</div></div>`).join("");
+  const loStep = step(2, "The season's loadout", !!lo, "The gear, levels and supplies every bot fights with this season, set by the arena. It changes with the season.",
+    `<div class="ar-los">${loadouts || `<div class="ar-empty">No loadouts here.</div>`}</div>`);
+  // 3. The fight script: the example, or the player's own copies (.py in their scripts folder, using sdk/arena.py).
+  const rows = bots.map(x => `<button class="ar-sc ${script && x.id === script.id ? "on" : ""}" data-ar-script="${esc(x.id)}"
+      ${x.mine ? `data-ar-rename="${x.ai ? "brain" : "script"}" data-ar-rename-id="${esc(x.ai ? x.brainId : x.id)}" data-ar-rename-name="${esc(x.ai ? x.brainName : x.name)}" title="Right-click: ${x.ai ? "train, " : "open, "}rename (the name is the bot's name) or delete"`
+        : `data-ar-rename="example" data-ar-rename-id="example" data-ar-rename-name="${esc(x.name)}" title="Right-click: open it, or make your own from it"`}>
+      <span class="ar-radio"></span><span class="n"><b>${esc(x.name)}</b>${x.ai ? `<span class="ar-ver">${arVer(x.steps)}</span> <span class="ar-tag ar-ai">AI</span>` : ""}
+        <span class="ar-owner">${x.ai ? "AI bot: it learned to fight by itself" : x.mine ? "your script" : "the example: ＋ New bot starts from it"}${x.ai ? arBrainSize(x.bytes, d.maxBrainBytes) : ""}</span></span>
+      <span class="ar-more" data-ar-more title="${x.mine ? "Open, rename or delete" : "Open, or make your own"}">⋯</span>
+      <span class="k">${x.ai ? `trained <b>${arSteps(x.steps)}</b>` : x.mine ? "yours" : "example"}</span><span class="k">${x.saved ? when(x.saved) : ""}</span></button>`).join("");
+  const running = !isAi && fight.running && fight.script === (script && script.id);
+  const log = (fight.log || []).length ? `<pre class="ar-log">${fight.log.map(esc).join("\n")}</pre>` : "";
+  // An AI bot training now (+ New AI bot): its progress and Stop.
+  const tr = d.aiTraining;
+  const trainCard = tr ? `<div class="ar-trainbar"><span class="ar-live" style="margin:0">TRAINING</span>
+      <b>${esc(tr.brain || "Unnamed brain")}</b>
+      <div class="ar-trainprog"><i style="width:${tr.target ? Math.min(100, Math.round(100 * (tr.steps || 0) / tr.target)) : 0}%"></i></div>
+      <span class="ar-owner">${arSteps(tr.steps || 0)} / ${arSteps(tr.target)} steps${tr.score != null ? ` · beats its older saves ${Math.round(100 * tr.score)}%` : ""}</span>
+      <button class="ar-small" id="arAiStop">■ Stop (saves it)</button></div>` : "";
+  // At most maxBots of yours (scripts and AI bots together; the ladder's limit): the count in the title, + New bot off at it.
+  const maxBots = d.maxBots || 5, myCount = bots.filter(x => x.mine).length, full = myCount >= maxBots;
+  const scStep = step(1, `Your bots <span class="ar-botcount ${full ? "full" : ""}" title="Scripts and AI bots together: the ladder plays at most ${maxBots} of yours">${myCount} / ${maxBots}</span>`, !!script,
+    `A scripted bot is a Python script on this PC that decides every tick${d.training ? "; an AI bot learned to fight by itself" : ""}.
+     Its name is your bot's name in the game: right-click one to open, rename or delete it. You can have up to ${maxBots} bots.`,
+    `${trainCard}<div class="ar-scs">${rows}</div>
+      <div class="btns" style="margin-top:10px">
+        <button class="ar-btn main" id="arNewBot" style="padding:6px 12px;font-size:13px" ${full ? `disabled title="You have ${maxBots} bots, the most you can have: delete one (right-click it) to make another"` : ""}>＋ New bot</button>
+        ${full ? `<span class="ar-owner" style="margin:0">${maxBots} bots is the most: delete one to make another.</span>` : ""}
+        ${isAi ? "" : (d.editors || []).slice().sort((a, b) => (b.id === d.editor) - (a.id === d.editor)).map((e, i) =>
+          `<button class="ar-small ${i === 0 ? "ar-edit-main" : ""}" data-ar-edit="${esc(e.id)}" title="${script && script.mine ? "" : "Makes your own copy first, then opens it"}">✎ Open in ${esc(e.name)}</button>`).join("")}
+        ${isAi ? `<span class="ar-owner">The server fights it with its brain: nothing runs on this PC.</span>`
+          : running ? `<button class="ar-small" id="arScriptStop">■ Stop the script</button>` : `<button class="ar-small" id="arScriptStart">▶ Start the script</button>`}
+        ${isAi ? "" : `<span class="ar-owner">${running ? `<span class="ar-live" style="margin:0">RUNNING</span>` : "not running"}</span>`}
+      </div>${isAi ? "" : log}
+      <div class="ar-steps">Your script gets <b>f.me</b> and <b>f.them</b> (hitpoints, prayer, spec, the style in hand, their protection prayer, frozen) and says
+        <b>f.attack("range")</b>, <b>f.pray_against(f.them.style)</b>, <b>f.eat()</b>… Everything is listed at the top of <b>sdk/arena.py</b>.</div>`);
+  // (The "AI brain" card with every save and its own watch row is gone, user-asked 2026-12-15 "do we need this
+  // menu anymore?": the bots list above picks AI bots, the ladder plays each bot's newest better save, Watch them
+  // fight and Train my bot do the rest.)
+  const brainStep = "";
+  // No "Your bots / VS / practice opponent / Watch them fight" block (user-asked 2026-12-20: "we probably dont need
+  // this block anymore"): your bots are listed (right-click: open the script, rename, delete) in Your bots below.
+  const summary = fight.message ? `<div class="ar-preview">${esc(fight.message)}</div>` : "";
+  // The order (user-asked 2026-12-20: "make it much nicer this page"): who fights, your bots and their scripts, the
+  // fights now, the season's loadout last.
+  // No Live version card (user-asked 2026-12-20, off the Ladder and My bots): the hub still tests newer saves and
+  // uploads the better ones by itself (arena_follow_latest).
+  return `${summary}<div class="ar-steps3">${scStep}${brainStep}</div>${arenaFightsNow(d)}<div class="ar-steps3">${loStep}</div>`;
+}
+// The fights running now, each with Watch (user-asked 2026-12-13: "UI where I can click to go see active fights").
+function arenaFightsNow(d) {
+  return arFightsCard(d.liveFights || [], true, "No fights right now.");
+}
+// The bot's name: its fight script's (the example's bots are Arena Bot).
+function arBotName(d) {
+  const x = arBots(d).find(s => s.id === d.bot.script);
+  return x ? (x.mine ? x.name.slice(0, 12) : "Arena Bot") : "";
+}
+// Every bot to pick: the example, your scripted bots, and (where the AI training is) your AI bots of this loadout,
+// each as its newest brain ("ai/<folder>:pvp_latest").
+function arBots(d) {
+  const scripts = (d.fightScripts || []).map(x => ({ ...x }));
+  const ai = d.training ? (d.brains || []).filter(b => b.loadout === d.bot.loadout).map(b => ({
+    id: `ai/${b.folder}:pvp_latest`, ai: true, mine: true, name: b.name || "Unnamed brain", brainName: b.name,
+    brainId: `${b.folder}:pvp_latest`, steps: b.steps, saved: b.saved, bytes: b.bytes })) : [];
+  return scripts.concat(ai);
+}
+// A brain's size as uploaded against the server's limit (user-asked 2026-12-16: "like 6mb/max allowed"; the limit is
+// set in the monitor's AI Arena page). Red when it's over: the server would refuse it.
+function arMB(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+function arBrainSize(bytes, max) {
+  if (bytes == null) return ` · <span title="Shown once it has been uploaded">size after its first upload</span>`;
+  const over = max && bytes > max;
+  return ` · <span class="${over ? "ar-down" : ""}" title="${over ? "Bigger than the server takes: it can't go on the ladder" : "The brain file the server gets"}">${arMB(bytes)}${max ? " / " + arMB(max) + " allowed" : ""}</span>`;
+}
+// A small right-click menu with Rename: an inline box for the new name (Enter saves, Esc cancels).
+function arRenameMenu(x, y, kind, id, current) {
+  document.querySelectorAll(".ar-menu").forEach(m => m.remove());
+  const m = document.createElement("div");
+  m.className = "ar-menu";
+  m.style.left = Math.min(x, innerWidth - 240) + "px";
+  m.style.top = Math.min(y, innerHeight - 90) + "px";
+  // An AI bot's brain: Train opens Train my bot with it picked (user-asked 2026-12-15). Training runs on this PC's
+  // graphics card, so the website's AI Arena has no Train (it can't start a program on the player's PC).
+  const train = kind === "brain" && arena.data && arena.data.training && (window.ADMIN_PAGES || {}).pvp;
+  // A fight script (user-asked 2026-12-20: "right click my hardcoded scripts too ... and open them"): Open in the
+  // editor; the example: Open (to read) and Make my own (+ New bot), no rename or delete.
+  const open = kind === "script" || kind === "example";
+  m.innerHTML = (train ? `<button class="ar-menu-item" data-act="train">🧠 Train</button>` : "") +
+    (open ? `<button class="ar-menu-item" data-act="open">📄 Open${kind === "example" ? " <span class=\"ar-owner\">to read</span>" : ""}</button>` : "") +
+    (kind === "example" ? `<button class="ar-menu-item" data-act="copy">＋ Make my own from it</button>`
+      : `<button class="ar-menu-item" data-act="rename">✎ Rename</button>
+    <button class="ar-menu-item ar-menu-danger" data-act="delete">🗑 Delete</button>`);
+  document.body.appendChild(m);
+  const outside = ev => { if (!m.contains(ev.target)) close(); };
+  const close = () => { m.remove(); document.removeEventListener("mousedown", outside, true); };
+  setTimeout(() => document.addEventListener("mousedown", outside, true), 0);
+  const ob = m.querySelector('[data-act="open"]');
+  if (ob) ob.onclick = async () => {
+    close();
+    const r = await post("arena-edit", { script: id });
+    if (r && r.ok) toast(kind === "example" ? "Opening the example (to read: ＋ New bot makes your own copy to change)" : `Opening ${current}`);
+  };
+  const cb = m.querySelector('[data-act="copy"]');
+  if (cb) cb.onclick = () => { close(); const nb = document.querySelector("#arNewBot"); if (nb) nb.click(); };
+  if (kind === "example") return;
+  // Delete asks once more, in the menu itself; the file or brain goes into a .deleted folder (can be moved back).
+  m.querySelector('[data-act="delete"]').onclick = () => {
+    const what = kind === "brain" ? "brain" : "bot";
+    m.innerHTML = `<div class="ar-menu-label">Delete the ${what} <b>${esc(current || "Unnamed brain")}</b>?
+      ${kind === "brain" ? "All its saves go with it, and it comes off the server (it stops playing ranked; its record stays). " : ""}It's moved into the .deleted folder.</div>
+      <button class="ar-menu-item ar-menu-danger" data-act="yes">🗑 Yes, delete it</button>
+      <button class="ar-menu-item" data-act="no">Cancel</button>`;
+    m.querySelector('[data-act="no"]').onclick = close;
+    m.querySelector('[data-act="yes"]').onclick = async () => {
+      const r = await post("arena-delete", { kind, id });
+      close();
+      if (r && r.ok) { toast(`${current || "The brain"} deleted (in the .deleted folder)`); loadArena(true); }
+    };
+  };
+  const tb = m.querySelector('[data-act="train"]');
+  if (tb) tb.onclick = () => { close(); arena.trainBrain = current || ""; arenaSub("pvp"); };
+  m.querySelector('[data-act="rename"]').onclick = () => {
+    close();
+    arNameBox(x, y, "New name (the bot's name in the game)", current, async name => {
+      const r = await post("arena-rename", { kind, id, name });
+      if (r && r.ok) { toast(`Renamed to ${name}`); loadArena(true); }
+      return r && r.ok;
+    });
+  };
+}
+// How long a new AI bot trains (the GPU trainer's own choices): then it starts.
+function arTrainLength(x, y, name) {
+  setTimeout(() => {
+    document.querySelectorAll(".ar-menu").forEach(m => m.remove());
+    const m = document.createElement("div");
+    m.className = "ar-menu";
+    m.style.left = Math.min(x, innerWidth - 260) + "px";
+    m.style.top = Math.min(y, innerHeight - 160) + "px";
+    m.innerHTML = `<div class="ar-menu-label">Train <b>${esc(name)}</b> for</div>
+      <button class="ar-menu-item" data-steps="500">~30 minutes <span class="ar-owner">500M steps</span></button>
+      <button class="ar-menu-item" data-steps="2000">~2 hours <span class="ar-owner">2,000M steps</span></button>
+      <button class="ar-menu-item" data-steps="10000">~10 hours <span class="ar-owner">10,000M steps</span></button>
+      ${(arena.data.aiDevices || []).length ? `<div class="ar-menu-label" style="padding-top:6px">Train on</div>
+        <select class="ar-menu-input" id="arDevice" style="font-weight:400">${arena.data.aiDevices.map(d =>
+          `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}</select>` : ""}
+      <div class="ar-menu-label" style="padding-top:6px">You can stop it any time: it's saved, and you can try it.</div>`;
+    document.body.appendChild(m);
+    const outside = ev => { if (!m.contains(ev.target)) close(); };
+    const close = () => { m.remove(); document.removeEventListener("mousedown", outside, true); };
+    setTimeout(() => document.addEventListener("mousedown", outside, true), 0);
+    m.querySelectorAll("[data-steps]").forEach(b => b.onclick = async () => {
+      close();
+      const dev = m.querySelector("#arDevice");
+      const r = await post("arena-new-ai", { name, steps: Number(b.dataset.steps), device: dev ? dev.value : undefined });
+      if (r && r.ok) toast(`${name} is training: it shows in the list within 2 minutes`);
+      loadArena(true);
+    });
+  }, 0);
+}
+// A small box asking for a name at (x, y): Enter calls save(name) (closes when it says ok), Esc or a click away closes.
+function arNameBox(x, y, label, value, save) {
+  document.querySelectorAll(".ar-menu").forEach(m => m.remove());
+  const m = document.createElement("div");
+  m.className = "ar-menu";
+  m.style.left = Math.min(x, innerWidth - 240) + "px";
+  m.style.top = Math.min(y, innerHeight - 90) + "px";
+  m.innerHTML = `<div class="ar-menu-label">${esc(label)}</div>
+    <input class="ar-menu-input" maxlength="12" value="${esc(value || "")}" spellcheck="false" placeholder="e.g. FreezeFrame">`;
+  document.body.appendChild(m);
+  const outside = ev => { if (!m.contains(ev.target)) close(); };
+  const close = () => { m.remove(); document.removeEventListener("mousedown", outside, true); };
+  setTimeout(() => document.addEventListener("mousedown", outside, true), 0);
+  const input = m.querySelector("input");
+  input.focus(); input.select();
+  input.onkeydown = async ev => {
+    if (ev.key === "Escape") return close();
+    if (ev.key !== "Enter" || !input.value.trim()) return;
+    if (await save(input.value.trim())) close();
+  };
+}
+function arenaBotWire(box, d) {
+  // Right-click a script or brain > Rename (its name is the bot's name in the game).
+  box.querySelectorAll("[data-ar-rename]").forEach(el => el.oncontextmenu = e => {
+    e.preventDefault();
+    arRenameMenu(e.clientX, e.clientY, el.dataset.arRename, el.dataset.arRenameId, el.dataset.arRenameName);
+  });
+  // The ⋯ on each of your bots: the same menu, for those who don't right-click (picking the bot isn't changed by it).
+  box.querySelectorAll("[data-ar-more]").forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    const row = el.closest("[data-ar-rename]"), r = el.getBoundingClientRect();
+    arRenameMenu(r.left, r.bottom + 4, row.dataset.arRename, row.dataset.arRenameId, row.dataset.arRenameName);
+  });
+  const act = (sel, action, body, done) => { const b = box.querySelector(sel); if (b) b.onclick = async () => {
+    const r = await post(action, body || {}); if (r && r.ok && done) toast(done); loadArena(true); }; };
+  box.querySelectorAll("[data-ar-loadout]").forEach(b => b.onclick = async () => { await post("arena-bot", { loadout: b.dataset.arLoadout }); loadArena(true); });
+  box.querySelectorAll("[data-ar-script]").forEach(b => b.onclick = async () => { await post("arena-bot", { script: b.dataset.arScript }); loadArena(true); });
+  box.querySelectorAll("[data-ar-brain]").forEach(b => b.onclick = async () => { await post("arena-bot", { brain: b.dataset.arBrain }); loadArena(true); });
+  // + New AI bot: its name, then how long it trains; it trains in the background (the GPU trainer).
+  const na = box.querySelector("#arNewAi");
+  if (na) na.onclick = async () => {
+    const r0 = na.getBoundingClientRect();
+    // The trainer lists the graphics cards and the CPU: started first, so the length menu can offer them.
+    if (!(arena.data.aiDevices || []).length) { await post("arena-train"); await loadArena(true); }
+    arNameBox(r0.left, r0.bottom + 6, "New AI bot's name (its name in the game)", "", async name => {
+      arTrainLength(r0.left, r0.bottom + 6, name);
+      return true;
+    });
+  };
+  const st = box.querySelector("#arAiStop");
+  if (st) st.onclick = async () => { await post("arena-ai-stop"); toast("Stopping: the AI bot is saved"); loadArena(true); };
+  // + New bot: its name first (the bot's name in the game), then a new script from the example, picked.
+  const nb = box.querySelector("#arNewBot");
+  if (nb) nb.onclick = () => {
+    const r0 = nb.getBoundingClientRect();
+    arNameBox(r0.left, r0.bottom + 6, "New bot's name (its name in the game)", "", async name => {
+      const r = await post("arena-copy-example", { name });
+      if (r && r.ok) { toast(`${name} made from the example: open it in your editor to change how it fights`); loadArena(true); }
+      return r && r.ok;
+    });
+  };
+  box.querySelectorAll("[data-ar-edit]").forEach(b => b.onclick = async () => {
+    const r = await post("arena-edit", { editor: b.dataset.arEdit });
+    if (r && r.ok) toast("Opening your fight script: save it, then Watch them fight to try it");
+    loadArena(true);
+  });
+  act("#arScriptStart", "arena-script-start", {}, "Fight script started: it waits for a fight");
+  act("#arScriptStop", "arena-script-stop");
+  act("#arPractice", "arena-practice", {}, (arena.data.bot || {}).opponent === "me"
+    ? "Your fight is starting: the game opens as your sparring character"
+    : "The fight is starting: the game opens and takes you to watch it");
+  box.querySelectorAll("[data-ar-watch-match]").forEach(b => b.onclick = async () => {
+    const m = b.dataset.arWatchMatch;
+    const r = await post("arena-watch-match", { match: m ? Number(m) : null, bot: b.dataset.arWatchBot || null });
+    if (r && r.ok) toast(m ? "The game opens as your watch character: you're taken to the fight" : "The game opens as your watch character: it waits for the bot's next match");
+    loadArena(true);
+  });
+  const opp = box.querySelector("#arOpp");
+  if (opp) opp.onchange = async () => { await post("arena-bot", { opponent: opp.value }); loadArena(true); };
+}
+// Every 5 s, but not while a dropdown in it is open (a re-render would close it).
+setInterval(() => {
+  const busy = document.activeElement && document.activeElement.closest && document.activeElement.closest("#arena select, #arena input");
+  if (view === "arena" && !busy && !(arena.sub === "pvp" && arena.data && arena.data.trainer.up)) loadArena(true);
+}, 5000);
 
 function openJourney(name) {
   tl.player = name;
@@ -3927,9 +5597,35 @@ async function refresh() {
   }
 }
 
+// Each group's last-used tab (a group click opens it again).
+const groupTab = {};
+try { Object.assign(groupTab, JSON.parse(localStorage.getItem("ui.groupTabs") || "{}")); } catch (err) { /* none */ }
+function showGroup(tab) {
+  const g = tab.dataset.group;
+  groupTab[g] = tab.dataset.arena ? "arena:" + tab.dataset.arena : tab.dataset.view;
+  try { localStorage.setItem("ui.groupTabs", JSON.stringify(groupTab)); } catch (err) { /* no storage */ }
+  document.querySelectorAll(".grp").forEach(b => b.classList.toggle("active", b.dataset.group === g));
+  const mine = [...document.querySelectorAll(".tab")].filter(t => t.dataset.group === g);
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("off-group", t.dataset.group !== g));
+  $("tabs").hidden = mine.length < 2;   // a group of one (Live map): no second row
+}
+// The tab for a view (the AI Arena's: the part last open).
+function tabFor(name) {
+  if (name === "arena") return document.querySelector(`.tab[data-arena="${arena.sub}"]`) || document.querySelector('.tab[data-view="arena"]');
+  return document.querySelector(`.tab[data-view="${name}"]`);
+}
+$("groups").onclick = e => {
+  const b = e.target.closest(".grp"); if (!b) return;
+  const last = groupTab[b.dataset.group] || "";
+  const tab = (last.startsWith("arena:") ? document.querySelector(`.tab[data-arena="${last.slice(6)}"]`) : last && document.querySelector(`.tab[data-group="${b.dataset.group}"][data-view="${last}"]`))
+    || document.querySelector(`.tab[data-group="${b.dataset.group}"]`);
+  if (tab) tab.click();
+};
 $("tabs").onclick = e => {
   const tab = e.target.closest(".tab"); if (!tab) return;
   view = tab.dataset.view;
+  showGroup(tab);
+  if (tab.dataset.arena && tab.dataset.arena !== arena.sub) arenaSub(tab.dataset.arena);
   // Remembered for a reload (user-requested 2026-11-29: Ctrl+R always went back to Scripts); the website does the same.
   try { localStorage.setItem("ui.lastTab", view); } catch (err) { /* no storage: Scripts next time */ }
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === tab));
@@ -3938,9 +5634,11 @@ $("tabs").onclick = e => {
   if (view === "hiscores") loadHiscores();
   if (view === "timeline") loadTimeline();
   if (view === "halloffame") loadHallOfFame();
+  if (view === "arena") loadArena();
   if (view === "news") loadNews();
   if (view === "forum") loadForum();
   if (data) renderHeader();
+  if (window.adminOnView) adminOnView();
 };
 $("search").oninput = renderScripts;
 renderCats();
@@ -4069,8 +5767,7 @@ refresh().then(() => {
   let last = "";
   try { last = localStorage.getItem("ui.lastTab") || ""; } catch (e) { /* no storage */ }
   // The live map the first time (user-requested 2026-11-29: "fallback to live map"), as the website.
-  const tab = document.querySelector(`.tab[data-view="${location.hash.slice(1)}"]`) ||
-    (last && document.querySelector(`.tab[data-view="${last}"]`)) || document.querySelector('.tab[data-view="map"]');
+  const tab = tabFor(location.hash.slice(1)) || (last && tabFor(last)) || tabFor("map");
   if (tab) tab.click();
 });
 setInterval(refresh, 1500); pollOutput();

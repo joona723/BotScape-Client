@@ -72,6 +72,33 @@ SKIP_PARTS = {"__pycache__", ".git", "node_modules"}
 SKIP_SUFFIXES = {".pyc", ".bak", ".log", ".orig"}
 
 
+ADMIN = ROOT / "launcher" / "admin"
+ADMIN_MARK = "BOTSCAPE-ADMIN" + "-ONLY"
+
+
+def admin_leaks(folder: Path):
+    """The admin's own tools (launcher/admin) found in [folder]: a file marked as theirs, or one of their functions.
+    They never go to players (user-asked 2026-12-18), not in this download nor in the public client repo."""
+    import re as _re
+    names = set()
+    for f in ADMIN.glob("*.py"):
+        names |= set(_re.findall(r"^def (\w+)", f.read_text(encoding="utf-8"), _re.M))
+    for f in ADMIN.glob("*.js"):
+        names |= set(_re.findall(r"^(?:async )?function (\w+)", f.read_text(encoding="utf-8"), _re.M))
+    found = _re.compile(r"\b(" + "|".join(sorted(names)) + r")\b") if names else None
+    leaks = []
+    for f in folder.rglob("*"):
+        if not f.is_file() or ".git" in f.parts or f.suffix.lower() not in (".py", ".pyw", ".js", ".html", ".css", ".md", ".txt", ".json"):
+            continue
+        if f.name == "build_package.py":
+            continue
+        text = f.read_text(encoding="utf-8", errors="replace")
+        hit = ADMIN_MARK in text and ADMIN_MARK or (found.search(text) if found else None)
+        if hit:
+            leaks.append(f"{f.relative_to(folder).as_posix()}: {hit if isinstance(hit, str) else hit.group(1)}")
+    return leaks
+
+
 def fetch_cached(url, name):
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / name
@@ -168,6 +195,9 @@ def main():
     DIST.mkdir(parents=True)
     for src, dst in CONTENT:
         copy(ROOT / src, DIST / dst)
+    leaks = admin_leaks(DIST)
+    if leaks:
+        sys.exit("The admin's tools would ship to players: " + "; ".join(leaks[:10]))
     add_public_key()
     add_python()
     add_jre()

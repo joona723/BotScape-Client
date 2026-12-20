@@ -44,6 +44,12 @@ public class BotScapePlugin extends Plugin
 	private net.runelite.client.ui.overlay.OverlayManager overlayManager;
 
 	private BotMouseOverlay botMouse;
+	private ArenaViewOverlay arenaView;
+	/** The Inferno replay room's timeline (a watch client logged in as infwatch). */
+	private InfernoReplayOverlay infernoReplay;
+
+	@Inject
+	private net.runelite.client.game.ItemManager itemManager;
 
 	@Inject
 	private Client client;
@@ -62,6 +68,9 @@ public class BotScapePlugin extends Plugin
 
 	@Inject
 	private net.runelite.client.input.KeyManager keyManager;
+
+	@Inject
+	private net.runelite.client.input.MouseManager mouseManager;
 
 	/**
 	 * The admin quest stepper (::quest active <name>): while it's on, the left and right arrow keys
@@ -139,6 +148,37 @@ public class BotScapePlugin extends Plugin
 		{
 			return;
 		}
+		// Spectating an AI Arena bot (user-asked 2026-12-15: "set the name like who we are spectating"): the chat
+		// line's name is the followed bot's, as if you were it; your own again when the watch ends.
+		String watched = arenaView == null ? null : arenaView.followedName();
+		if (watched != null)
+		{
+			String mine = me.getName() + ":";
+			String theirs = watched + ":";
+			for (int child = chatInputWidget >= 0 ? chatInputWidget : 0; child < (chatInputWidget >= 0 ? chatInputWidget + 1 : 120); child++)
+			{
+				net.runelite.api.widgets.Widget w = client.getWidget(162, child);
+				String text = w == null ? null : w.getText();
+				if (text == null)
+				{
+					continue;
+				}
+				String rest = text.startsWith(mine) ? text.substring(mine.length())
+					: ownIcon != null && text.startsWith(ownIcon + mine) ? text.substring(ownIcon.length() + mine.length()) : null;
+				if (rest != null)
+				{
+					chatInputWidget = child;
+					w.setText(theirs + rest);
+					return;
+				}
+				if (text.startsWith(theirs))
+				{
+					chatInputWidget = child;
+					return;
+				}
+			}
+			return;
+		}
 		if (ownIcon == null)
 		{
 			ownIcon = configManager.getConfiguration("botscape", ownIconKey(me.getName()));
@@ -190,6 +230,12 @@ public class BotScapePlugin extends Plugin
 	public void onBeforeRender(net.runelite.api.events.BeforeRender event)
 	{
 		decorateChatInput();
+		// (The camera lock on the followed bot is off: the oculus orb's mode aims from the orb's own point, which the
+		// plugin can't set, and the view went black, user-reported 2026-12-15. unlockCamera puts a locked one back.)
+		if (arenaView != null)
+		{
+			arenaView.unlockCamera();
+		}
 	}
 
 	@Subscribe
@@ -209,9 +255,69 @@ public class BotScapePlugin extends Plugin
 			}
 		}
 		String text = event.getMessage();
+		// Watching an AI Arena match (the server's messages): only the fighters are drawn until it's over.
+		if (text != null && event.getType() == net.runelite.api.ChatMessageType.GAMEMESSAGE)
+		{
+			if (text.startsWith("Watching match #"))
+			{
+				arenaWatching = true;
+			}
+			else if (text.startsWith("The match is over") || text.startsWith("Stopped watching") || text.contains("watching an AI Arena match when"))
+			{
+				arenaWatching = false;
+			}
+		}
 		if (text != null && text.contains("[Quest stepper]"))
 		{
 			questStepper = !(text.contains("off.") || text.contains("Stepper off"));
+		}
+	}
+
+	/**
+	 * Watching an AI Arena match with this character: see watchHider. Set by the server's "Watching match #..." message
+	 * at once, and every second by the server itself (GET /arena/watching/<name>, which also names the two fighters):
+	 * that one decides, so a missed message never leaves the watcher drawn or the world hidden.
+	 */
+	private volatile boolean arenaWatching;
+	private volatile java.util.Set<String> arenaFighters = java.util.Set.of();
+	private volatile boolean watchPolling;
+
+	private void pollArenaWatch()
+	{
+		while (watchPolling)
+		{
+			try
+			{
+				String who = loginName != null ? loginName : data != null ? data.main() : null;
+				if (who != null && client.getGameState() == net.runelite.api.GameState.LOGGED_IN)
+				{
+					java.util.Map<String, Object> w = Gateway.map(Gateway.get("/arena/watching/" + Gateway.enc(who.toLowerCase())));
+					boolean on = Boolean.TRUE.equals(w.get("watching"));
+					java.util.Set<String> names = new java.util.HashSet<>();
+					for (Object n : Gateway.list(w.get("fighters")))
+					{
+						names.add(String.valueOf(n).replace(' ', ' ').toLowerCase());
+					}
+					arenaFighters = on ? names : java.util.Set.of();
+					arenaWatching = on;
+				}
+				else
+				{
+					arenaWatching = false;
+				}
+			}
+			catch (Exception e)
+			{
+				// The server is restarting or this one has no arena: keep what we have.
+			}
+			try
+			{
+				Thread.sleep(1000);
+			}
+			catch (InterruptedException e)
+			{
+				return;
+			}
 		}
 	}
 
@@ -230,6 +336,68 @@ public class BotScapePlugin extends Plugin
 	private net.runelite.client.game.SkillIconManager skillIcons;
 	/** Who this client plays as: -Dbotscape.login, else the main character. */
 	private String loginName;
+
+	@Inject
+	private net.runelite.client.callback.Hooks hooks;
+
+	/**
+	 * A watch client (the AI Arena's viewer, logged in as aiview...) draws only the two fighters: not its own
+	 * character, not other watchers (user-reported 2026-12-12: "the AIView still shows the third spectator CHARACTER",
+	 * the server's npc disguise didn't hide it in every client). A normal client draws everyone, as before.
+	 */
+	private final net.runelite.client.callback.Hooks.RenderableDrawListener watchHider = (renderable, drawingUI) ->
+	{
+		// Watching, npcs aren't drawn either: the fights have none, and between fights the watcher waits on the real
+		// place, among its trolls (user-reported 2026-12-13).
+		if (arenaWatching && renderable instanceof net.runelite.api.NPC)
+		{
+			return false;
+		}
+		if (!(renderable instanceof net.runelite.api.Player))
+		{
+			return true;
+		}
+		// Watching an AI Arena match with your own character (user-reported 2026-12-13: "this problem again", the third
+		// character beside the fighters): your character and other watchers aren't drawn, only the two fighters, who
+		// show their bot names now (not arena_...): the players fighting a player.
+		if (arenaWatching)
+		{
+			net.runelite.api.Player p = (net.runelite.api.Player) renderable;
+			if (p == client.getLocalPlayer())
+			{
+				return false;
+			}
+			// The server's list of the two fighters (by the names their clients show), else whoever fights a player.
+			java.util.Set<String> fighters = arenaFighters;
+			if (!fighters.isEmpty())
+			{
+				return p.getName() != null && fighters.contains(p.getName().replace(' ', ' ').toLowerCase());
+			}
+			if (p.getInteracting() instanceof net.runelite.api.Player)
+			{
+				return true;
+			}
+			for (net.runelite.api.Player other : client.getTopLevelWorldView().players())
+			{
+				if (other != null && other.getInteracting() == p)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+		if (loginName == null || !loginName.toLowerCase().startsWith("aiview"))
+		{
+			return true;
+		}
+		String name = ((net.runelite.api.Player) renderable).getName();
+		if (name == null)
+		{
+			return false;
+		}
+		String n = name.toLowerCase().replace(' ', '_').replace(' ', '_');
+		return n.startsWith("aiwatch") || n.startsWith("arena_") || n.startsWith("aipvp");
+	};
 	/** Log in by itself at the next login screen: when the client starts and after a lost connection. */
 	private boolean autoLogin = true;
 	/** After a lost connection: keep trying (the server may be restarting) until logged in. */
@@ -241,6 +409,11 @@ public class BotScapePlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
+		hooks.registerRenderableDrawListener(watchHider);
+		watchPolling = true;
+		Thread watchPoll = new Thread(this::pollArenaWatch, "botscape-arena-watch");
+		watchPoll.setDaemon(true);
+		watchPoll.start();
 		// No "Are you sure you want to exit?" box: turned off once, so a player can still turn it back on.
 		if (configManager.getConfiguration("botscape", "exitWarningOff") == null)
 		{
@@ -322,6 +495,12 @@ public class BotScapePlugin extends Plugin
 		keyManager.registerKeyListener(stepperKeys);
 		botMouse = new BotMouseOverlay(client);
 		overlayManager.add(botMouse);
+		arenaView = new ArenaViewOverlay(client, itemManager, () -> loginName != null ? loginName : data != null ? data.main() : null, clientThread);
+		overlayManager.add(arenaView);
+		mouseManager.registerMouseListener(arenaView.mouse);
+		infernoReplay = new InfernoReplayOverlay(client, () -> loginName != null ? loginName : data != null ? data.main() : null);
+		overlayManager.add(infernoReplay);
+		mouseManager.registerMouseListener(infernoReplay.mouse);
 
 		// The login screen often shows before plugins start, so wait for it here rather than relying
 		// on the GameStateChanged event. Runs on the client thread until it returns true.
@@ -446,6 +625,8 @@ public class BotScapePlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
+		hooks.unregisterRenderableDrawListener(watchHider);
+		watchPolling = false;
 		titleTimer.stop();
 		clientToolbar.removeNavigation(scriptsButton);
 		clientToolbar.removeNavigation(familyButton);
@@ -453,6 +634,19 @@ public class BotScapePlugin extends Plugin
 		clientToolbar.removeNavigation(hiscoreButton);
 		keyManager.unregisterKeyListener(stepperKeys);
 		overlayManager.remove(botMouse);
+		if (arenaView != null)
+		{
+			clientThread.invokeLater(arenaView::unlockCamera);
+			arenaView.stop();
+			mouseManager.unregisterMouseListener(arenaView.mouse);
+			overlayManager.remove(arenaView);
+		}
+		if (infernoReplay != null)
+		{
+			infernoReplay.stop();
+			mouseManager.unregisterMouseListener(infernoReplay.mouse);
+			overlayManager.remove(infernoReplay);
+		}
 		botMouse.stop();
 		scripts.shutdown();
 		data.shutdown();
@@ -624,12 +818,63 @@ public class BotScapePlugin extends Plugin
 		});
 	}
 
+	/** Watch clients slim themselves once a run (see [slimForWatching]). */
+	private boolean slimmed;
+
+	/** A watch client (logged in as aiview...): it only shows the fight. */
+	private boolean watchClient()
+	{
+		return loginName != null && loginName.toLowerCase().startsWith("aiview");
+	}
+
+	/**
+	 * A watch client turns off every plugin it doesn't need (user-asked 2026-12-12: "strip the aiview client from all
+	 * of the plugins ... keep like gpu plugin ... so it loads faster"): all but GPU, this one and RuneLite's hidden core
+	 * plugins (the client needs those). Off in this client's own settings (its own profile, its own folder), so the
+	 * next start skips them; the client you play with keeps its plugins. Once all have started: at the login screen.
+	 */
+	private void slimForWatching()
+	{
+		if (slimmed || !watchClient())
+		{
+			return;
+		}
+		slimmed = true;
+		javax.swing.SwingUtilities.invokeLater(() ->
+		{
+			int off = 0;
+			for (Plugin p : new ArrayList<>(pluginManager.getPlugins()))
+			{
+				PluginDescriptor d = p.getClass().getAnnotation(PluginDescriptor.class);
+				if (p == this || d == null || d.hidden() || d.name().equalsIgnoreCase("GPU") || !pluginManager.isPluginEnabled(p))
+				{
+					continue;
+				}
+				pluginManager.setPluginEnabled(p, false);
+				try
+				{
+					pluginManager.stopPlugin(p);
+				}
+				catch (Exception e)
+				{
+					log.debug("Bot Scape: couldn't stop {}", d.name(), e);
+				}
+				off++;
+			}
+			if (off > 0)
+			{
+				log.info("Bot Scape watch client: turned off {} plugins it doesn't need", off);
+			}
+		});
+	}
+
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
 		switch (event.getGameState())
 		{
 			case LOGIN_SCREEN:
+				slimForWatching();
 				data.loggedOut();
 				loginScreen();
 				break;
@@ -840,6 +1085,13 @@ public class BotScapePlugin extends Plugin
 
 	private static String password(Path root, String main)
 	{
+		// A password the hub hands over for this client only (the AI Arena's practice fight on a developer's test
+		// server, which has its own password): bot.env keeps the live one.
+		String given = System.getenv("BOTSCAPE_CLIENT_PASSWORD");
+		if (given != null && !given.isBlank())
+		{
+			return given.strip();
+		}
 		try
 		{
 			for (String line : Files.readAllLines(root.resolve("bots").resolve(main).resolve("bot.env")))
