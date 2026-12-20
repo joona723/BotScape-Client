@@ -14,7 +14,7 @@ reads the fight from `f` and says what to do this tick:
     run_fighter(fight)
 
 Start it from the hub (AI Arena > My bots) or yourself: python "My Fighter.py" <your character>. It runs on your PC and
-waits for your bot's fights (Practice fight, or the ladder's Find a match); the server fights your bot with what it says.
+waits for your bot's fights (its ranked matches, found by themselves); the server fights your bot with what it says.
 If your script stops answering, the server's basic fighter takes over your bot until it's back.
 
 What `f` has (all read-only):
@@ -189,7 +189,7 @@ def run_fighter(fight):
     # The hub runs a practice opponent that's your own script (itself, or another of yours) as your second fighter.
     side = "?side=2" if os.environ.get("BOTSCAPE_ARENA_SIDE") == "2" else ""
     who = f"{main}'s practice opponent" if side else main
-    print(f"Fight script ready for {who}: waiting for a fight (Practice fight or Find a match in the hub).", flush=True)
+    print(f"Fight script ready for {who}: waiting for its next fight (ranked matches find it by themselves).", flush=True)
     last = None
     in_fight = None
     while True:

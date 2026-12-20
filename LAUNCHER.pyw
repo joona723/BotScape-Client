@@ -3304,9 +3304,18 @@ def arena_step(i):
     ARENA_PROGRESS.update(step=i, label=ARENA_STEPS[i] if i < len(ARENA_STEPS) else "Done", at=now)
 
 
+# The steps the page lists: not the trainer's and the AI ones (user-asked 2026-12-20: "no need to show the trainers and
+# gpu stuff"); they still run (and are quick where there's no training).
+ARENA_STEPS_HIDDEN = {0, 4, 6, 9}
+
+
 def arena_progress():
     p = ARENA_PROGRESS
-    return {"steps": ARENA_STEPS, "step": p["step"], "took": list(p["took"]), "now": round(time.time() - p["at"], 1) if p["at"] else 0,
+    shown = [i for i in range(len(ARENA_STEPS)) if i not in ARENA_STEPS_HIDDEN]
+    took = list(p["took"])
+    return {"steps": [ARENA_STEPS[i] for i in shown], "step": sum(1 for i in shown if i < p["step"]),
+            "took": [took[i] for i in shown if i < len(took)],
+            "now": round(time.time() - p["at"], 1) if p["at"] else 0,
             "total": round(time.time() - p["started"], 1) if p["started"] else 0}
 
 
