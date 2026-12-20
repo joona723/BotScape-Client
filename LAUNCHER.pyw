@@ -2590,6 +2590,7 @@ ACTIONS = {
     "arena-ai-stop": lambda b: arena_ai_stop(b),
     "arena-delete": lambda b: arena_delete(b),
     "arena-watch-match": lambda b: arena_watch_match(b),
+    "arena-challenge": lambda b: arena_challenge(b),
     "arena-bot-active": lambda b: arena_bot_active(b),
     "arena-spectator-warm": lambda b: arena_spectator_warm(b),
 }
@@ -2999,6 +3000,9 @@ def arena_bot_active(body):
     sid = str(body.get("script") or "")
     if not name:
         return "Which bot?"
+    if sid.startswith("srv/"):
+        # An AI bot on the server only (trained on another PC): on or off there; nothing runs on this PC either way.
+        return arena_call("POST", "/arena/active", {"active": bool(body.get("active")), "bot": name, "name": name}).get("error")
     if body.get("active"):
         bot = dict(SETTINGS.get("arena_bot") or {})
         if sid:
@@ -4218,6 +4222,22 @@ def arena_spectate(payload):
         return "The server didn't say which character to watch as."
     arena_open_client(login, password, wait=5 if r.get("new") else 0)
     return r
+
+
+def arena_challenge(body):
+    """Challenge a ladder bot yourself (user-asked 2026-12-20): the server lends you a fighter (no account of your own)
+    and starts an unrated fight against the bot's brain; the client opens logged in as that fighter."""
+    bot = str(body.get("bot") or "")
+    if not bot:
+        return "Which bot?"
+    r = arena_call("POST", "/arena/challenge", {"bot": bot}, timeout=40)
+    if r.get("error"):
+        return r["error"]
+    if not r.get("login") or not r.get("password"):
+        return "The server didn't say which fighter to log in as."
+    arena_open_client(r["login"], r["password"], wait=5 if r.get("new") else 0)
+    ARENA_FIGHT["message"] = r.get("message", "")
+    return None
 
 
 def arena_watch_match(body):
