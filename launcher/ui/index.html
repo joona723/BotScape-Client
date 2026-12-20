@@ -1881,14 +1881,18 @@ function forumRead() { try { return JSON.parse(localStorage.getItem("forumRead")
 function forumSaveRead(read) { try { localStorage.setItem("forumRead", JSON.stringify(read)); } catch (e) { /* private window */ } }
 function forumLastAt(t) { return Math.max(t.at, ...(t.replies || []).map(r => r.at)); }
 function forumUnreadThread(t, read) {
-  return !!(read && t.last > (read[t.id] || 0) && !forumIsMe(t.lastBy) && !(t.replies === 0 && forumMine(t)));
+  // Only threads active in the last 7 days show "New" (user-asked 2026-12-20: notifications "so they aren't annoying").
+  return !!(read && t.last > (read[t.id] || 0) && t.last > Date.now() / 1000 - 7 * 86400 && !forumIsMe(t.lastBy)
+    && !(t.replies === 0 && forumMine(t)));
 }
-async function loadForum() {
+// [quiet]: the auto-update below. It draws the page again only when something changed, and says nothing if offline.
+async function loadForum(quiet) {
   try {
     if (forum.open !== null) {
       const r = await forumGet("?thread=" + forum.open);
-      if (r.error && !r.thread) { forum.open = null; return loadForum(); }
+      if (r.error && !r.thread) { if (quiet) return; forum.open = null; return loadForum(); }
       if (forum.open !== r.thread.id) return;   // another thread was opened meanwhile
+      if (quiet && forum.thread && JSON.stringify(forum.thread) === JSON.stringify(r.thread)) return;
       forum.thread = forum.cache[r.thread.id] = r.thread; forum.me = r.me;
       const read = forumRead() || {};
       if (forum.prevRead === null) forum.prevRead = read[r.thread.id] || 0;
@@ -1897,14 +1901,32 @@ async function loadForum() {
       if (forum.me && forum.unread) forumMarkThreadSeen(r.thread.id);
     } else {
       const r = await forumGet("");
+      const sig = JSON.stringify([r.threads, r.me]);
+      if (quiet && sig === forum.listSig) { forumSetUnread(r.unread || 0); return; }
+      forum.listSig = sig;
       forum.threads = r.threads || []; forum.me = r.me; forum.people = r.people || [];
       forumSetUnread(r.unread || 0);
       // The first visit in this browser: everything that's there now counts as read.
       if (!forumRead()) forumSaveRead(Object.fromEntries(forum.threads.map(t => [t.id, t.last])));
     }
-  } catch (e) { $("forum").innerHTML = `<div class="hint">Couldn't load the forum.</div>`; return; }
+  } catch (e) { if (!quiet) $("forum").innerHTML = `<div class="hint">Couldn't load the forum.</div>`; return; }
   renderForum();
 }
+// Auto-update (user-asked 2026-12-20: "the forums... make it that they auto update"): while the Forum tab is open, the
+// list or the open thread is fetched again every 15 seconds and drawn only when something changed. Never while you're
+// writing (a new thread, an edit, the reply or search box in use), so nothing you type is lost.
+function forumVisible() { const v = $("view-forum"); return !!v && v.classList.contains("active") && !document.hidden; }
+function forumTyping() {
+  if (forum.writing || forum.editing !== null || $("forumAc")) return true;
+  const el = document.activeElement;
+  return !!(el && el.closest && el.closest("#forum") && (el.tagName === "TEXTAREA" || el.tagName === "INPUT"));
+}
+function forumAutoRefresh() {
+  if (idlePaused || !forumVisible() || forumTyping()) return;
+  loadForum(true);
+}
+setInterval(forumAutoRefresh, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { forumPollNotes(); forumAutoRefresh(); } });
 // The red count on the Forum tab and the bell: unread notifications (checked every minute).
 function forumSetUnread(n) {
   forum.unread = n;
@@ -1921,7 +1943,21 @@ async function forumPollNotes() {
   if (idlePaused) return;   // "Still there?" is up
   try { const r = await forumGet("?notifications=1"); forumSetUnread(r.unread || 0); } catch (e) { /* offline: try again later */ }
 }
-setInterval(forumPollNotes, 60000); setTimeout(forumPollNotes, 3000);
+setInterval(forumPollNotes, 30000); setTimeout(forumPollNotes, 3000);
+// "Mark all read": the bell's count and every "New" thread cleared at once.
+function forumMarkAllRead() {
+  const read = forumRead() || {};
+  for (const t of forum.threads) read[t.id] = Math.max(read[t.id] || 0, t.last);
+  forumSaveRead(read);
+  if (forum.notes) forum.notes = forum.notes.map(n => ({ ...n, new: false }));
+  if (forum.me && forum.unread) forumPost({ action: "seen" });
+  forumSetUnread(0);
+  renderForum();
+}
+function forumAnyUnread() {
+  const read = forumRead();
+  return !!forum.unread || forum.threads.some(t => forumUnreadThread(t, read));
+}
 async function forumMarkThreadSeen(id) {
   try {
     await forumPost({ action: "seen", thread: id });
@@ -1990,7 +2026,7 @@ function renderForum() {
   const rows = pinned.map(row).join("") + (pinned.length && rest.length ? `<div class="forum-sep">Latest</div>` : "") + rest.map(row).join("");
   $("forum").innerHTML = `<div class="forum-top"><h2>Forum</h2><span class="hint">${forum.threads.length} thread${forum.threads.length === 1 ? "" : "s"}</span>
       <span class="grow"></span>${forum.threads.length > 5 ? `<input class="forum-search" placeholder="Search threads…" value="${esc(forum.search)}" oninput="forumFilter(this.value)">` : ""}
-      ${forumBell()}${me ? (forum.writing ? "" : `<button class="btn gold small" onclick="forum.writing=true;renderForum()">+ New thread</button>`)
+      ${forumAnyUnread() ? `<button class="btn small" onclick="forumMarkAllRead()" title="Clear the notifications and every New thread">Mark all read</button>` : ""}${forumBell()}${me ? (forum.writing ? "" : `<button class="btn gold small" onclick="forum.writing=true;renderForum()">+ New thread</button>`)
         : `<button class="btn small" onclick="websiteSignIn()">Sign in to post</button>`}</div>${forumNotesPanel()}${form}
     <div class="forum-list">${rows || `<div class="hint">No threads yet. Start the first one!</div>`}</div>`;
   if (forum.search) forumFilter(forum.search);
