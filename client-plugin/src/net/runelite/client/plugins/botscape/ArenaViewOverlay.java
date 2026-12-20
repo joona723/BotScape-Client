@@ -55,6 +55,12 @@ class ArenaViewOverlay extends Overlay
 	private volatile List<Object> liveMatches = List.of();
 	private volatile java.util.List<Object[]> matchRows = java.util.List.of();
 	private volatile long pickedUntil;
+	/**
+	 * While watching a fight (user-asked 2026-12-20: "you can also see that menu while others are fighting ... go back to
+	 * that menu"): the "Other fights" button under the match card, and whether its list of the other matches is open.
+	 */
+	private volatile Rectangle otherButton;
+	private volatile boolean otherOpen;
 	/** Where the Follow button was last drawn (null: not shown), and a switch on its way (shown as "Switching..."). */
 	private volatile Rectangle followButton;
 	/** The followed bot's clicks to show (user-asked 2026-12-14): its tab opened, a click mark on what it clicked. */
@@ -81,11 +87,19 @@ class ArenaViewOverlay extends Overlay
 				follow();
 				return e;
 			}
+			Rectangle ob = otherButton;
+			if (ob != null && ob.contains(e.getPoint()))
+			{
+				e.consume();
+				otherOpen = !otherOpen;
+				return e;
+			}
 			for (Object[] row : matchRows)
 			{
 				if (((Rectangle) row[0]).contains(e.getPoint()))
 				{
 					e.consume();
+					otherOpen = false;
 					watchMatch((Integer) row[1]);
 					return e;
 				}
@@ -108,7 +122,8 @@ class ArenaViewOverlay extends Overlay
 		private java.awt.event.MouseEvent consumeOnButton(java.awt.event.MouseEvent e)
 		{
 			Rectangle b = followButton;
-			if (b != null && b.contains(e.getPoint()))
+			Rectangle ob = otherButton;
+			if (b != null && b.contains(e.getPoint()) || ob != null && ob.contains(e.getPoint()))
 			{
 				e.consume();
 			}
@@ -344,8 +359,8 @@ class ArenaViewOverlay extends Overlay
 					if (Boolean.TRUE.equals(w.get("waiting")))
 					{
 						nextWaiting = Gateway.map(w.get("last"));
-						liveMatches = Gateway.list(w.get("matches"));
 					}
+					liveMatches = Gateway.list(w.get("matches"));
 					if (Boolean.TRUE.equals(w.get("watching")) && match != null)
 					{
 						Map<String, Object> card = Gateway.map(Gateway.get("/arena/live/" + Gateway.num(match)));
@@ -395,6 +410,7 @@ class ArenaViewOverlay extends Overlay
 	{
 		Map<String, Object> wait = waiting;
 		followButton = null;
+		otherButton = null;
 		if (wait == null)
 		{
 			matchRows = java.util.List.of();
@@ -793,6 +809,74 @@ class ArenaViewOverlay extends Overlay
 				followButton = col;
 			}
 		}
+		drawOtherFights(g, x + w / 2, y + h + 4);
+	}
+
+	/**
+	 * "Other fights (N)" under the match card (user-asked 2026-12-20: "you can also see that menu while others are
+	 * fighting"): a click opens the list of the other running matches, a row click watches that one (as between fights).
+	 */
+	private void drawOtherFights(Graphics2D g, int midX, int y)
+	{
+		List<Object> live = liveMatches;
+		java.awt.Font plain = net.runelite.client.ui.FontManager.getRunescapeFont();
+		java.awt.Font small = net.runelite.client.ui.FontManager.getRunescapeSmallFont();
+		java.awt.Point mp = client.getMouseCanvasPosition() == null ? null
+			: new java.awt.Point(client.getMouseCanvasPosition().getX(), client.getMouseCanvasPosition().getY());
+		boolean open = otherOpen;
+		String label = System.currentTimeMillis() < pickedUntil ? "Taking you there..."
+			: "Other fights (" + live.size() + ") " + (open ? "(hide)" : "(show)");
+		g.setFont(small);
+		int bw = g.getFontMetrics().stringWidth(label) + 16;
+		Rectangle b = new Rectangle(midX - bw / 2, y, bw, 16);
+		boolean over = mp != null && b.contains(mp);
+		background(g, b);
+		if (over || open)
+		{
+			g.setColor(new Color(255, 152, 31, over ? 70 : 40));
+			g.fill(b);
+		}
+		text(g, label, b.x + 8, b.y + 12, new Color(255, 152, 31));
+		otherButton = b;
+		if (!open)
+		{
+			return;
+		}
+		java.util.List<String> rows = new java.util.ArrayList<>();
+		for (Object o : live)
+		{
+			Map<String, Object> m = Gateway.map(o);
+			rows.add("#" + Gateway.num(m.get("id")) + "   " + Gateway.str(m.get("a")) + "  vs  " + Gateway.str(m.get("b"))
+				+ (Boolean.TRUE.equals(m.get("rated")) ? "" : "  (test)"));
+		}
+		g.setFont(plain);
+		int w = g.getFontMetrics().stringWidth("No other fights right now.") + 16;
+		for (String r : rows)
+		{
+			w = Math.max(w, g.getFontMetrics().stringWidth(r) + 16);
+		}
+		w += 2 * PAD;
+		int h = Math.max(1, rows.size()) * 20 + 2 * PAD - 2;
+		int x = midX - w / 2, ty = y + 20;
+		background(g, new Rectangle(x, ty, w, h));
+		if (rows.isEmpty())
+		{
+			text(g, "No other fights right now.", x + PAD + 8, ty + PAD + 13, new Color(180, 180, 180));
+			return;
+		}
+		java.util.List<Object[]> drawn = new java.util.ArrayList<>();
+		int ry = ty + PAD;
+		for (int i = 0; i < rows.size(); i++)
+		{
+			Rectangle r = new Rectangle(x + PAD, ry, w - 2 * PAD, 18);
+			boolean on = mp != null && r.contains(mp);
+			g.setColor(on ? new Color(255, 152, 31, 70) : new Color(255, 255, 255, 18));
+			g.fill(r);
+			text(g, rows.get(i), r.x + 8, r.y + 13, on ? Color.WHITE : new Color(220, 220, 220));
+			drawn.add(new Object[]{r, Gateway.num(Gateway.map(live.get(i)).get("id"))});
+			ry += 20;
+		}
+		matchRows = drawn;
 	}
 
 	/** A side's live lines under its record: prayer and special energy; the prayer it's on and a freeze. */
