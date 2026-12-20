@@ -1184,6 +1184,7 @@
               letter-spacing: .5px; margin-left: 8px; padding: 2px 9px 2px 7px; border-radius: 999px; cursor: pointer;
               background: rgba(255, 59, 59, .1); border: 1px solid rgba(255, 80, 80, .45); vertical-align: middle; }
   .ar-onair:hover { background: rgba(255, 59, 59, .2); }
+  .ar-bwho { margin-left: 8px; color: var(--muted, #9aa3ad); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: default; }
   .ar-onair.static { cursor: default; margin-left: 0; }
   .ar-onair::before, .ar-btn.onair::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b;
               animation: arOnAir 1.4s infinite; flex: none; }
@@ -4357,6 +4358,14 @@ function arBoardWire(box, redraw) {
 // The fights now (user-asked 2026-12-20: "this part needs to be look much nicer"): a card each, the two bots facing
 // each other with their rank, MMR and an HP bar (green, gold, red as it drops), VS between, what kind of fight on top.
 // [watch]: show Watch (the website only for a signed-in viewer).
+// Who is watching a bot's fight, next to its LIVE badge on the leaderboard (user-asked 2026-12-20: "add it to the
+// ladder"): 👁 and how many, the names on hover. Nothing when nobody watches.
+function arBoardWatchers(d, matchId) {
+  const f = (d.liveFights || []).find(x => x.id === matchId);
+  if (!f || !f.watchers) return "";
+  const names = f.watcherNames || [];
+  return `<span class="ar-bwho" title="${names.length ? "Watching: " + esc(names.join(", ")) : f.watchers + " watching"}">👁 ${f.watchers}</span>`;
+}
 function arFightCard(f, watch) {
   const side = (i, right) => {
     const r = (f.records || [])[i], hp = (f.hp || [])[i], pct = hp == null ? 0 : Math.max(0, Math.min(100, Math.round(100 * hp / 99)));
@@ -4657,7 +4666,7 @@ function arenaLadder(d) {
   const rows = shownBoard.slice(arena.boardPage * per, (arena.boardPage + 1) * per).map(r => `<tr class="${r.rank <= 3 ? "top" + r.rank : ""}${r.mine ? " mine" : ""}${r.deleted ? " gone" : ""}" data-ar-chal="${esc(r.key || "")}" data-ar-chal-name="${esc(r.brain)}" data-ar-chal-ai="${r.steps != null && !r.deleted ? 1 : 0}" title="Right-click: challenge it yourself, or its profile">
       <td class="rk">${r.rank}</td><td>${arBadge(r.tier, true)}</td>
       <td><span class="ar-brain ar-plink" data-ar-profile="${esc(r.key || r.owner)}" title="Its profile">${esc(r.brain)}</span><span class="ar-owner">${esc(r.owner)}</span>${r.deleted ? `<span class="ar-gone" title="Its owner deleted it: it plays no more. Its record stays.">deleted</span>`
-        : r.liveMatch != null ? `<button class="ar-onair" data-ar-watch-match="${r.liveMatch}" data-ar-watch-bot="${esc(r.key || "")}" title="Watch it live, and its matches after">LIVE</button>` : ""}</td>
+        : r.liveMatch != null ? `<button class="ar-onair" data-ar-watch-match="${r.liveMatch}" data-ar-watch-bot="${esc(r.key || "")}" title="Watch it live, and its matches after">LIVE</button>${arBoardWatchers(d, r.liveMatch)}` : ""}</td>
       <td class="num"><b>${r.mmr}</b></td><td class="num">${r.wins}-${r.losses}</td>
       <td class="num">${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>
       <td class="num ${r.streak > 0 ? "ar-up" : r.streak < 0 ? "ar-down" : ""}">${r.streak > 0 ? "W" + r.streak : r.streak < 0 ? "L" + -r.streak : "-"}</td>
