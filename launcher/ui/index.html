@@ -1184,6 +1184,22 @@
               letter-spacing: .5px; margin-left: 8px; padding: 2px 9px 2px 7px; border-radius: 999px; cursor: pointer;
               background: rgba(255, 59, 59, .1); border: 1px solid rgba(255, 80, 80, .45); vertical-align: middle; }
   .ar-onair:hover { background: rgba(255, 59, 59, .2); }
+  .ar-table tr.fighting td:last-child { box-shadow: inset -4px 0 0 var(--fc); }
+  .ar-table tr.fighting.pair td { background: color-mix(in srgb, var(--fc) 13%, transparent); }
+  .ar-bvs { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; padding: 2px 9px 2px 8px; border-radius: 999px; cursor: pointer;
+           font: 600 11.5px "Segoe UI", system-ui, sans-serif; color: var(--text); vertical-align: middle;
+           background: color-mix(in srgb, var(--fc) 12%, transparent); border: 1px solid color-mix(in srgb, var(--fc) 55%, transparent); }
+  .ar-bvs.static { cursor: default; }
+  .ar-bvs.chal { --fc: #f0c46a; border-style: dashed; }
+  .ar-bvs:hover { background: color-mix(in srgb, var(--fc) 24%, transparent); }
+  .ar-bvs > i { width: 7px; height: 7px; border-radius: 50%; background: var(--fc); box-shadow: 0 0 6px var(--fc); animation: ar-pulse 1.4s ease-in-out infinite; }
+  .ar-bvs b { color: var(--fc); font-weight: 700; }
+  .ar-bvs-hp { width: 38px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .ar-bvs-hp s { display: block; height: 100%; background: var(--fc); }
+  .ar-bvs em { font-style: normal; color: var(--muted); font-size: 11px; min-width: 14px; }
+  .ar-openbtn { display: inline-flex; }
+  .ar-openbtn #arOpen { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .ar-openbtn #arOpenWith { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 1px; padding-left: 7px; padding-right: 7px; }
   .ar-bwho { margin-left: 8px; color: var(--muted, #9aa3ad); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: default; }
   .ar-onair.static { cursor: default; margin-left: 0; }
   .ar-onair::before, .ar-btn.onair::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b;
@@ -4066,6 +4082,11 @@ function renderArena() {
   box.querySelectorAll("[data-ar-page]").forEach(b => b.onclick = () => { arena.boardPage = (arena.boardPage || 0) + Number(b.dataset.arPage); renderArena(); });
   box.querySelectorAll("[data-ar-page-to]").forEach(b => b.onclick = () => { arena.boardPage = Number(b.dataset.arPageTo); renderArena(); });
   arBoardWire(box, renderArena);
+  box.querySelectorAll("tr[data-ar-fight]").forEach(tr => {
+    const pair = () => box.querySelectorAll(`tr[data-ar-fight="${tr.dataset.arFight}"]`);
+    tr.onmouseenter = () => pair().forEach(x => x.classList.add("pair"));
+    tr.onmouseleave = () => pair().forEach(x => x.classList.remove("pair"));
+  });
   box.querySelectorAll("[data-ar-chal]").forEach(tr => tr.oncontextmenu = e => {
     if (!tr.dataset.arChal) return;
     e.preventDefault();
@@ -4396,6 +4417,35 @@ function arBoardWire(box, redraw) {
 // [watch]: show Watch (the website only for a signed-in viewer).
 // Who is watching a bot's fight, next to its LIVE badge on the leaderboard (user-asked 2026-12-20: "add it to the
 // ladder"): 👁 and how many, the names on hover. Nothing when nobody watches.
+// The fights on the leaderboard (user-asked 2026-12-20: "somehow in leaderboard connect the ones who are fighting", no
+// Fights now panel beside it): each fight a colour, both its bots' rows carry it (a stripe and the "vs" pill), hovering
+// one lights both. The pill: who it fights, its hitpoints, a click watches.
+const AR_FIGHT_COLS = ["#ff6b6b", "#4dd4ff", "#ffc94d", "#b48cff", "#5fe08f", "#ff8fd0", "#ff9f43", "#7ee8e0"];
+function arBoardFights(d) {
+  const out = {};
+  (d.liveFights || []).forEach((f, i) => { out[f.id] = { f, col: AR_FIGHT_COLS[i % AR_FIGHT_COLS.length] }; });
+  // A player fighting a bot in the game client (Challenge it yourself): shown on the bot's row, by its ladder entry.
+  out.players = {};
+  (d.playerFights || []).forEach(p => { out.players[String(p.key).toLowerCase()] = p; });
+  return out;
+}
+function arBoardPlayer(fights, r) {
+  const p = (fights.players || {})[String(r.key || "").toLowerCase()];
+  if (!p) return "";
+  const hp = (p.hp || [])[0], pct = hp == null ? 0 : Math.max(0, Math.min(100, Math.round(100 * hp / 99)));
+  return `<span class="ar-bvs static chal" title="${esc(p.player)} is fighting it in the game client${p.phase === "fight" ? `, tick ${p.ticks}` : ", getting ready"} (a challenge: no MMR changes)">⚔ vs <b>${esc(p.player)}</b>
+      <span class="ar-owner" style="margin:0">player</span><span class="ar-bvs-hp"><s style="width:${pct}%"></s></span><em>${hp == null ? "" : hp}</em></span>`;
+}
+function arBoardFight(d, fights, r) {
+  const x = fights[r.liveMatch];
+  if (!x) return `<button class="ar-onair" data-ar-watch-match="${r.liveMatch}" data-ar-watch-bot="${esc(r.key || "")}" title="Watch it live, and its matches after">LIVE</button>`;
+  const f = x.f, side = String(f.a).toLowerCase() === String(r.brain).toLowerCase() ? 0 : 1;
+  const foe = side ? f.a : f.b, hp = (f.hp || [])[side], pct = hp == null ? 0 : Math.max(0, Math.min(100, Math.round(100 * hp / 99)));
+  const kind = f.tourney ? "Cup" : f.rated ? "Ranked" : "Practice";
+  return `<button class="ar-bvs" style="--fc:${x.col}" data-ar-watch-match="${r.liveMatch}" data-ar-watch-bot="${esc(r.key || "")}"
+      title="${kind} fight against ${esc(foe)}${f.phase === "fight" ? `, tick ${f.ticks}` : ", getting ready"}: click to watch"><i></i>vs <b>${esc(foe)}</b>
+      <span class="ar-bvs-hp"><s style="width:${pct}%"></s></span><em>${hp == null ? "" : hp}</em></button>${arBoardWatchers(d, r.liveMatch)}`;
+}
 function arBoardWatchers(d, matchId) {
   const f = (d.liveFights || []).find(x => x.id === matchId);
   if (!f || !f.watchers) return "";
@@ -4699,10 +4749,11 @@ function arenaLadder(d) {
   // Pages of 20 (user-asked 2026-12-15: "pagination if we need in future"); your bots marked (a coloured row).
   const per = 15, { list: shownBoard, pages, q: boardQ } = arBoardRows(d, per);
   const myAt = d.board.findIndex(r => r.mine);
-  const rows = shownBoard.slice(arena.boardPage * per, (arena.boardPage + 1) * per).map(r => `<tr class="${r.rank <= 3 ? "top" + r.rank : ""}${r.mine ? " mine" : ""}${r.deleted ? " gone" : ""}" data-ar-chal="${esc(r.key || "")}" data-ar-chal-name="${esc(r.brain)}" data-ar-chal-ai="${r.steps != null && !r.deleted ? 1 : 0}" title="Right-click: challenge it yourself, or its profile">
+  const fights = arBoardFights(d);
+  const rows = shownBoard.slice(arena.boardPage * per, (arena.boardPage + 1) * per).map(r => `<tr class="${r.rank <= 3 ? "top" + r.rank : ""}${r.mine ? " mine" : ""}${r.deleted ? " gone" : ""}${r.liveMatch != null && fights[r.liveMatch] ? " fighting" : ""}"${r.liveMatch != null && fights[r.liveMatch] ? ` data-ar-fight="${r.liveMatch}" style="--fc:${fights[r.liveMatch].col}"` : ""} data-ar-chal="${esc(r.key || "")}" data-ar-chal-name="${esc(r.brain)}" data-ar-chal-ai="${r.steps != null && !r.deleted ? 1 : 0}" title="Right-click: challenge it yourself, or its profile">
       <td class="rk">${r.rank}</td><td>${arBadge(r.tier, true)}</td>
       <td><span class="ar-brain ar-plink" data-ar-profile="${esc(r.key || r.owner)}" title="Its profile">${esc(r.brain)}</span><span class="ar-owner">${esc(r.owner)}</span>${r.deleted ? `<span class="ar-gone" title="Its owner deleted it: it plays no more. Its record stays.">deleted</span>`
-        : r.liveMatch != null ? `<button class="ar-onair" data-ar-watch-match="${r.liveMatch}" data-ar-watch-bot="${esc(r.key || "")}" title="Watch it live, and its matches after">LIVE</button>${arBoardWatchers(d, r.liveMatch)}` : ""}</td>
+        : r.liveMatch != null ? arBoardFight(d, fights, r) : ""}${r.deleted ? "" : arBoardPlayer(fights, r)}</td>
       <td class="num"><b>${r.mmr}</b></td><td class="num">${r.wins}-${r.losses}</td>
       <td class="num">${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>
       <td class="num ${r.streak > 0 ? "ar-up" : r.streak < 0 ? "ar-down" : ""}">${r.streak > 0 ? "W" + r.streak : r.streak < 0 ? "L" + -r.streak : "-"}</td>
@@ -4717,8 +4768,9 @@ function arenaLadder(d) {
       <div class="x">VS</div>
       <div class="r"><b>${esc(f.b)}</b><div class="ar-owner" style="margin:0">${esc(f.b_owner)}</div><div class="ar-hp"><i style="width:${f.hp[1]}%"></i></div></div></div>
       <div class="foot"><span>tick ${f.tick}</span><button class="ar-small" data-ar-preview="Watching a live match">👁 Watch in game</button></div></div>`).join("");
+  // No Fights now panel here (user-asked 2026-12-20: "we probably dont need that panel on right"): the fights are on the
+  // leaderboard's rows.
   return `${actions}${tiers}${d.preview ? "" : tnTeaser(d.tournament, `data-ar-sub="tournament"`)}<div class="ar-cols"><div>${board}</div><div>
-      ${arenaFightsNow(d)}
       <div class="ar-card"><h3>My matches</h3>${arMatches(d.matches)}</div></div></div>`;
 }
 function arIcon(item) { return `<img class="ar-icon" src="/ai-icons/${encodeURIComponent(item)}.png" alt="" title="${esc(item)}" onerror="this.remove()">`; }
@@ -4789,8 +4841,7 @@ function arenaBot(d) {
       <div class="btns" style="margin-top:10px">
         <button class="ar-btn main" id="arNewBot" style="padding:6px 12px;font-size:13px" ${full ? `disabled title="You have ${maxBots} bots, the most you can have: delete one (right-click it) to make another"` : ""}>＋ New bot</button>
         ${full ? `<span class="ar-owner" style="margin:0">${maxBots} bots is the most: delete one to make another.</span>` : ""}
-        ${isAi ? "" : (d.editors || []).slice().sort((a, b) => (b.id === d.editor) - (a.id === d.editor)).map((e, i) =>
-          `<button class="ar-small ${i === 0 ? "ar-edit-main" : ""}" data-ar-edit="${esc(e.id)}" title="${script && script.mine ? "" : "Makes your own copy first, then opens it"}">✎ Open in ${esc(e.name)}</button>`).join("")}
+        ${isAi ? "" : `<span class="ar-openbtn"><button class="ar-small ar-edit-main" id="arOpen" title="${script && script.mine ? "" : "Makes your own copy first, then opens it. "}${arEditorName(d) ? "Opens in " + esc(arEditorName(d)) : "Asks which program opens it, once"}">✎ Open</button><button class="ar-small ar-edit-main" id="arOpenWith" title="Open with another program">▾</button></span>`}
         ${isAi ? `<span class="ar-owner">The server fights it with its brain: nothing runs on this PC.</span>`
           : running ? `<button class="ar-small" id="arScriptStop">■ Stop the script</button>` : `<button class="ar-small" id="arScriptStart">▶ Start the script</button>`}
         ${isAi ? "" : `<span class="ar-owner">${running ? `<span class="ar-live" style="margin:0">RUNNING</span>` : "not running"}</span>`}
@@ -4866,6 +4917,38 @@ function arChallengeMenu(x, y, key, name, ai) {
     if (r && r.ok) toast(`You fight ${name} in the game client (unrated: no MMR changes)`);
   };
 }
+// Opening a fight script (user-asked 2026-12-20: "just like have open with... and it remembers the option"): in the
+// program picked last; the first time, or Open with…, a menu of this PC's editors (the pick is remembered by the hub).
+// [what]: a right-clicked script {id, kind, current}, or null for the bot's own script (My bots' Open).
+function arEditorName(d) {
+  const e = (d.editors || []).find(e => e.id === d.editor);
+  return e ? e.name : "";
+}
+function arOpenScript(x, y, what, choose) {
+  const d = arena.data || {};
+  const go = async editor => {
+    const r = await post("arena-edit", what ? { script: what.id, editor } : { editor });
+    if (r && r.ok) {
+      d.editor = editor;
+      toast(what && what.kind === "example" ? "Opening the example (to read: ＋ New bot makes your own copy to change)"
+        : what ? `Opening ${what.current}` : "Opening your fight script: save it, then Watch them fight to try it");
+      if (!what) loadArena(true);
+    }
+  };
+  if (!choose && arEditorName(d)) return go(d.editor);
+  document.querySelectorAll(".ar-menu").forEach(m => m.remove());
+  const m = document.createElement("div");
+  m.className = "ar-menu";
+  m.style.left = Math.min(x, innerWidth - 240) + "px";
+  m.style.top = Math.min(y, innerHeight - 60 - 34 * (d.editors || []).length) + "px";
+  m.innerHTML = `<div class="ar-menu-label">Open with <span class="ar-owner" style="margin:0">(remembered)</span></div>` +
+    (d.editors || []).map(e => `<button class="ar-menu-item" data-ed="${esc(e.id)}">${e.id === d.editor ? "✓ " : ""}${esc(e.name)}</button>`).join("");
+  document.body.appendChild(m);
+  const outside = ev => { if (!m.contains(ev.target)) close(); };
+  const close = () => { m.remove(); document.removeEventListener("mousedown", outside, true); };
+  setTimeout(() => document.addEventListener("mousedown", outside, true), 0);
+  m.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => { close(); go(b.dataset.ed); });
+}
 function arRenameMenu(x, y, kind, id, current) {
   document.querySelectorAll(".ar-menu").forEach(m => m.remove());
   const m = document.createElement("div");
@@ -4879,7 +4962,8 @@ function arRenameMenu(x, y, kind, id, current) {
   // editor; the example: Open (to read) and Make my own (+ New bot), no rename or delete.
   const open = kind === "script" || kind === "example";
   m.innerHTML = (train ? `<button class="ar-menu-item" data-act="train">🧠 Train</button>` : "") +
-    (open ? `<button class="ar-menu-item" data-act="open">📄 Open${kind === "example" ? " <span class=\"ar-owner\">to read</span>" : ""}</button>` : "") +
+    (open ? `<button class="ar-menu-item" data-act="open">📄 Open${kind === "example" ? " <span class=\"ar-owner\">to read</span>" : ""}</button>
+      <button class="ar-menu-item" data-act="openwith">📂 Open with…</button>` : "") +
     (kind === "example" ? `<button class="ar-menu-item" data-act="copy">＋ Make my own from it</button>`
       : `<button class="ar-menu-item" data-act="rename">✎ Rename</button>
     <button class="ar-menu-item ar-menu-danger" data-act="delete">🗑 Delete</button>`);
@@ -4888,11 +4972,9 @@ function arRenameMenu(x, y, kind, id, current) {
   const close = () => { m.remove(); document.removeEventListener("mousedown", outside, true); };
   setTimeout(() => document.addEventListener("mousedown", outside, true), 0);
   const ob = m.querySelector('[data-act="open"]');
-  if (ob) ob.onclick = async () => {
-    close();
-    const r = await post("arena-edit", { script: id });
-    if (r && r.ok) toast(kind === "example" ? "Opening the example (to read: ＋ New bot makes your own copy to change)" : `Opening ${current}`);
-  };
+  if (ob) ob.onclick = () => { close(); arOpenScript(x, y, { id, kind, current }, false); };
+  const ow = m.querySelector('[data-act="openwith"]');
+  if (ow) ow.onclick = () => { close(); arOpenScript(x, y, { id, kind, current }, true); };
   const cb = m.querySelector('[data-act="copy"]');
   if (cb) cb.onclick = () => { close(); const nb = document.querySelector("#arNewBot"); if (nb) nb.click(); };
   if (kind === "example") return;
@@ -5019,11 +5101,9 @@ function arenaBotWire(box, d) {
       return r && r.ok;
     });
   };
-  box.querySelectorAll("[data-ar-edit]").forEach(b => b.onclick = async () => {
-    const r = await post("arena-edit", { editor: b.dataset.arEdit });
-    if (r && r.ok) toast("Opening your fight script: save it, then Watch them fight to try it");
-    loadArena(true);
-  });
+  const openB = box.querySelector("#arOpen"), withB = box.querySelector("#arOpenWith");
+  if (openB) openB.onclick = e => arOpenScript(e.clientX, e.clientY, null, false);
+  if (withB) withB.onclick = e => arOpenScript(e.clientX, e.clientY, null, true);
   act("#arScriptStart", "arena-script-start", {}, "Fight script started: it waits for a fight");
   act("#arScriptStop", "arena-script-stop");
   act("#arPractice", "arena-practice", {}, (arena.data.bot || {}).opponent === "me"

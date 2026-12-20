@@ -3335,7 +3335,9 @@ def arena_step(i):
 
 # The steps the page lists: not the trainer's and the AI ones (user-asked 2026-12-20: "no need to show the trainers and
 # gpu stuff"); they still run (and are quick where there's no training).
-ARENA_STEPS_HIDDEN = {0, 4, 6, 9}
+# Nor "Code editors" (user-asked 2026-12-20: "I dont think we need to load those"): the list is found when the hub
+# starts; Open asks "Open with" once and remembers it.
+ARENA_STEPS_HIDDEN = {0, 4, 6, 7, 9}
 
 
 def arena_progress():
@@ -3394,7 +3396,7 @@ def arena_state():
             "watch": {"on": watching, "status": ARENA_WATCH["status"], "loadout": ARENA_WATCH["loadout"],
                       "opponent": ARENA_WATCH["opponent"], "error": ARENA_WATCH["error"]}, "season": ARENA_SEASON, "tiers": [{"name": t, "from": f} for t, f in ARENA_TIERS],
             "brains": brains, "training": arena_training(),
-            "fightScripts": scripts, "fight": fight, "liveFights": live,
+            "fightScripts": scripts, "fight": fight, "liveFights": live, "playerFights": ARENA_PLAYER_FIGHTS["list"],
             "aiTraining": ai_training, "aiDevices": ai_devices,
             "editors": editors, "editor": SETTINGS.get("editor"),
             "loadouts": loadouts, "bot": bot, "trainer": trainer,
@@ -4193,10 +4195,24 @@ def arena_edit(body):
     return open_in_editor({"script": sid, "editor": editor["id"]})
 
 
+# A player fighting a bot in the game client (Challenge it yourself, or practising against your own bot): not
+# watchable, but the bot's leaderboard row shows it (user-asked 2026-12-20: "if u are challenging the bot urself show
+# it similiarly like u do with the spectator"). The bot's ladder entry, its name, the player and both hitpoints.
+ARENA_PLAYER_FIGHTS = {"list": []}
+
+
+def arena_player_fights(live):
+    return [{"id": m.get("id"), "key": str(m.get("a") or ""), "bot": m.get("aName") or m.get("a"),
+             "player": str(m.get("b", "")).removesuffix("#you").split("~")[0], "hp": m.get("hp") or [None, None],
+             "ticks": m.get("ticks"), "phase": m.get("phase")}
+            for m in live if str(m.get("b", "")).endswith("#you")]
+
+
 def arena_live_fights():
     """The fights running now on the arena's server (user-asked 2026-12-13: "some UI where I can click to go see active
     fights if multiple are happening"): id, the bots' names as shown, practice or ranked, HP, tick."""
     r = arena_call("GET", "/arena/matches", timeout=4)
+    ARENA_PLAYER_FIGHTS["list"] = arena_player_fights(r.get("live") or [])
     return [{"id": m.get("id"), "a": m.get("aName") or m.get("a"), "b": m.get("bName") or m.get("b"),
              "a_account": m.get("a"), "b_account": m.get("b"), "records": m.get("records"),
              "rated": bool(m.get("rated")), "tourney": m.get("tourney"), "phase": m.get("phase"), "hp": m.get("hp") or [None, None],
