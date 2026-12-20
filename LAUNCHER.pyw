@@ -4196,7 +4196,7 @@ def arena_live_fights():
     return [{"id": m.get("id"), "a": m.get("aName") or m.get("a"), "b": m.get("bName") or m.get("b"),
              "a_account": m.get("a"), "b_account": m.get("b"), "records": m.get("records"),
              "rated": bool(m.get("rated")), "tourney": m.get("tourney"), "phase": m.get("phase"), "hp": m.get("hp") or [None, None],
-             "ticks": m.get("ticks"), "watchers": m.get("watchers", 0),
+             "ticks": m.get("ticks"), "watchers": m.get("watchers", 0), "watcherNames": m.get("watcherNames") or [],
              "mine": SETTINGS["main"].lower() in (str(m.get("aOwner") or m.get("a", "")).lower().split("~")[0].removesuffix("#2"),
                                                   str(m.get("bOwner") or m.get("b", "")).lower().split("~")[0].removesuffix("#2")),
              # Which side is yours (user-asked 2026-12-20: your bot's name marked in Fights now, not a "Yours" tag).

@@ -4364,7 +4364,7 @@ function arFightCard(f, watch) {
   };
   const kind = f.tourney ? `🏆 ${esc(f.tourney)}` : f.rated ? "Ranked" : "Practice";
   return `<div class="ar-fcard${f.mine ? " mine" : ""}"><div class="ar-ftop"><span class="ar-fkind">${kind}</span>
-      <span>${f.phase === "fight" ? `tick ${f.ticks}` : "getting ready"}${f.watchers ? ` · 👁 ${f.watchers}` : ""}</span>
+      <span>${f.phase === "fight" ? `tick ${f.ticks}` : "getting ready"}${f.watchers ? ` · <span class="ar-fwho" title="Watching: ${esc((f.watcherNames || []).join(", "))}">👁 ${f.watchers}${(f.watcherNames || []).length ? " · " + esc(f.watcherNames.slice(0, 3).join(", ")) + (f.watcherNames.length > 3 ? "…" : "") : ""}</span>` : ""}</span>
       ${watch ? `<button class="ar-fwatch" data-ar-watch-match="${f.id}" title="Watch this fight in the game"><i></i>Watch</button>` : ""}</div>
     <div class="ar-fvs">${side(0, false)}<div class="ar-fx">VS</div>${side(1, true)}</div></div>`;
 }
