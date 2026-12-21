@@ -1629,6 +1629,14 @@
     color: var(--muted); border: 1px solid var(--border); background: rgba(0,0,0,.2); }
   .ar-act.on { color: #7ee2a1; border-color: rgba(63,185,107,.5); background: rgba(63,185,107,.12); }
   .ar-act:hover { filter: brightness(1.2); }
+  /* The pill says what it is, and on hover what a click does (user-asked 2026-12-21: no Start/Stop the script). */
+  .ar-act { min-width: 78px; text-align: center; }
+  .ar-act .do, .ar-act:hover .is { display: none; }
+  .ar-act:hover .do { display: inline; }
+  /* Paused yellow, Active green (user-asked 2026-12-21); hover shows the colour of what a click does. */
+  .ar-act:not(.on) { color: #f0c46a; border-color: rgba(240,196,106,.5); background: rgba(240,196,106,.12); }
+  .ar-act:not(.on):hover { color: #7ee2a1; border-color: rgba(63,185,107,.5); background: rgba(63,185,107,.12); }
+  .ar-act.on:hover { color: #f0c46a; border-color: rgba(240,196,106,.5); background: rgba(240,196,106,.12); }
   .ar-sc { display: grid; grid-template-columns: 22px 1fr auto auto 90px 64px; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 8px;
     border: 1px solid transparent; background: rgba(0,0,0,.15); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
   .ar-sc:hover { border-color: var(--border); }
@@ -4874,11 +4882,10 @@ function arenaBot(d) {
         // that isn't paused (ZazusT2 showed Paused while never paused, then fought, 2026-12-21).
         const on = !(lad && lad.paused);
         return `<span class="ar-act ${on ? "on" : ""}" data-ar-act="${esc(x.ai ? x.brainName || "" : x.name)}" data-ar-act-sid="${esc(x.id)}" data-on="${on ? 0 : 1}"
-          title="${on ? "Playing ranked: click to pause it (no matches, nothing running on this PC)" : "Paused: click to make it play ranked"}">${on ? "● Active" : "❚❚ Paused"}</span>`;
+          title="${on ? "Playing ranked: click to pause it (no matches, nothing running on this PC)" : "Paused: click to make it play ranked again"}"><span class="is">${on ? "● Active" : "❚❚ Paused"}</span><span class="do">${on ? "❚❚ Pause" : "▶ Resume"}</span></span>`;
       })() : "<span></span>"}
       <span class="ar-more" data-ar-more title="${x.server ? "Challenge it yourself or spectate it" : x.mine ? "Open, challenge, rename or delete" : "Open, or make your own"}">⋯</span>
       <span class="k">${x.ai ? `trained <b>${arSteps(x.steps)}</b>` : x.mine ? "yours" : "example"}</span><span class="k">${x.saved ? when(x.saved) : ""}</span></button>`).join("");
-  const running = !isAi && fight.running && fight.script === (script && script.id);
   const log = (fight.log || []).length ? `<pre class="ar-log">${fight.log.map(esc).join("\n")}</pre>` : "";
   // An AI bot training now (+ New AI bot): its progress and Stop.
   const tr = d.aiTraining;
@@ -4897,9 +4904,7 @@ function arenaBot(d) {
         <button class="ar-btn main" id="arNewBot" style="padding:6px 12px;font-size:13px" ${full ? `disabled title="You have ${maxBots} bots, the most you can have: delete one (right-click it) to make another"` : ""}>＋ New bot</button>
         ${full ? `<span class="ar-owner" style="margin:0">${maxBots} bots is the most: delete one to make another.</span>` : ""}
         ${isAi ? "" : `<span class="ar-openbtn"><button class="ar-small ar-edit-main" id="arOpen" title="${script && script.mine ? "" : "Makes your own copy first, then opens it. "}${arEditorName(d) ? "Opens in " + esc(arEditorName(d)) : "Asks which program opens it, once"}">✎ Open</button><button class="ar-small ar-edit-main" id="arOpenWith" title="Open with another program">▾</button></span>`}
-        ${isAi ? `<span class="ar-owner">The server fights it with its brain: nothing runs on this PC.</span>`
-          : running ? `<button class="ar-small" id="arScriptStop">■ Stop the script</button>` : `<button class="ar-small" id="arScriptStart">▶ Start the script</button>`}
-        ${isAi ? "" : `<span class="ar-owner">${running ? `<span class="ar-live" style="margin:0">RUNNING</span>` : "not running"}</span>`}
+        ${isAi ? `<span class="ar-owner">The server fights it with its brain: nothing runs on this PC.</span>` : ""}
       </div>${isAi ? "" : log}
       <div class="ar-steps">Your script gets <b>f.me</b> and <b>f.them</b> (hitpoints, prayer, spec, the style in hand, their protection prayer, frozen) and says
         <b>f.attack("range")</b>, <b>f.pray_against(f.them.style)</b>, <b>f.eat()</b>… Everything is listed at the top of <b>sdk/arena.py</b>.</div>`);
@@ -5188,8 +5193,6 @@ function arenaBotWire(box, d) {
   const openB = box.querySelector("#arOpen"), withB = box.querySelector("#arOpenWith");
   if (openB) openB.onclick = e => arOpenScript(e.clientX, e.clientY, null, false);
   if (withB) withB.onclick = e => arOpenScript(e.clientX, e.clientY, null, true);
-  act("#arScriptStart", "arena-script-start", {}, "Fight script started: it waits for a fight");
-  act("#arScriptStop", "arena-script-stop");
   act("#arPractice", "arena-practice", {}, (arena.data.bot || {}).opponent === "me"
     ? "Your fight is starting: the game opens as your sparring character"
     : "The fight is starting: the game opens and takes you to watch it");
