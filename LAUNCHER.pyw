@@ -2977,7 +2977,8 @@ def arena_real(live):
     return {"season": arena_season_line(season, field) if season else ARENA_SEASON,
             "tournament": None if tour.get("error") else tour,
             "me": me, "board": board, "matches": matches, "live": [], "spread": spread,
-            "players": card.get("players") or sum(spread.values()), "queuedAll": lad.get("queued", 0)}
+            "players": card.get("players") or sum(spread.values()), "queuedAll": lad.get("queued", 0),
+            "open": bool(lad.get("open"))}   # the server monitor's arena switch (the website's the same)
 
 
 def arena_profile_shape(p, key, me_key):
