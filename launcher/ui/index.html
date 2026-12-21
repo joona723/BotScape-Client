@@ -1803,8 +1803,9 @@
      behind it, darkened on the left; the crest, the title in gold, three numbers, and the Cabinet | Chronicle switch. */
   .hof-hero2 { position: relative; overflow: hidden; border-radius: 16px; margin-bottom: 20px; min-height: 178px;
     display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 22px; align-items: center; padding: 22px 26px;
-    background: linear-gradient(90deg, rgba(10,9,7,.94) 0%, rgba(10,9,7,.72) 42%, rgba(10,9,7,.25) 75%, rgba(10,9,7,.45) 100%),
-                url(hof/banner.jpg) center 45% / cover, radial-gradient(120% 140% at 0% 0%, rgba(224,168,58,.28), transparent 55%), linear-gradient(135deg, #22190b, #14171c 60%);
+    /* No banner picture (user-asked 2026-12-21: "this bg banner isn't necessary"): a see-through dark panel over the page's backdrop. */
+    background: radial-gradient(120% 160% at 0% 0%, rgba(224,168,58,.22), transparent 55%), linear-gradient(90deg, rgba(12,11,9,.86), rgba(12,11,9,.62));
+    backdrop-filter: blur(2px);
     border: 1px solid rgba(224,168,58,.5); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 14px 36px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,225,160,.12); }
   .hof-hero2::after { content: ""; position: absolute; inset: auto 0 0 0; height: 2px;
     background: linear-gradient(90deg, transparent, rgba(240,196,106,.85), transparent); }
