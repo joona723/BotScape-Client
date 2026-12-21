@@ -16,6 +16,7 @@ launcher/reopen-clients.json
 *.log
 launcher/settings.json
 launcher/zazuosu-session.txt
+launcher/item-icons/
 launcher/stub/bin/
 launcher/stub/obj/
 build/

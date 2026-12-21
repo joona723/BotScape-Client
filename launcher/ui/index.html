@@ -1191,6 +1191,10 @@
 
   /* A deleted bot on the leaderboard (user-asked 2026-12-16): its name greyed and marked, its MMR and record as it left them. */
   tr.gone .ar-brain, tr.gone .ar-owner { color: var(--muted); opacity: .55; }
+  /* A paused bot on the leaderboard (user-asked 2026-12-21): Paused in its Fighting now cell, its name a little dimmer. */
+  tr.paused .ar-brain { opacity: .7; }
+  .ar-paused { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--muted);
+    padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
   .ar-gone { margin-left: 8px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px;
     border-radius: 999px; border: 1px solid currentColor; color: var(--muted); }
   .ar-watchnext { margin-left: 6px; padding: 1px 8px; font-size: 11px; }
@@ -3173,11 +3177,23 @@ const COIN_PILES = [10000, 1000, 250, 100, 25, 5, 4, 3, 2, 1];
 // Last resort, by item id: RuneLite's icon of every item (user-reported: coin pouches and air runes had no
 // picture, the wiki has none under those plain names).
 const RL_ICON = id => `https://static.runelite.net/cache/item/icon/${id}.png`;
+// Item pictures from the Bot Scape server first, by id (user-asked 2026-12-20: stored on and served by the server, not
+// fetched from the wiki and RuneLite by every player): the stack's own picture too (?n=: coins piles, rune stacks). The
+// wiki and RuneLite only for an item the server has no picture of.
+// Raise when the stored pictures change: browsers and Cloudflare keep each address a week.
+const ICON_V = 2;
+const OWN_ICON = (id, count) => `/api/item-icon/${id}.png?n=${count}&v=${ICON_V}`;
 function itemImg(name, count = 1, id) {
+  const own = id != null ? [OWN_ICON(id, count)] : [];
   // User-reported: the wiki's coin piles are cropped tight (30x21), so they looked squashed next to 36x32 icons.
-  if (name === "Coins") return `<img class="coins" src="${wikiFile("Coins " + COIN_PILES.find(n => count >= n))}" alt="" onerror="this.style.display='none'">`;
-  const alts = [wikiFile(name + " 5")].concat(id != null ? [RL_ICON(id)] : []).join("|");
-  return `<img src="${esc(wikiFile(name))}" data-alt="${esc(alts)}" alt=""
+  if (name === "Coins") {
+    const pile = wikiFile("Coins " + COIN_PILES.find(n => count >= n));
+    if (!own.length) return `<img class="coins" src="${pile}" alt="" onerror="this.style.display='none'">`;
+    return `<img class="coins" src="${esc(own[0])}" data-alt="${esc(pile)}" alt=""
+    onerror="const a = (this.dataset.alt || '').split('|').filter(Boolean); if (a.length) { this.src = a.shift(); this.dataset.alt = a.join('|'); } else this.style.display = 'none'">`;
+  }
+  const srcs = own.concat([wikiFile(name), wikiFile(name + " 5")], id != null ? [RL_ICON(id)] : []);
+  return `<img src="${esc(srcs[0])}" data-alt="${esc(srcs.slice(1).join("|"))}" alt=""
     onerror="const a = (this.dataset.alt || '').split('|').filter(Boolean); if (a.length) { this.src = a.shift(); this.dataset.alt = a.join('|'); } else this.style.display = 'none'">`;
 }
 
@@ -4784,10 +4800,10 @@ function arenaLadder(d) {
   const per = 15, { list: shownBoard, pages, q: boardQ } = arBoardRows(d, per);
   const myAt = d.board.findIndex(r => r.mine);
   const fights = arBoardFights(d);
-  const rows = shownBoard.slice(arena.boardPage * per, (arena.boardPage + 1) * per).map(r => `<tr class="${r.rank <= 3 ? "top" + r.rank : ""}${r.mine ? " mine" : ""}${r.deleted ? " gone" : ""}${r.liveMatch != null && fights[r.liveMatch] ? " fighting" : ""}"${r.liveMatch != null && fights[r.liveMatch] ? ` data-ar-fight="${r.liveMatch}" style="--fc:${fights[r.liveMatch].col}"` : ""} data-ar-chal="${esc(r.key || "")}" data-ar-chal-name="${esc(r.brain)}" data-ar-chal-ai="${r.steps != null && !r.deleted ? 1 : 0}" data-ar-chal-match="${r.liveMatch ?? ""}" title="Right-click: spectate it, challenge it yourself, or its profile">
+  const rows = shownBoard.slice(arena.boardPage * per, (arena.boardPage + 1) * per).map(r => `<tr class="${r.rank <= 3 ? "top" + r.rank : ""}${r.mine ? " mine" : ""}${r.deleted ? " gone" : r.paused ? " paused" : ""}${r.liveMatch != null && fights[r.liveMatch] ? " fighting" : ""}"${r.liveMatch != null && fights[r.liveMatch] ? ` data-ar-fight="${r.liveMatch}" style="--fc:${fights[r.liveMatch].col}"` : ""} data-ar-chal="${esc(r.key || "")}" data-ar-chal-name="${esc(r.brain)}" data-ar-chal-ai="${r.steps != null && !r.deleted ? 1 : 0}" data-ar-chal-match="${r.liveMatch ?? ""}" title="Right-click: spectate it, challenge it yourself, or its profile">
       <td class="rk">${r.rank}</td><td>${arBadge(r.tier, true)}</td>
       <td><span class="ar-brain ar-plink" data-ar-profile="${esc(r.key || r.owner)}" title="Its profile">${esc(r.brain)}</span><span class="ar-owner">${esc(r.owner)}</span>${r.deleted ? `<span class="ar-gone" title="Its owner deleted it: it plays no more. Its record stays.">deleted</span>` : ""}</td>
-      <td class="ar-fnow-td">${r.deleted ? "" : (r.liveMatch != null ? arBoardFight(d, fights, r) : "") + arBoardPlayer(fights, r)}</td>
+      <td class="ar-fnow-td">${r.deleted ? "" : (r.liveMatch != null ? arBoardFight(d, fights, r) : r.paused ? `<span class="ar-paused" title="Its owner paused it: it plays no ranked matches until they make it active again.">❚❚ Paused</span>` : "") + arBoardPlayer(fights, r)}</td>
       <td class="num"><b>${r.mmr}</b></td><td class="num">${r.wins}-${r.losses}</td>
       <td class="num">${Math.round(100 * r.wins / Math.max(1, r.wins + r.losses))}%</td>
       <td class="num ${r.streak > 0 ? "ar-up" : r.streak < 0 ? "ar-down" : ""}">${r.streak > 0 ? "W" + r.streak : r.streak < 0 ? "L" + -r.streak : "-"}</td>

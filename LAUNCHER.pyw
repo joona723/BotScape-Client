@@ -562,6 +562,60 @@ ZAZUOSU_WEB = os.environ.get("BOTSCAPE_ZAZUOSU_URL", "https://zazuosu.com").rstr
 # Signed in from the hub's own window (not through the Zazuosu launcher): the zazuosu session.
 ZAZUOSU_SESSION_FILE = ROOT / "launcher" / "zazuosu-session.txt"
 
+# Item pictures (user-asked 2026-12-20: from the Bot Scape server, not the wiki and RuneLite): the website serves the ones
+# stored on the server (tools/item_icons.py, web_portal.py's /api/item-icon); the hub keeps each one it was shown here.
+ITEM_ICON_DIR = ROOT / "launcher" / "item-icons"
+_item_icon_counts = {"at": 0.0, "map": None}
+_item_icon_misses = set()
+
+
+def _item_icon_get(path):
+    req = urllib.request.Request(f"{ZAZUOSU_WEB}/osrs/api/item-icon/{path}", headers={"User-Agent": "BotScape hub"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.read()
+
+
+def item_icon(item, n=1):
+    """The picture of item [item] in a stack of [n] (coins piles, rune stacks): PNG bytes, or None (the page falls back
+    to the wiki)."""
+    now = time.time()
+    if _item_icon_counts["map"] is None or now - _item_icon_counts["at"] > 6 * 3600:
+        try:
+            _item_icon_counts["map"] = json.loads(_item_icon_get("counts.json"))
+            _item_icon_counts["at"] = now
+        except (OSError, ValueError):
+            if _item_icon_counts["map"] is None:
+                _item_icon_counts["map"] = {}
+            _item_icon_counts["at"] = now - 6 * 3600 + 300   # the server unreachable: asked again in 5 minutes
+    for count, variant in _item_icon_counts["map"].get(str(item), []):
+        if n >= count:
+            item = variant
+    f = ITEM_ICON_DIR / f"{item}.png"
+    try:
+        return f.read_bytes()
+    except OSError:
+        pass
+    if item in _item_icon_misses:
+        return None
+    try:
+        body = _item_icon_get(f"{item}.png")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            _item_icon_misses.add(item)
+        return None
+    except OSError:
+        return None
+    if not body.startswith(b"\x89PNG"):
+        return None
+    try:
+        ITEM_ICON_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_bytes(body)
+        tmp.replace(f)
+    except OSError:
+        pass
+    return body
+
 
 # zazuosu.com turned these down (401): never sent again, so the hub asks for a new sign-in. A token given by the
 # Zazuosu launcher (ZAZUOSU_TOKEN / the argument) can't be forgotten any other way (user-reported 2026-12-10: some
@@ -2868,7 +2922,8 @@ def arena_real(live):
               "mmr": c.get("mmr"), "tier": c.get("tier") or "Unranked", "wins": c.get("wins", 0), "losses": c.get("losses", 0),
               "streak": c.get("streak", 0), "steps": steps(c), "live": str(c.get("key") or c.get("account", "")).lower() in fighting,
               "liveMatch": fight_of.get(str(c.get("key") or c.get("account", "")).lower()),
-              "mine": str(c.get("account", "")).lower() == me_key, "deleted": bool(c.get("deleted")), "key": c.get("key")}
+              "mine": str(c.get("account", "")).lower() == me_key, "deleted": bool(c.get("deleted")),
+              "paused": bool(c.get("paused")), "key": c.get("key")}
              for c in lad.get("board") or []]
     now = time.time()
     matches = []
@@ -4301,6 +4356,22 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         if url.path == "/api/overview":
             return self.send(200, WORLD.get())
+        if url.path.startswith("/api/item-icon/") and url.path.endswith(".png"):
+            try:
+                item = int(url.path[len("/api/item-icon/"):-4])
+                n = int(urllib.parse.parse_qs(url.query).get("n", ["1"])[0])
+            except ValueError:
+                return self.send(404, {"error": "not found"})
+            body = item_icon(item, n)
+            if body is None:
+                return self.send(404, {"error": "not found"})
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=604800")
+            self.end_headers()
+            self.wfile.write(body)
+            return None
         if url.path == "/api/forum":
             # User-requested (2026-11-09): the website's Forum in the hub too, read and written through the website
             # with this hub's zazuosu sign-in (it checks the limits and who may pin or delete).
