@@ -524,7 +524,10 @@ def close_game_clients():
     for line in out.splitlines():
         command, _, pid = line.rpartition("|")
         m = re.search(r"-Dbotscape\.login=([^\s\"]*)", command)
-        names.append(m.group(1) if m else "")
+        # The Arena's spectator client closes too but isn't reopened: its watch login's password comes with a Watch
+        # click, so reopened it sat at the login screen (user-reported 2026-12-21). Watch opens a new one.
+        if SPECTATOR_HOME.name not in command:
+            names.append(m.group(1) if m else "")
         if pid.strip().isdigit():
             # /t: the scripts the client started go too (it picks them up again when it reopens).
             subprocess.run(["taskkill", "/pid", pid.strip(), "/t", "/f"], capture_output=True, creationflags=NO_WINDOW)
