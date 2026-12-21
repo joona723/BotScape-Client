@@ -16,7 +16,7 @@ import urllib.request
 
 # A new server script needs its name here too, or the web page and the hub run its Python file instead (Chinning,
 # 2026-11-25: set up but never ran). hosting/linux/update.sh restarts the web page when this file changes.
-SERVER_SCRIPTS = {"P2P Agility", "F2P Woodcutter", "P2P Woodcutter", "F2P Miner", "P2P Miner", "Mining", "Woodcutting", "Fishing", "Cooking", "Smithing", "Firemaking", "Fletching", "Prayer", "Thieving", "Agility", "Herblore", "Crafting", "Runecrafting", "Hunter", "Magic", "Construction", "Farming", "AIOFighter", "Slayer", "Wintertodt", "PestControl", "GearUp", "Collect", "BuyForTeam", "Unstuck", "Upgrade", "Clues", "Jewellery", "FightCaves", "Bosses", "Gauntlet", "AIOQuester", "Gather", "AIO", "Inferno", "Chinning", "ChaosAltar", "F2P Fisher", "P2P Fisher", "F2P Cooker", "P2P Cooker", "F2P Smither", "P2P Smither", "F2P Burner", "P2P Burner", "F2P Crafter", "P2P Crafter", "F2P Fighter", "P2P Fighter", "QuickChop", "QuickMine", "PyramidPlunder", "Cox"}
+SERVER_SCRIPTS = {"P2P Agility", "F2P Woodcutter", "P2P Woodcutter", "F2P Miner", "P2P Miner", "Mining", "Woodcutting", "Fishing", "Cooking", "Smithing", "Firemaking", "Fletching", "Prayer", "Thieving", "Agility", "Herblore", "Crafting", "Runecrafting", "Hunter", "Magic", "Construction", "Farming", "AIOFighter", "Slayer", "Wintertodt", "PestControl", "GearUp", "Collect", "BuyForTeam", "Unstuck", "Upgrade", "Clues", "Jewellery", "FightCaves", "Bosses", "Gauntlet", "AIOQuester", "Gather", "AIO", "Inferno", "Chinning", "ChaosAltar", "F2P Fisher", "P2P Fisher", "F2P Cooker", "P2P Cooker", "F2P Smither", "P2P Smither", "F2P Burner", "P2P Burner", "F2P Crafter", "P2P Crafter", "F2P Fighter", "P2P Fighter", "F2P Runecrafter", "P2P Runecrafter", "QuickChop", "QuickMine", "PyramidPlunder", "Cox"}
 POLL_SECONDS = 2
 HANDS_OVER = 9   # a server-side script's exit for "run the Python script instead" (ServerBotContext.handOver)
 
@@ -31,7 +31,8 @@ KNOWN_FLAGS = {"Hunter": {"--method", "Green salamander", "Orange salamander", "
                "Rainbow fish", "Barbarian fishing", "Lava eels (Taverley Dungeon)", "Karambwanji", "Karambwan", "Fishing Guild lobsters",
                "Fishing Guild swordfish", "Fishing Guild sharks", "Infernal eels (Mor Ul Rek)", "Anglerfish", "Minnows", "Dark crabs",
                "Dark crabs (Resource Area)", "Sacred eels (Zul-Andra)"}, "Magic": {"--spot", "dragons", "giants", "--bank-bones"}, "Cooking": {"--food"},
-               "Runecrafting": {"--team", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath"}, "Mining": {"--bronze", "--gold", "--coal", "--iron", "--essence", "--mithril", "--adamantite", "--runite", "--motherlode"},
+               "Runecrafting": {"--team", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath"},
+               "F2P Runecrafter": {"--team", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath"}, "P2P Runecrafter": {"--team", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath", "--zmi"}, "Mining": {"--bronze", "--gold", "--coal", "--iron", "--essence", "--mithril", "--adamantite", "--runite", "--motherlode"},
                "Woodcutting": {"--tree", "Tree", "Oak", "Willow", "Teak", "Maple tree", "Mahogany", "Yew", "Magic tree"}}
 
 
