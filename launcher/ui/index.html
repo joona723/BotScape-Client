@@ -4870,7 +4870,9 @@ function arenaBot(d) {
       ${x.mine ? (() => {
         // On or off the ladder (user-asked 2026-12-20): a paused bot plays no ranked matches and runs nothing on this PC.
         const lad = ((d.me && d.me.bots) || []).find(b => String(b.name || "").toLowerCase() === String(x.ai ? x.brainName || "" : x.name).toLowerCase());
-        const on = !!(lad && lad.active && !lad.paused);
+        // Paused only when the server has it paused: bots are active by default, and the hub starts a picked script bot
+        // that isn't paused (ZazusT2 showed Paused while never paused, then fought, 2026-12-21).
+        const on = !(lad && lad.paused);
         return `<span class="ar-act ${on ? "on" : ""}" data-ar-act="${esc(x.ai ? x.brainName || "" : x.name)}" data-ar-act-sid="${esc(x.id)}" data-on="${on ? 0 : 1}"
           title="${on ? "Playing ranked: click to pause it (no matches, nothing running on this PC)" : "Paused: click to make it play ranked"}">${on ? "● Active" : "❚❚ Paused"}</span>`;
       })() : "<span></span>"}
