@@ -3069,8 +3069,27 @@ def arena_bot_active(body):
     if err:
         return err
     if sid.startswith("mine/") and ARENA_FIGHT.get("script") == sid:
-        arena_stop_script({})
+        # A fight it's in now is played to the end (user-asked 2026-12-21): the server gives a paused bot no new
+        # match, and its script stops once it's back in the lobby. Resume before that keeps it running.
+        ARENA_FIGHT["stop_after"] = sid
+        threading.Thread(target=arena_stop_after_fight, args=(sid, arena_entry(name)), daemon=True).start()
     return None
+
+
+def arena_stop_after_fight(sid, entry):
+    """A paused scripted bot's script: stopped once [entry] is in no running fight (checked every 3 s, 15 min at most)."""
+    entry = str(entry or "").lower()
+    for _ in range(300):
+        if ARENA_FIGHT.get("stop_after") != sid:
+            return   # resumed, or another bot's script took over
+        live = arena_live_fights()
+        if not any(entry in (str(f.get("a_account") or "").lower().removesuffix("#2"), str(f.get("b_account") or "").lower().removesuffix("#2"))
+                   for f in live):
+            break
+        time.sleep(3)
+    if ARENA_FIGHT.get("stop_after") == sid and ARENA_FIGHT.get("script") == sid:
+        ARENA_FIGHT["stop_after"] = None
+        arena_stop_script({}, 1)
 
 
 def arena_active(body):
@@ -3654,6 +3673,8 @@ def arena_start_script(body=None, side=1):
     path = arena_script_path(sid)
     if path is None or not path.exists():
         return "That fight script isn't there any more: pick another."
+    if side == 1:
+        ARENA_FIGHT["stop_after"] = None   # resumed: a stop waiting for its fight to end is off
     if arena_fight_running(side) and state["script"] == sid:
         return None
     arena_stop_script({}, side)

@@ -4882,7 +4882,7 @@ function arenaBot(d) {
         // that isn't paused (ZazusT2 showed Paused while never paused, then fought, 2026-12-21).
         const on = !(lad && lad.paused);
         return `<span class="ar-act ${on ? "on" : ""}" data-ar-act="${esc(x.ai ? x.brainName || "" : x.name)}" data-ar-act-sid="${esc(x.id)}" data-on="${on ? 0 : 1}"
-          title="${on ? "Playing ranked: click to pause it (no matches, nothing running on this PC)" : "Paused: click to make it play ranked again"}"><span class="is">${on ? "● Active" : "❚❚ Paused"}</span><span class="do">${on ? "❚❚ Pause" : "▶ Resume"}</span></span>`;
+          title="${on ? "Playing ranked: click to pause it (a fight it's in finishes first, then no more matches and nothing running on this PC)" : "Paused: click to make it play ranked again"}"><span class="is">${on ? "● Active" : "❚❚ Paused"}</span><span class="do">${on ? "❚❚ Pause" : "▶ Resume"}</span></span>`;
       })() : "<span></span>"}
       <span class="ar-more" data-ar-more title="${x.server ? "Challenge it yourself or spectate it" : x.mine ? "Open, challenge, rename or delete" : "Open, or make your own"}">⋯</span>
       <span class="k">${x.ai ? `trained <b>${arSteps(x.steps)}</b>` : x.mine ? "yours" : "example"}</span><span class="k">${x.saved ? when(x.saved) : ""}</span></button>`).join("");
@@ -5154,7 +5154,7 @@ function arenaBotWire(box, d) {
     const on = el.dataset.on === "1";
     el.textContent = on ? "… starting" : "… pausing";
     const r = await post("arena-bot-active", { bot: el.dataset.arAct, script: el.dataset.arActSid, active: on });
-    if (r && r.ok) toast(on ? `${el.dataset.arAct} plays ranked` : `${el.dataset.arAct} is paused: no matches, nothing running for it`);
+    if (r && r.ok) toast(on ? `${el.dataset.arAct} plays ranked` : `${el.dataset.arAct} is paused: it finishes a fight it's in, then takes no more`);
     loadArena(true);
   });
   box.querySelectorAll("[data-ar-more]").forEach(el => el.onclick = e => {
