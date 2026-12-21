@@ -1085,10 +1085,17 @@
   .ar-load-row.now { color: var(--text); font-weight: 600; }
   .ar-load-row.now .mk { width: 10px; height: 10px; border: 2px solid var(--gold); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
   .ar-load-row .s { font-variant-numeric: tabular-nums; font-size: 11.5px; }
-  /* The arena switched off in the server monitor (user-asked 2026-12-21): said under the header, on the hub and the website. */
-  .ar-closed { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 10px; margin: 0 0 14px;
-    color: #f0c46a; background: rgba(240,196,106,.1); border: 1px solid rgba(240,196,106,.45); font-size: 13px; }
-  .ar-closed span { color: var(--text); } .ar-closed b { color: #f0c46a; }
+  /* The arena switched off in the server monitor (user-asked 2026-12-21: "more visible like fixed center top and blurs the
+     rest if its closed"): a card pinned at the top centre, the page under it blurred, dimmed and not clickable. */
+  .ar.ar-shut { position: relative; }
+  .ar.ar-shut > :not(.ar-closed) { filter: blur(5px) brightness(.55) saturate(.7); pointer-events: none; user-select: none; }
+  .ar-closed { position: sticky; top: 14px; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+    width: min(520px, calc(100% - 32px)); margin: 0 auto -150px; padding: 20px 26px 18px; border-radius: 16px;
+    background: linear-gradient(180deg, rgba(34,26,12,.96), rgba(16,15,13,.96)); border: 1px solid rgba(240,196,106,.6);
+    box-shadow: 0 18px 50px rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.4), 0 0 30px rgba(240,196,106,.15); }
+  .ar-closed .lk { font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 8px rgba(240,196,106,.5)); }
+  .ar-closed b { display: block; font-size: 18px; color: #f6d68c; letter-spacing: .3px; }
+  .ar-closed span { color: #d8d2c4; font-size: 13px; line-height: 1.45; }
   .ar-preview { display: flex; gap: 10px; align-items: center; padding: 9px 14px; border-radius: 10px; margin-bottom: 14px;
     background: rgba(224,168,58,.08); border: 1px solid var(--gold-dim); color: #f0c46a; font-size: 13px; }
   .ar-hero { position: relative; overflow: hidden; border-radius: 14px; padding: 20px 24px; margin-bottom: 14px;
@@ -1649,6 +1656,10 @@
   .ar-radio { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); }
   .ar-sc.on .ar-radio { border-color: var(--gold); background: radial-gradient(circle, var(--gold) 45%, transparent 50%); }
   @media (max-width: 900px) { .ar-ready { grid-template-columns: 1fr; } }
+  /* The Hall of Fame's backdrop (tools/ai/hof_art.py backdrop: the countryside at dusk, user-asked 2026-12-21), darkened
+     so the shelves stay readable, held still while the page scrolls. Without the picture: the page's own colour. */
+  #view-halloffame { background: linear-gradient(180deg, rgba(12,13,17,.5) 0%, rgba(12,13,17,.76) 45%, rgba(12,13,17,.92) 100%),
+    url(hof/backdrop.jpg) center top / cover fixed, var(--page, #0f1115); }
   .hof { max-width: 1180px; margin: 0 auto; padding: 4px 4px 30px; }
   .hof-hero { position: relative; overflow: hidden; border-radius: 14px; padding: 22px 26px; margin-bottom: 18px;
     background: radial-gradient(120% 140% at 0% 0%, rgba(224,168,58,.28), transparent 55%), linear-gradient(135deg, #22190b, #14171c 60%);
@@ -1694,6 +1705,149 @@
   .hof-rare .top { display: flex; align-items: center; gap: 10px; }
   .hof-rare img { width: 38px; height: 38px; object-fit: contain; }
   .hof-rare .odds { margin-left: auto; font-size: 11px; padding: 2px 7px; border-radius: 99px; background: rgba(155,89,182,.3); color: #e3c8f0; }
+  /* The Chronicle (user-picked 2026-12-21, design B): the server's story newest first on the left (its firsts and its
+     rarest drops), the records, top drops and what's still unclaimed in a side column. */
+  .hof-chron { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .hof-chron { grid-template-columns: 1fr; } }
+  .hof-tl { position: relative; padding-left: 26px; }
+  .hof-tl::before { content: ""; position: absolute; left: 8px; top: 6px; bottom: 6px; width: 2px; border-radius: 2px;
+    background: linear-gradient(180deg, rgba(224,168,58,.75), rgba(224,168,58,.12)); }
+  .hof-day { position: relative; margin: 16px 0 8px; color: var(--muted, #8b919c); font-size: 11.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .7px; }
+  .hof-day:first-child { margin-top: 0; }
+  .hof-day::before { content: ""; position: absolute; left: -23px; top: 3px; width: 10px; height: 10px; border-radius: 50%;
+    background: #14171c; border: 2px solid var(--gold, #e0a83a); box-shadow: 0 0 8px rgba(224,168,58,.55); }
+  .hof-ev { display: flex; gap: 12px; align-items: center; padding: 11px 13px; border-radius: 11px; margin-bottom: 8px;
+    background: var(--card, #1d222a); border: 1px solid var(--border, #2a313b); }
+  .hof-ev.k-first { background: linear-gradient(90deg, rgba(224,168,58,.13), var(--card, #1d222a) 55%); border-color: rgba(224,168,58,.4); }
+  .hof-ev.k-rare { background: linear-gradient(90deg, rgba(155,89,182,.16), var(--card, #1d222a) 55%); border-color: rgba(155,89,182,.42); }
+  .hof-ev .ic { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 9px; background: rgba(0,0,0,.28); }
+  .hof-ev .ic img { width: 32px; height: 32px; object-fit: contain; }
+  .hof-ev .ic { font-size: 20px; }
+  .hof-ev .what { flex: 1; min-width: 0; }
+  .hof-ev .t { font-weight: 600; color: var(--text, #e6e8eb); font-size: 14px; }
+  .hof-ev .m { color: var(--muted, #8b919c); font-size: 12px; margin-top: 2px; }
+  .hof-ev .m a { color: inherit; cursor: pointer; text-decoration: underline dotted; }
+  .hof-ev .m b { color: var(--text, #e6e8eb); font-weight: 600; }
+  .hof-ev .hof-av { width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 4px; object-fit: cover; }
+  .hof-kind { flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; }
+  .k-first .hof-kind { color: #f0c46a; background: rgba(224,168,58,.16); border: 1px solid rgba(224,168,58,.45); }
+  .k-rare .hof-kind { color: #e3c8f0; background: rgba(155,89,182,.22); border: 1px solid rgba(155,89,182,.5); }
+  .hof-more { display: block; margin: 6px 0 0; padding: 8px 14px; border-radius: 9px; cursor: pointer; font-size: 12.5px;
+    color: var(--muted, #8b919c); background: rgba(255,255,255,.04); border: 1px dashed var(--border, #2a313b); }
+  .hof-more:hover { color: var(--text, #e6e8eb); }
+  .hof-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 10px; }
+  .hof-box { background: var(--card, #1d222a); border: 1px solid var(--border, #2a313b); border-radius: 12px; padding: 12px 14px; }
+  .hof-box h4 { margin: 0 0 10px; font-size: 11.5px; color: var(--muted, #8b919c); text-transform: uppercase; letter-spacing: .7px; }
+  .hof-r { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.05); }
+  .hof-r:first-of-type { border-top: 0; padding-top: 0; }
+  .hof-r .e { font-size: 18px; width: 22px; text-align: center; }
+  .hof-r .l { font-size: 11.5px; color: var(--muted, #8b919c); }
+  .hof-r .v { font-size: 13.5px; font-weight: 600; color: var(--gold, #e0a83a); }
+  .hof-r .w { font-size: 12px; color: var(--text, #e6e8eb); }
+  .hof-r .w a { color: inherit; cursor: pointer; text-decoration: underline dotted; }
+  .hof-r .hof-av, .hof-d .hof-av { width: 15px; height: 15px; border-radius: 50%; vertical-align: -3px; margin-right: 4px; object-fit: cover; }
+  .hof-d { display: flex; align-items: center; gap: 9px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.05); font-size: 12.5px; }
+  .hof-d:first-of-type { border-top: 0; padding-top: 0; }
+  .hof-d .n { width: 16px; color: var(--muted, #8b919c); font-weight: 700; text-align: right; }
+  .hof-d.top .n { color: var(--gold, #e0a83a); }
+  .hof-d img { width: 26px; height: 26px; object-fit: contain; }
+  .hof-d .it { flex: 1; min-width: 0; }
+  .hof-d .it div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hof-d .it .s { color: var(--muted, #8b919c); font-size: 11px; }
+  .hof-d .gp { color: #e3c8f0; font-weight: 600; font-size: 12px; }
+  .hof-un { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 4px 0; }
+  .hof-un .bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
+  .hof-un .bar i { display: block; height: 100%; background: linear-gradient(90deg, #b8862c, #f0c46a); }
+  .hof-un .c { color: var(--muted, #8b919c); font-size: 11.5px; width: 44px; text-align: right; }
+  .hof-un .nm { width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hof-open { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+  .hof-open span { font-size: 11px; padding: 2px 8px; border-radius: 99px; color: var(--muted, #8b919c); border: 1px dashed var(--border, #2a313b); }
+  /* The Trophy cabinet (user-picked 2026-12-21): every first a slot on its section's shelf, claimed ones lit with the
+     group, open ones a dark silhouette; the Chronicle stays a click away (the switch in the header). */
+  .hof-switch { position: absolute; right: 120px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; padding: 3px;
+    border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid rgba(224,168,58,.3); }
+  .hof-switch button { padding: 5px 12px; border-radius: 7px; border: 0; cursor: pointer; font-size: 12.5px; font-weight: 600;
+    color: var(--muted, #8b919c); background: transparent; }
+  .hof-switch button.on { color: #1a1408; background: linear-gradient(180deg, #f0c46a, #c9952f); }
+  @media (max-width: 700px) { .hof-switch { position: static; transform: none; margin-top: 12px; width: max-content; } }
+  .hof-shelf { margin-bottom: 22px; }
+  .hof-shelf-h { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+  .hof-shelf-h h3 { margin: 0; font-size: 14px; letter-spacing: .6px; text-transform: uppercase; color: var(--text, #e6e8eb); }
+  .hof-shelf-h h3::after { display: none; }
+  .hof-shelf-h .bar { flex: 1; max-width: 220px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
+  .hof-shelf-h .bar i { display: block; height: 100%; background: linear-gradient(90deg, #b8862c, #f0c46a); }
+  .hof-shelf-h .c { color: var(--muted, #8b919c); font-size: 12px; }
+  .hof-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; padding: 0 10px 12px; position: relative; }
+  .hof-slots::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 10px; border-radius: 3px;
+    background: linear-gradient(180deg, #6b4a26, #3f2a15); box-shadow: 0 6px 14px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,220,160,.25); }
+  .hof-slot { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px;
+    padding: 14px 8px 12px; border-radius: 10px 10px 4px 4px; min-height: 150px;
+    background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.25)); border: 1px solid rgba(255,255,255,.06); }
+  .hof-slot .pic { width: 52px; height: 52px; display: grid; place-items: center; font-size: 30px; }
+  .hof-slot .pic img { width: 48px; height: 48px; object-fit: contain; }
+  .hof-slot .t { font-size: 12.5px; font-weight: 600; color: var(--text, #e6e8eb); line-height: 1.25; }
+  .hof-slot .g { font-size: 11.5px; color: var(--gold, #e0a83a); font-weight: 600; }
+  .hof-slot .g .hof-av { width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; margin-right: 3px; object-fit: cover; }
+  .hof-slot .m { font-size: 10.5px; color: var(--muted, #8b919c); }
+  .hof-slot .m a { color: inherit; cursor: pointer; text-decoration: underline dotted; }
+  .hof-slot.won { border-color: rgba(224,168,58,.55);
+    background: radial-gradient(90% 70% at 50% 0%, rgba(240,196,106,.28), transparent 70%), linear-gradient(180deg, #2a2112, #17140d);
+    box-shadow: 0 0 18px rgba(224,168,58,.18), inset 0 0 0 1px rgba(255,230,170,.06); }
+  .hof-slot.won .pic { filter: drop-shadow(0 0 8px rgba(240,196,106,.55)); }
+  .hof-slot.open .pic img { filter: brightness(0) saturate(0); opacity: .45; }
+  .hof-slot.open .t { color: var(--muted, #8b919c); font-weight: 500; }
+  .hof-slot.open .q { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); font-size: 18px; font-weight: 800;
+    color: rgba(240,196,106,.55); text-shadow: 0 0 8px rgba(0,0,0,.9); }
+  /* The header (user-asked 2026-12-21: "redesign this whole banner"): the hall of legends (tools/ai/hof_art.py, Z-Image)
+     behind it, darkened on the left; the crest, the title in gold, three numbers, and the Cabinet | Chronicle switch. */
+  .hof-hero2 { position: relative; overflow: hidden; border-radius: 16px; margin-bottom: 20px; min-height: 178px;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 22px; align-items: center; padding: 22px 26px;
+    background: linear-gradient(90deg, rgba(10,9,7,.94) 0%, rgba(10,9,7,.72) 42%, rgba(10,9,7,.25) 75%, rgba(10,9,7,.45) 100%),
+                url(hof/banner.jpg) center 45% / cover, radial-gradient(120% 140% at 0% 0%, rgba(224,168,58,.28), transparent 55%), linear-gradient(135deg, #22190b, #14171c 60%);
+    border: 1px solid rgba(224,168,58,.5); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 14px 36px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,225,160,.12); }
+  .hof-hero2::after { content: ""; position: absolute; inset: auto 0 0 0; height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(240,196,106,.85), transparent); }
+  .hof-crest { width: 112px; height: 112px; object-fit: contain; filter: drop-shadow(0 6px 18px rgba(224,168,58,.45)); }
+  .hof-crest.emo { display: grid; place-items: center; font-size: 64px; }
+  .hof-hero2 h2 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; line-height: 1.05;
+    background: linear-gradient(180deg, #fff0c4 0%, #f0c46a 45%, #b47a22 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 8px rgba(0,0,0,.7)); }
+  .hof-hero2 .sub { color: #d9d2c0; margin-top: 6px; font-size: 13.5px; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+  .hof-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .hof-stat { display: flex; align-items: center; gap: 9px; padding: 7px 12px; border-radius: 10px; min-width: 0;
+    background: rgba(8,8,10,.6); border: 1px solid rgba(240,196,106,.28); backdrop-filter: blur(3px); }
+  .hof-stat .n { font-size: 18px; font-weight: 800; color: #f6d68c; }
+  .hof-stat .l { font-size: 11px; color: #b9b2a2; text-transform: uppercase; letter-spacing: .6px; line-height: 1.2; }
+  .hof-stat .ring { width: 30px; height: 30px; border-radius: 50%; flex: none;
+    background: conic-gradient(#f0c46a calc(var(--p) * 1%), rgba(255,255,255,.1) 0); -webkit-mask: radial-gradient(circle, transparent 9px, #000 10px); mask: radial-gradient(circle, transparent 9px, #000 10px); }
+  .hof-stat .last { font-size: 12.5px; color: #eee6d2; font-weight: 600; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hof-hero2 .hof-switch { position: static; transform: none; align-self: start; }
+  @media (max-width: 800px) { .hof-hero2 { grid-template-columns: auto 1fr; } .hof-hero2 .hof-switch { grid-column: 1 / -1; width: max-content; }
+    .hof-crest { width: 72px; height: 72px; } .hof-hero2 h2 { font-size: 26px; } }
+  /* No emoji trophy anywhere (user-reported 2026-12-21: "I dont like this at all"): a gold medallion for a missing picture,
+     a "?" medallion for a tier still hidden. */
+  .hof-nopic { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-size: 18px; font-weight: 800;
+    color: #ffe7a8; background: radial-gradient(circle at 35% 30%, #f6d68c, #b8862c 55%, #5e4214 100%);
+    box-shadow: inset 0 -3px 6px rgba(0,0,0,.45), inset 0 2px 3px rgba(255,240,200,.6), 0 3px 10px rgba(0,0,0,.5); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .hof-ev .ic .hof-nopic, .hof-latest .hof-nopic, .hof-d .hof-nopic { width: 26px; height: 26px; font-size: 12px; }
+  .hof-secret { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; font-size: 26px; font-weight: 800;
+    color: rgba(240,196,106,.85); background: radial-gradient(circle at 40% 35%, #2a2418, #0c0b09 70%); border: 1px solid rgba(240,196,106,.35);
+    box-shadow: 0 0 14px rgba(240,196,106,.12) inset; }
+  .hof-slot.secret .q { display: none; }
+  .hof-slot.secret .t { letter-spacing: 3px; }
+  .hof-crest.emo { width: 112px; height: 112px; font-size: 46px; }
+  .hof-moreslot { cursor: pointer; font: inherit; color: inherit; justify-content: center; }
+  .hof-moreslot .pic { color: var(--gold, #e0a83a); font-size: 26px; }
+  .hof-moreslot:hover { border-color: rgba(224,168,58,.5); }
+  .hof-under { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 6px; }
+  @media (max-width: 1000px) { .hof-under { grid-template-columns: 1fr; } }
+  .hof-latest { display: flex; gap: 9px; align-items: center; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.05); font-size: 12.5px; }
+  .hof-latest:first-of-type { border-top: 0; padding-top: 0; }
+  .hof-latest img { width: 26px; height: 26px; object-fit: contain; }
+  .hof-latest .it { flex: 1; min-width: 0; }
+  .hof-latest .it div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hof-latest .s { color: var(--muted, #8b919c); font-size: 11px; }
   .hof-rare ul { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted, #8b919c); }
   .hof-rare li { padding: 2px 0; } .hof-rare li b { color: var(--text, #e6e8eb); font-weight: 500; }
   .hof-av { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; vertical-align: -4px; margin-right: 5px; border: 1px solid rgba(224,168,58,.6); }
@@ -3972,35 +4126,112 @@ function hofCard(c) {
   return `<div class="hof-card" title="${esc(c.title)}: ${esc(c.who.groupName)}">${img}<div><div class="t">${esc(c.title)}</div>
     <div class="g">${hofAv(c.who.group)}${esc(c.who.groupName)}</div><div class="m">${hofWho(c.who)}</div>${c.note ? `<div class="m">${esc(c.note)}</div>` : ""}</div></div>`;
 }
+// Which Hall of Fame view (user-picked 2026-12-21: the Trophy cabinet, the Chronicle kept a click away).
+try { hof.mode = localStorage.getItem("ui.hofMode") || "cabinet"; } catch (e) { hof.mode = "cabinet"; }
 function renderHallOfFame() {
   const box = $("halloffame"); if (!box) return;
   if (hof.error && !hof.data) { box.innerHTML = `<div class="empty"><h3>Hall of Fame unavailable</h3><div>${esc(hof.error)}</div></div>`; return; }
   const d = hof.data; if (!d) return;
-  const claimed = (d.sections || []).reduce((n, s) => n + s.cards.filter(c => c.who).length, 0);
+  const sections = d.sections || [], all = sections.flatMap(s => s.cards), claimed = all.filter(c => c.who).length;
+  const NOPIC = `<span class="hof-nopic">★</span>`;
+  const pic = name => name ? `<img src="${wikiFile(name)}" alt="" onerror="this.outerHTML='<span class=&quot;hof-nopic&quot;>★</span>'">` : NOPIC;
+  // Every claimed first and the rarest drops, newest first (the Chronicle's timeline; the cabinet's Latest).
+  const events = [
+    ...sections.flatMap(s => s.cards.filter(c => c.who).map(c => ({ kind: "first", t: c.who.t, w: c.who, title: c.title, icon: c.icon, sub: s.title, note: c.note }))),
+    ...(d.rarest || []).map(r => ({ kind: "rare", t: r.t, w: r, title: r.item, icon: r.item, odds: r.odds, from: r.from })),
+  ].sort((a, b) => (b.t || 0) - (a.t || 0));
+  // The records, the 10 most valuable drops (one row for a drop logged again and again), each section's progress.
+  const icons = { "Most pets": "🐾", "Most collection log items": "📖", "Rarest drop": "👑" };
   const rec = (d.records || []).map(r => {
     const h = r.holder;
-    const val = !h ? "Unclaimed" : h.odds ? `${esc(h.item)} (1/${Number(h.odds).toLocaleString()})${h.from ? ` <span class="from">from ${esc(h.from)}</span>` : ""}` : `${hofAv(h.group)}${esc(h.groupName)}`;
-    const who = !h ? "" : h.odds ? `${hofAv(h.group)}${esc(h.groupName)} · ${hofWho(h)}` : `${h.count} so far`;
-    return `<div class="hof-rec"><div class="lab">${esc(r.title)}</div><div class="val">${val}</div><div class="who">${who}</div></div>`;
+    const v = !h ? "Unclaimed" : h.odds ? `${esc(h.item)} · 1/${Number(h.odds).toLocaleString()}` : `${esc(h.groupName)} · ${h.count}`;
+    const w = !h ? "" : h.odds ? `${hofAv(h.group)}${esc(h.groupName)} · ${hofWho(h)}` : "";
+    return `<div class="hof-r"><span class="e">${icons[r.title] || "★"}</span><div><div class="l">${esc(r.title)}</div><div class="v">${v}</div>${w ? `<div class="w">${w}</div>` : ""}</div></div>`;
   }).join("");
-  const sections = (d.sections || []).filter(s => s.cards.length).map(s =>
-    `<h3>${esc(s.title)} <span class="n">${s.cards.filter(c => c.who).length} / ${s.cards.length}</span></h3><div class="hof-grid">${s.cards.map(hofCard).join("")}</div>`).join("");
-  // The drop ladder (user-asked 2026-12-11): each drop beat the most valuable one before it; the top is today's record.
-  const ladderStep = (r, i) => `<div class="hof-step${i === 0 ? " top" : ""}"><img src="${wikiFile(r.item)}" alt="" onerror="this.style.visibility='hidden'">
-      <div class="what"><div class="t">${i === 0 ? "👑 " : ""}${r.count > 1 ? `${Number(r.count).toLocaleString()} x ` : ""}${esc(r.item)}</div>
-      <div class="m">${hofAv(r.group)}<b>${esc(r.groupName)}</b> · ${hofWho(r)}${r.from ? ` · from <b>${esc(r.from)}</b>` : ""}</div></div>
-      <span class="odds" title="${r.odds ? `Dropped at 1/${Number(r.odds).toLocaleString()}` : "Its worth when it dropped"}">${gpShort(r.value)}</span></div>`;
-  // The newest 8 records shown, the older ones folded away (no clutter as the ladder grows).
-  const steps = d.dropLadder || [];
-  const ladder = steps.slice(0, 10).map(ladderStep).join("");   // the top 10 drops (user-asked 2026-12-12)
+  const dropRows = [];
+  (d.dropLadder || []).forEach(r => {
+    const same = dropRows.find(x => x.name === r.name && x.item === r.item && x.count === r.count && x.value === r.value);
+    if (same) same.times = (same.times || 1) + 1; else dropRows.push({ ...r });
+  });
+  const drops = dropRows.slice(0, 10).map((r, i) => `<div class="hof-d${i === 0 ? " top" : ""}"><span class="n">${i + 1}</span>
+      <img src="${wikiFile(r.item)}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="it"><div>${r.count > 1 ? `${Number(r.count).toLocaleString()} x ` : ""}${esc(r.item)}${r.times ? ` <span class="s">· ${r.times} times</span>` : ""}</div><div class="s">${esc(r.groupName)}${r.from ? ` · ${esc(r.from)}` : ""} · ${hofDate(r.t)}</div></div>
+      <span class="gp">${gpShort(r.value)}</span></div>`).join("");
+  // The header's numbers: the groups with a first or a record in the hall.
+  const groups = new Set([...all.filter(c => c.who).map(c => c.who.group), ...(d.records || []).map(r => r.holder && r.holder.group).filter(Boolean)]).size;
+  const progress = s => { const got = s.cards.filter(c => c.who).length; return { got, pct: Math.round(100 * got / s.cards.length) }; };
+  let body;
+  if (hof.mode === "chronicle") {
+    const shown = hof.all ? events : events.slice(0, 20);
+    let day = "";
+    const tl = shown.map(e => {
+      const dd = hofDate(e.t), head = dd !== day ? `<div class="hof-day">${esc(dd || "Earlier")}</div>` : "";
+      day = dd;
+      const who = `${hofAv(e.w.group)}<b>${esc(e.w.groupName)}</b> · <a data-hof-player="${esc(e.w.name)}">${esc(e.w.display || e.w.name)}</a>`;
+      const more = e.kind === "rare" ? `${e.from ? ` · from <b>${esc(e.from)}</b>` : ""} · 1/${Number(e.odds).toLocaleString()}` : `${e.note ? ` · ${esc(e.note)}` : ""}`;
+      return `${head}<div class="hof-ev k-${e.kind}"><div class="ic">${pic(e.icon)}</div><div class="what"><div class="t">${esc(e.title)}</div>
+        <div class="m">${who}${more}</div></div><span class="hof-kind">${e.kind === "rare" ? "Rare drop" : esc(e.sub || "First")}</span></div>`;
+    }).join("");
+    const moreBtn = events.length > shown.length ? `<button class="hof-more" data-hof-all>Show ${events.length - shown.length} older</button>` : "";
+    const un = sections.filter(s => s.cards.length).map(s => { const p = progress(s);
+      return `<div class="hof-un"><span class="nm">${esc(s.title)}</span><span class="bar"><i style="width:${p.pct}%"></i></span><span class="c">${p.got} / ${s.cards.length}</span></div>`; }).join("");
+    const open = all.filter(c => !c.who).slice(0, 8).map(c => `<span>${esc(c.title)}</span>`).join("");
+    body = `<div class="hof-chron">
+      <div class="hof-tl">${tl || `<div class="hof-empty">Nothing yet: the first one to do something gets in here.</div>`}${moreBtn}</div>
+      <div class="hof-side">
+        <div class="hof-box"><h4>Records</h4>${rec}</div>
+        <div class="hof-box"><h4>Most valuable drops</h4>${drops || `<div class="hof-empty">No drops yet.</div>`}</div>
+        <div class="hof-box"><h4>Still to claim · ${all.length - claimed}</h4>${un}${open ? `<div class="hof-open">${open}</div>` : ""}</div>
+      </div></div>`;
+  } else {
+    // The cabinet: a shelf per section, a slot per first (lit and named when claimed, a silhouette when not).
+    const short = t => t.replace(/^First (.+) kill$/, "$1");
+    const slot = c => c.who
+      ? `<div class="hof-slot won" title="${esc(c.title)}: ${esc(c.who.groupName)}"><div class="pic">${pic(c.icon)}</div><div class="t">${esc(short(c.title))}</div>
+          <div class="g">${hofAv(c.who.group)}${esc(c.who.groupName)}</div><div class="m"><a data-hof-player="${esc(c.who.name)}">${esc(c.who.display || c.who.name)}</a> · ${hofDate(c.who.t)}</div></div>`
+      : c.secret ? `<div class="hof-slot open secret" title="Revealed when the one before it is claimed"><div class="pic"><span class="hof-secret">?</span></div><div class="t">???</div><div class="m">${esc(c.note || "")}</div></div>`
+      : `<div class="hof-slot open" title="${esc(c.title)}: nobody yet"><div class="pic">${pic(c.icon)}</div><span class="q">?</span><div class="t">${esc(short(c.title))}</div>
+          <div class="m">${c.note ? esc(c.note) : "Nobody yet"}</div></div>`;
+    // Claimed first; a long shelf (every boss, every 99) shows 15 open slots and a "+N more" that opens the rest.
+    hof.openShelves = hof.openShelves || new Set();
+    const shelfSlots = s => {
+      const won = s.cards.filter(c => c.who), open = s.cards.filter(c => !c.who);
+      const cut = hof.openShelves.has(s.key || s.title) || open.length <= 18 ? open.length : 15;
+      return [...won, ...open.slice(0, cut)].map(slot).join("") + (cut < open.length
+        ? `<button class="hof-slot open hof-moreslot" data-hof-shelf="${esc(s.key || s.title)}"><div class="pic">＋</div><div class="t">${open.length - cut} more</div><div class="m">Show them all</div></button>` : "");
+    };
+    const shelves = sections.filter(s => s.cards.length).map(s => { const p = progress(s);
+      return `<div class="hof-shelf"><div class="hof-shelf-h"><h3>${esc(s.title)}</h3><span class="bar"><i style="width:${p.pct}%"></i></span><span class="c">${p.got} / ${s.cards.length}</span></div>
+        <div class="hof-slots">${shelfSlots(s)}</div></div>`; }).join("");
+    const latest = events.slice(0, 6).map(e => `<div class="hof-latest">${e.icon ? `<img src="${wikiFile(e.icon)}" alt="" onerror="this.style.visibility='hidden'">` : ""}
+        <div class="it"><div>${esc(e.title)}</div><div class="s">${esc(e.w.groupName)} · ${e.kind === "rare" ? `1/${Number(e.odds).toLocaleString()}` : esc(e.sub || "")} · ${hofDate(e.t)}</div></div></div>`).join("");
+    body = `${shelves}<div class="hof-under">
+        <div class="hof-box"><h4>Records</h4>${rec}</div>
+        <div class="hof-box"><h4>Most valuable drops</h4>${drops || `<div class="hof-empty">No drops yet.</div>`}</div>
+        <div class="hof-box"><h4>Latest</h4>${latest || `<div class="hof-empty">Nothing yet.</div>`}</div>
+      </div>`;
+  }
   box.innerHTML = `<div class="hof">
-    <div class="hof-hero"><h2>Hall of Fame</h2><div class="sub">The server's firsts and its rarest finds, and the groups that got there first · ${claimed} claimed</div><div class="trophy">${arPic("trophy", "🏆", "big")}</div></div>
-    <div class="hof-records">${rec}</div>
-    ${sections}
-    <h3>Most valuable drops <span class="n">the top ${(d.dropLadder || []).length} of every drop</span></h3>
-    ${ladder ? `<div class="hof-ladder">${ladder}</div>` : `<div class="hof-empty">No drops yet.</div>`}
+    <div class="hof-hero2">
+      <img class="hof-crest" src="hof/emblem.png" alt="" onerror="this.outerHTML='<div class=&quot;hof-crest emo hof-nopic&quot;>★</div>'">
+      <div><h2>Hall of Fame</h2><div class="sub">The server's legends: its firsts, its rarest finds, and the groups that got there first.</div>
+        <div class="hof-stats">
+          <div class="hof-stat"><span class="ring" style="--p:${all.length ? Math.round(100 * claimed / all.length) : 0}"></span><div><div class="n">${claimed} <span class="l">/ ${all.length}</span></div><div class="l">firsts claimed</div></div></div>
+          <div class="hof-stat"><div><div class="n">${groups}</div><div class="l">groups in the hall</div></div></div>
+          ${events[0] ? `<div class="hof-stat"><div><div class="l">Latest</div><div class="last">${esc(events[0].title)} · ${esc(events[0].w.groupName)}</div></div></div>` : ""}
+        </div></div>
+      <div class="hof-switch"><button data-hof-mode="cabinet" class="${hof.mode !== "chronicle" ? "on" : ""}">Cabinet</button><button data-hof-mode="chronicle" class="${hof.mode === "chronicle" ? "on" : ""}">Chronicle</button></div>
+    </div>
+    ${body}
   </div>`;
   box.querySelectorAll("[data-hof-player]").forEach(a => a.onclick = () => openJourney(a.dataset.hofPlayer));
+  box.querySelectorAll("[data-hof-mode]").forEach(b => b.onclick = () => {
+    hof.mode = b.dataset.hofMode;
+    try { localStorage.setItem("ui.hofMode", hof.mode); } catch (e) { /* no storage */ }
+    renderHallOfFame();
+  });
+  box.querySelectorAll("[data-hof-shelf]").forEach(b => b.onclick = () => { hof.openShelves.add(b.dataset.hofShelf); renderHallOfFame(); });
+  const older = box.querySelector("[data-hof-all]"); if (older) older.onclick = () => { hof.all = true; renderHallOfFame(); };
 }
 
 // ---------------------------------------------------------------- AI Arena (branch claude/ai-ladder: a preview)
@@ -4094,14 +4325,14 @@ function renderArena() {
   const banner = d.preview ? `<div class="ar-preview">👀 <span><b>Preview.</b> My bots and their practice fights are real. The ladder, rank and matches are sample data for now.</span></div>`
     : d.offline != null ? `<div class="ar-preview">⏳ <span><b>The arena's server isn't answering</b> (restarting?)${d.offline >= 0
       ? `: this is the ladder from ${d.offline < 60 ? d.offline + " s" : Math.round(d.offline / 60) + " min"} ago` : ""}. It comes back by itself.</span></div>`
-    : d.open === false ? `<div class="ar-closed">🔒 <span><b>The arena is closed right now.</b> No ranked fights run until it opens again; every bot keeps its rating and record.</span></div>` : "";
+    : d.open === false ? `<div class="ar-closed"><div class="lk">🔒</div><b>The arena is closed right now</b><span>No ranked fights run until it opens again. Every bot keeps its rating and record.</span></div>` : "";
   let body = "";
   if (page) body = page.render(d);
   else if (arena.sub === "bot") body = arenaBot(d);
   else if (arena.sub === "tournament") body = d.preview ? `<div class="ar-card ar-empty"><h3>Tournaments</h3><div>Not in the preview.</div></div>` : tnPage(d.tournament, (d.me || {}).bots || []);
   else body = arenaLadder(d);
   // The Tournament tab is the bracket, the whole page (user-asked 2026-12-20): no hero over it.
-  box.innerHTML = page ? `<div class="ar">${body}</div>` : `<div class="ar${arena.sub === "tournament" ? " ar-tn" : ""}" style="${arSeasonBg(s)}">${banner}${watchBar}${arena.sub === "tournament" ? "" : hero}${body}</div>`;
+  box.innerHTML = page ? `<div class="ar">${body}</div>` : `<div class="ar${arena.sub === "tournament" ? " ar-tn" : ""}${d.open === false && !d.preview && d.offline == null ? " ar-shut" : ""}" style="${arSeasonBg(s)}">${banner}${watchBar}${arena.sub === "tournament" ? "" : hero}${body}</div>`;
   box.querySelectorAll("[data-ar-sub]").forEach(b => b.onclick = () => arenaSub(b.dataset.arSub));
   if (page && page.wire) page.wire(box, d);
   box.querySelectorAll("[data-ar-preview]").forEach(b => b.onclick = () => arPreviewNote(b.dataset.arPreview));
