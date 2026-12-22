@@ -570,6 +570,7 @@ ZAZUOSU_SESSION_FILE = ROOT / "launcher" / "zazuosu-session.txt"
 ITEM_ICON_DIR = ROOT / "launcher" / "item-icons"
 _item_icon_counts = {"at": 0.0, "map": None}
 _item_icon_misses = set()
+CLOG_CATEGORIES = {"at": 0.0, "body": b""}   # the collection log's entries (GET /api/clog-categories)
 
 
 def _item_icon_get(path):
@@ -2179,7 +2180,7 @@ class World:
             entry["xp"] = XP.report(name)
             characters.append(entry)
         overview = {
-            "online": True, "ms": ms, "updateComing": update_coming(), "updating": updating_while_online(), **hub_parts(), "main": main, "server": server_host(), "host": is_host(),
+            "online": True, "ms": ms, "updateComing": update_coming(), "updating": updating_while_online(), **hub_parts(), "main": main, "builtFor": main, "server": server_host(), "host": is_host(),
             "family": family, "familyReady": family_ready, "characters": characters, "autoClone": SETTINGS.get("auto_clone", False),
             "skills": family_state["stats"] if family_state else None,
             "bank": family_state["bank"] if family_state else None,
@@ -2291,6 +2292,9 @@ class World:
         data["signedIn"] = signed_in
         data["hasAccount"] = bool(read_env().get("PASSWORD"))   # also while the server is offline
         data["zazuosuPending"] = bool(zazuosu_token()) and not signed_in
+        # Signed in as another character, its group not read yet: the page blurs the last one's (user-asked 2026-12-22:
+        # the old character's group showed after signing in with a different one).
+        data["switching"] = data["zazuosuPending"] or (data.get("online") is True and data.get("builtFor") != SETTINGS["main"])
         data["profile"] = {"name": PROFILE["name"] or SETTINGS["main"], "avatar": PROFILE["avatar"]}
         data["zazuosuSignedIn"] = bool(zazuosu_token())
         data["host"] = is_host()
@@ -4442,6 +4446,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "public, max-age=604800")
+            self.end_headers()
+            self.wfile.write(body)
+            return None
+        if url.path == "/api/clog-categories":
+            # The collection log's entries (the website serves them from the game server's data), kept 6 hours.
+            if not CLOG_CATEGORIES["body"] or time.time() - CLOG_CATEGORIES["at"] > 6 * 3600:
+                try:
+                    req = urllib.request.Request(f"{ZAZUOSU_WEB}/osrs/api/clog-categories", headers={"User-Agent": "BotScape hub"})
+                    with urllib.request.urlopen(req, timeout=10) as r:
+                        CLOG_CATEGORIES.update(body=r.read(), at=time.time())
+                except (OSError, ValueError):
+                    CLOG_CATEGORIES["at"] = time.time() - 6 * 3600 + 120   # unreachable: asked again in 2 minutes
+            body = CLOG_CATEGORIES["body"] or b"[]"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
             return None

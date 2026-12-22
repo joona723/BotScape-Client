@@ -214,7 +214,16 @@
   .icon-btn:hover { background: #2a313b; }
   .icon-btn img { width: 18px; height: 18px; }
 
-  .body { display: grid; grid-template-columns: 340px 1fr; min-height: 0; }
+  .body { display: grid; grid-template-columns: 340px 1fr; min-height: 0; position: relative; }
+  /* Signed in as another character, its group still loading: the last one's blurred under a note (user-asked 2026-12-22). */
+  .body.switching > aside, .body.switching > main { filter: blur(6px); opacity: .45; pointer-events: none; transition: filter .2s, opacity .2s; }
+  .switch-veil { position: absolute; inset: 0; z-index: 30; display: none; place-items: center; }
+  .body.switching .switch-veil { display: grid; }
+  .switch-veil .card { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,.4); font-weight: 600; }
+  .switch-veil .spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--gold, #e0a93b);
+    animation: switch-spin .8s linear infinite; }
+  @keyframes switch-spin { to { transform: rotate(360deg); } }
   aside { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column;
     min-height: 0; }
   .aside-scroll { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -635,6 +644,29 @@
   .coll-counts { border-top: 1px solid var(--border); padding-top: 6px; font-size: 12px; }
   .coll-counts div { display: flex; justify-content: space-between; padding: 1px 4px; }
   .coll-counts b { color: var(--gold); }
+  /* The collection log like OSRS's (user-asked 2026-12-22): tabs, the entries (green once complete), the picked one's items. */
+  .opanel.clog { width: 474px; }
+  .clog-tabs { display: flex; gap: 2px; flex: none; margin-bottom: 4px; }
+  .clog-tab { flex: 1; padding: 4px 0; font-size: 11.5px; font-weight: 700; color: var(--muted); background: #ffffff08;
+    border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px 4px 0 0; cursor: pointer; }
+  .clog-tab.on { color: var(--text); border-bottom-color: var(--gold); background: #ffffff12; }
+  .clog-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 170px 1fr; gap: 6px; }
+  .clog-list, .clog-detail { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #4a4f58 transparent; }
+  .clog-list { border-right: 1px solid var(--border); }
+  .clog-e { padding: 2px 6px; font-size: 12px; color: #ff981f; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clog-e.some { color: #ffff00; } .clog-e.done { color: #0dc10d; }
+  .clog-e:hover { background: #ffffff10; } .clog-e.on { background: #ffffff1c; }
+  .clog-head { font-size: 12px; padding: 2px 2px 6px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+  .clog-head b { display: block; font-size: 13px; color: #ff981f; margin-bottom: 2px; }
+  .clog-head span { color: #fff; } .clog-head span.some { color: #ffff00; } .clog-head span.done { color: #0dc10d; }
+  .clog-items .slot.missing img { opacity: .28; filter: grayscale(.6) brightness(.7); }
+  body.osrs .clog-tab { font: 700 11px Tahoma, Verdana, sans-serif; color: #ff981f; background: #2b241b; border-color: #5b4f3d; text-shadow: 1px 1px 0 #000; }
+  body.osrs .clog-tab.on { background: #4a3f30; color: #ffff00; border-bottom-color: #ff981f; }
+  body.osrs .clog-list { border-right-color: #5b4f3d; scrollbar-color: #6b5b42 #2b241b; }
+  body.osrs .clog-detail { scrollbar-color: #6b5b42 #2b241b; }
+  body.osrs .clog-e, body.osrs .clog-head { font-family: Tahoma, Verdana, sans-serif; font-weight: 700; text-shadow: 1px 1px 0 #000; }
+  body.osrs .clog-head { border-bottom-color: #5b4f3d; }
+  @media (max-width: 560px) { .opanel.clog { width: 100%; } .clog-body { grid-template-columns: 130px 1fr; } }
   body.osrs .opanel { background: #3e3529; border: 3px solid #2b241b; border-radius: 4px;
     box-shadow: inset 0 0 0 2px #5b4f3d, inset 0 0 30px #0006, 0 0 0 1px #000; }
   body.osrs .opanel .panel-title { color: #ff981f; text-transform: none; letter-spacing: 0; font: 700 12px Verdana, Tahoma, sans-serif;
@@ -1870,6 +1902,7 @@
     <button class="profile-btn" id="profileBtn" title="Your profile"></button>
   </header>
   <div class="body">
+    <div class="switch-veil"><div class="card"><span class="spin"></span><span id="switchText">Loading your character…</span></div></div>
     <aside>
       <div class="aside-scroll">
         <div class="gim-head">
@@ -3581,18 +3614,66 @@ document.addEventListener("click", e => {
   if (q) openJournal(q.dataset.who, q.dataset.quest);
 });
 
+// The collection log like OSRS's (user-asked 2026-12-22: "see which bosses / content are green logged"): the five tabs,
+// each entry orange, yellow once started and green once every item in it is logged; the picked entry's items (the
+// missing ones faded) and its counts. The entries come from the game's cache (CollectionLog.kt's categories.json,
+// through /api/clog-categories). The same code in the hub and on the website.
+const CLOG_TABS = [["bosses", "Bosses"], ["raids", "Raids"], ["clues", "Clues"], ["minigames", "Minigames"], ["other", "Other"]];
+const clog = { cats: null, asked: false, tab: "bosses", cat: {}, last: null };
+try { const v = JSON.parse(localStorage.getItem("clogView") || "{}"); if (v.tab) clog.tab = v.tab; if (v.cat) clog.cat = v.cat; } catch (e) { /* no storage */ }
+function clogLoad() {
+  if (clog.asked) return;
+  clog.asked = true;
+  const again = () => setTimeout(() => { clog.asked = false; }, 60000);
+  fetch("/api/clog-categories").then(r => r.json()).then(c => { if (Array.isArray(c) && c.length) { clog.cats = c; clogRedraw(); } else again(); }).catch(again);
+}
+function clogRedraw() {
+  document.querySelectorAll(".p-coll").forEach(el => patchPart(el.parentNode, ".p-coll", collectionPanel(clog.last)));
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-clog-tab]"), c = e.target.closest("[data-clog-cat]");
+  if (!t && !c) return;
+  if (t) clog.tab = t.dataset.clogTab; else clog.cat[clog.tab] = c.dataset.clogCat;
+  try { localStorage.setItem("clogView", JSON.stringify({ tab: clog.tab, cat: clog.cat })); } catch (err) { /* no storage */ }
+  clogRedraw();
+});
 function collectionPanel(col) {
-  const items = (col && col.items) || [], counts = Object.entries((col && col.counts) || {}).filter(([, n]) => n > 0);
-  return `<div class="panel opanel"><div class="panel-title">Collection Log<span>Obtained: ${items.length}</span></div><div class="ob">`
-    + (items.length ? `<div class="inv coll">` + items.map(i => itemSlot({ name: i.name || `Item ${i.id}`, id: i.id, count: i.count })).join("") + `</div>`
-      : `<div class="coll-none">Nothing logged yet: boss drops, clue rewards and minigame rewards show here.</div>`)
-    + (counts.length ? `<div class="coll-counts">` + counts.map(([k, n]) => `<div><span>${esc(k)}</span><b>${n.toLocaleString()}</b></div>`).join("") + `</div>` : "")
-    + `</div></div>`;
+  clog.last = col;
+  clogLoad();
+  const items = (col && col.items) || [], have = new Map(items.map(i => [i.id, i.count]));
+  const title = `<div class="panel-title">Collection Log<span>Obtained: ${items.length}${col && col.total ? "/" + col.total : ""}</span></div>`;
+  if (!clog.cats) {
+    const counts = Object.entries((col && col.counts) || {}).filter(([, n]) => n > 0);
+    return `<div class="panel opanel">${title}<div class="ob">`
+      + (items.length ? `<div class="inv coll">` + items.map(i => itemSlot({ name: i.name || `Item ${i.id}`, id: i.id, count: i.count })).join("") + `</div>`
+        : `<div class="coll-none">Nothing logged yet: boss drops, clue rewards and minigame rewards show here.</div>`)
+      + (counts.length ? `<div class="coll-counts">` + counts.map(([k, n]) => `<div><span>${esc(k)}</span><b>${n.toLocaleString()}</b></div>`).join("") + `</div>` : "")
+      + `</div></div>`;
+  }
+  const counts = (col && col.counts) || {};
+  const cats = clog.cats.filter(c => c.tab === clog.tab);
+  const cur = cats.find(c => c.name === clog.cat[clog.tab]) || cats[0];
+  const got = c => c.items.filter(i => have.has(i.id)).length;
+  const state = c => { const g = got(c); return g && g === c.items.length ? "done" : g ? "some" : ""; };
+  const tabs = CLOG_TABS.map(([k, l]) => `<button class="clog-tab ${k === clog.tab ? "on" : ""}" data-clog-tab="${k}">${l}</button>`).join("");
+  const list = cats.map(c => `<div class="clog-e ${state(c)} ${c === cur ? "on" : ""}" data-clog-cat="${esc(c.name)}" title="${got(c)}/${c.items.length}">${esc(c.name)}</div>`).join("");
+  const detail = !cur ? "" : `<div class="clog-head"><b>${esc(cur.name)}</b>
+      <div>Obtained: <span class="${state(cur)}">${got(cur)}/${cur.items.length}</span></div>
+      ${(cur.counts || []).map(l => `<div>${esc(l)}: <span>${(counts[l] || 0).toLocaleString()}</span></div>`).join("")}</div>
+    <div class="inv clog-items">${cur.items.map(i => have.has(i.id)
+      ? itemSlot({ name: i.name, id: i.id, count: have.get(i.id) })
+      : `<div class="slot missing" data-name="${esc(i.name)} (not logged)">${itemImg(i.name, 1, i.id)}</div>`).join("")}</div>`;
+  return `<div class="panel opanel clog">${title}<div class="clog-tabs">${tabs}</div>
+    <div class="clog-body"><div class="clog-list" data-keep="clog-list-${clog.tab}">${list}</div><div class="clog-detail" data-keep="clog-detail-${esc(cur ? cur.name : "")}">${detail}</div></div></div>`;
 }
 function patchPart(root, sel, html) {
   const el = root.querySelector(sel);
   if (!el || el._html === html) return false;
+  // Lists that scroll keep their place when redrawn (the collection log's entries).
+  const kept = {};
+  el.querySelectorAll("[data-keep]").forEach(k => { kept[k.dataset.keep] = k.scrollTop; });
   el.innerHTML = html; el._html = html;
+  el.querySelectorAll("[data-keep]").forEach(k => { if (kept[k.dataset.keep]) k.scrollTop = kept[k.dataset.keep]; });
   return true;
 }
 function characterParts(root) {
@@ -6085,6 +6166,10 @@ function renderHeader() {
     ? (z.error || "Signing in with your zazuosu account…")
     : data.zazuosuPending && !data.signedIn ? "Signed in to zazuosu: your character connects as soon as the Bot Scape server is online…" : "";
   $("zazuBanner").style.display = $("zazuBanner").textContent ? "block" : "none";
+  // Another character's group still showing (just signed in as a different one): blurred until this one's is read.
+  const prof = (data.profile || {}).name;
+  document.querySelector(".body").classList.toggle("switching", !!(data.switching || window.switchingTo));
+  $("switchText").textContent = `Loading ${prof || window.switchingTo || "your character"}…`;
   // Players sign in with their zazuosu account; the PC that hosts a server uses a local account.
   const needsSignIn = !data.embedded && !data.host && data.signedIn === false && !data.zazuosuPending;
   $("signin").classList.toggle("show", needsSignIn || websiteOnly);
@@ -6105,6 +6190,7 @@ async function refresh() {
     if (!data) data = { online: false, characters: [], scripts: [] };
     return;
   }
+  if (data.online && !data.switching) window.switchingTo = null;
   renderHeader();
   // Offline for two refreshes in a row (not one dropped request): the notice over the live map, until it's back.
   // Only when the server is really down: not while signing in, and not when the website sees it up.
@@ -6242,6 +6328,8 @@ async function zazuosuSignIn(register) {
   $("signinGo").disabled = $("signinRegister").disabled = false;
   if (!r.ok) { $("signinError").textContent = r.error || "Couldn't sign in."; return; }
   $("signinPass").value = "";
+  // Until the hub has read the new character's group (the next refresh with "switching" off): the old one blurred.
+  if (!websiteOnly) { window.switchingTo = $("signinName").value.trim(); document.querySelector(".body").classList.add("switching"); }
   $("signin").classList.remove("show");
   toast(websiteOnly ? "Signed in: you can post now" : register ? "Account created: welcome to Bot Scape!" : "Signed in");
   if (websiteOnly) { websiteSignInDone(); if (typeof loadForum === "function") loadForum(); }
