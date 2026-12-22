@@ -639,6 +639,7 @@
   .opanel .skill > div:nth-child(3) { display: none; }   /* names: in the tooltip, the tiles are small */
   .qt-list .q { padding: 2px 4px; font-size: 12.5px; color: #ff4040; cursor: default; }
   .qt-list .q.started { color: #ffff00; } .qt-list .q.done { color: #20e020; }
+  .qt-list .q.missing, body.osrs .qt-list .q.missing { color: #8a8a8a; font-style: italic; }   /* not in Bot Scape yet */
   .coll { margin-bottom: 8px; }
   .coll-none { color: var(--muted); font-size: 12px; padding: 8px 4px; }
   .coll-counts { border-top: 1px solid var(--border); padding-top: 6px; font-size: 12px; }
@@ -3552,7 +3553,7 @@ function qlToggle(e) { e.stopPropagation(); qlOpen = !qlOpen; qlRedraw(); }
 document.addEventListener("click", () => { if (qlOpen) { qlOpen = false; qlRedraw(); } });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && qlOpen) { qlOpen = false; qlRedraw(); } });
 function qlApply(qs, isDone, isStarted) {
-  const key = { progress: q => isDone(q) ? 2 : isStarted(q) ? 0 : 1, free: q => q.members ? 1 : 0,
+  const key = { progress: q => q.status === "missing" ? 3 : isDone(q) ? 2 : isStarted(q) ? 0 : 1, free: q => q.members ? 1 : 0,
     released: q => q.released || "9999", difficulty: q => q.difficulty_rank ?? 99, length: q => q.length_rank ?? 99 }[qlView.sort];
   return qs.sort((a, b) => {
     if (key) { const x = key(a), y = key(b); if (x < y) return -1; if (x > y) return 1; }
@@ -3581,7 +3582,9 @@ function questPanel(quests, who) {
   const points = quests.reduce((t, q) => t + (q.status === "done" ? q.quest_points || 0 : 0), 0);
   const max = quests.reduce((t, q) => t + (q.quest_points || 0), 0);
   return `<div class="panel opanel"><div class="panel-title">Quest List<span>${points}/${max} QP</span></div>${qlBar()}<div class="ob qt-list">`
-    + qlApply(quests.slice(), q => q.status === "done", q => q.status === "started").map(q => `<div class="q ${esc(q.status || "")}" data-quest="${esc(q.name)}" data-who="${esc(who || "")}" title="${esc(q.name)}: ${q.status === "done" ? "completed" : q.status === "started" ? "started" : "not started"} · ${q.quest_points || 0} QP${qlFacts(q) ? " · " + esc(qlFacts(q)) : ""}. Click for the journal">${esc(q.name)}</div>`).join("")
+    + qlApply(quests.slice(), q => q.status === "done", q => q.status === "started").map(q => q.status === "missing"
+      ? `<div class="q missing" title="${esc(q.name)}: not in Bot Scape yet${qlFacts(q) ? " · " + esc(qlFacts(q)) : ""}">${esc(q.name)}</div>`
+      : `<div class="q ${esc(q.status || "")}" data-quest="${esc(q.name)}" data-who="${esc(who || "")}" title="${esc(q.name)}: ${q.status === "done" ? "completed" : q.status === "started" ? "started" : "not started"} · ${q.quest_points || 0} QP${qlFacts(q) ? " · " + esc(qlFacts(q)) : ""}. Click for the journal">${esc(q.name)}</div>`).join("")
     + `</div></div>`;
 }
 const JOURNAL_API = "/api/quest-journal";

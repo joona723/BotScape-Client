@@ -2173,7 +2173,9 @@ class World:
                                   # The Character tab's quest list (user-requested), like the web page's.
                                   "quests": [{k: q.get(k) for k in ("name", "status", "quest_points", "members", "difficulty", "difficulty_rank",
                                                                 "length", "length_rank", "released", "miniquest")}
-                                             for q in (state.get("quests") or {}).get("list", [])],
+                                             # The game's quests Bot Scape doesn't have yet, greyed out (user-reported
+                                             # 2026-12-22: the list didn't match the game's quest tab).
+                                             for q in (state.get("quests") or {}).get("list", []) + (state.get("quests") or {}).get("missing", [])],
                                   "collection": state.get("collection")})
                     XP.update(name, state["stats"])
                     family_state = family_state or state
