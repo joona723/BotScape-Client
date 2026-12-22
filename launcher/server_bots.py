@@ -180,6 +180,7 @@ class ServerProc:
     def __init__(self, gateway, character, script, main, password, token, minutes=24 * 60, args=(), attach=False):
         self.gateway, self.token = gateway, token
         self.character = character.lower()
+        self.script = script
         self.path = "/bots/" + urllib.parse.quote(self.character)
         self.pid = 0
         self.code = None
@@ -227,6 +228,15 @@ class ServerProc:
                     self._finish(1)
                 continue
             misses = 0
+            # Another script started on this character from somewhere else (the player's hub, the website, another
+            # page): the game replaced this run. It ends here as finished, so it leaves the bring-back list: roope's
+            # website kept "F2P Miner" for Yayo after the hub started the Runecrafter, read its lines as its own, and put
+            # the miner back over it after every restart (2026-12-22).
+            other = answer.get("script")
+            if answer.get("running") and other and other != self.script:
+                self._lines.put(f"Replaced by {other}, started from somewhere else: this run ends here")
+                self._finish(0)
+                return
             for line in answer.get("lines") or []:
                 self._since = max(self._since, line["id"])
                 self._lines.put(line["text"])
