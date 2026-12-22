@@ -2001,7 +2001,21 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const WIKI = "https://oldschool.runescape.wiki/images/";
-const wikiFile = name => WIKI + encodeURIComponent(name.replace(/ /g, "_")) + ".png";
+// The wiki's pictures through the Bot Scape server (user-asked 2026-12-22: every icon kept on the server): it keeps a copy
+// of each and asks the wiki only for one it hasn't got yet. When the server can't answer, the picture comes from the
+// wiki straight (the listener below), before the img's own onerror runs.
+const OWN_WIKI = "/api/wiki-icon/";
+const wikiFile = name => OWN_WIKI + encodeURIComponent(name.replace(/ /g, "_")) + ".png";
+window.addEventListener("error", e => {
+  const img = e.target;
+  if (!img || img.tagName !== "IMG" || img.dataset.wikiTried) return;
+  const src = img.getAttribute("src") || "";
+  const at = src.indexOf(OWN_WIKI);
+  if (at < 0) return;
+  img.dataset.wikiTried = "1";
+  e.stopPropagation();   // the img's onerror waits for the wiki's answer
+  img.src = WIKI + src.slice(at + OWN_WIKI.length);
+}, true);
 // The wiki names the Runecrafting icon "Runecraft_icon".
 const skillIcon = skill => wikiFile((skill === "runecrafting" ? "Runecraft" : skill[0].toUpperCase() + skill.slice(1)) + "_icon");
 const COLORS = ["#5fb3f0", "#3fb96b", "#d77ee8", "#ef8a3c", "#4fc1b9", "#e8d27a", "#f07f9a"];
@@ -3971,6 +3985,12 @@ async function loadTimeline(more) {
   renderTimeline();
 }
 function tlIcon(e) {
+  // An item's own picture from the server by id first (the wiki lacks some names, e.g. "Tome of fire (empty)"), the
+  // wiki's after (tlIconAlt) when the server has none.
+  if (typeof e.item === "number" && ["collection", "item", "pet", "rare"].includes(e.type)) return OWN_ICON(e.item, 1);
+  return tlIconAlt(e);
+}
+function tlIconAlt(e) {
   switch (e.type) {
     case "level": return skillIcon(e.skill);
     case "combat": return wikiFile("Combat_icon");
@@ -3998,7 +4018,7 @@ function tlRow(e) {
   const who = tl.player ? "" : `<a class="tl-who" data-player="${esc(e.display)}">${esc(e.display)}</a> `;
   const group = tl.player || tlScopeGroup() ? "" : `<span class="hint tl-group">${esc(e.groupName || "")}</span>`;
   const big = (e.type === "level" && e.level >= 90) || e.type === "quest" || (e.type === "pet" && !e.duplicate) || e.type === "rare" || e.first;
-  return `<div class="tl-row ${big ? "big" : ""} t-${esc(e.type)}"><img class="tl-ic" src="${tlIcon(e)}" alt="" onerror="this.src='${wikiFile("Collection_log")}'">
+  return `<div class="tl-row ${big ? "big" : ""} t-${esc(e.type)}"><img class="tl-ic" src="${tlIcon(e)}" alt="" data-alt="${esc(tlIconAlt(e))}" onerror="if (this.dataset.alt) { this.src = this.dataset.alt; this.dataset.alt = ''; } else { this.onerror = null; this.src = '${wikiFile("Collection_log")}'; }">
     <div class="tl-text">${who}${esc(e.text)}${e.first ? ` <span class="chip main" title="The first on the server">server first</span>` : ""}${group}</div>
     <span class="tl-time">${time}</span></div>`;
 }
@@ -4135,11 +4155,14 @@ function renderHallOfFame() {
   const d = hof.data; if (!d) return;
   const sections = d.sections || [], all = sections.flatMap(s => s.cards), claimed = all.filter(c => c.who).length;
   const NOPIC = `<span class="hof-nopic">★</span>`;
-  const pic = name => name ? `<img src="${wikiFile(name)}" alt="" onerror="this.outerHTML='<span class=&quot;hof-nopic&quot;>★</span>'">` : NOPIC;
+  // An item's picture from the server by id first (as the bank's), the wiki by name after: the wiki has no "Onyx bolt tips" or
+  // "Tome of fire (empty)" picture, so the top two most valuable drops showed none (user-reported 2026-12-22).
+  const pic = (name, id) => !name ? NOPIC : id != null ? itemImg(name, 1, id)
+    : `<img src="${wikiFile(name)}" alt="" onerror="this.outerHTML='<span class=&quot;hof-nopic&quot;>★</span>'">`;
   // Every claimed first and the rarest drops, newest first (the Chronicle's timeline; the cabinet's Latest).
   const events = [
     ...sections.flatMap(s => s.cards.filter(c => c.who).map(c => ({ kind: "first", t: c.who.t, w: c.who, title: c.title, icon: c.icon, sub: s.title, note: c.note }))),
-    ...(d.rarest || []).map(r => ({ kind: "rare", t: r.t, w: r, title: r.item, icon: r.item, odds: r.odds, from: r.from })),
+    ...(d.rarest || []).map(r => ({ kind: "rare", t: r.t, w: r, title: r.item, icon: r.item, id: r.itemId, odds: r.odds, from: r.from })),
   ].sort((a, b) => (b.t || 0) - (a.t || 0));
   // The records, the 10 most valuable drops (one row for a drop logged again and again), each section's progress.
   const icons = { "Most pets": "🐾", "Most collection log items": "📖", "Rarest drop": "👑" };
@@ -4155,7 +4178,7 @@ function renderHallOfFame() {
     if (same) same.times = (same.times || 1) + 1; else dropRows.push({ ...r });
   });
   const drops = dropRows.slice(0, 10).map((r, i) => `<div class="hof-d${i === 0 ? " top" : ""}"><span class="n">${i + 1}</span>
-      <img src="${wikiFile(r.item)}" alt="" onerror="this.style.visibility='hidden'">
+      ${r.itemId != null ? itemImg(r.item, r.count, r.itemId) : `<img src="${wikiFile(r.item)}" alt="" onerror="this.style.visibility='hidden'">`}
       <div class="it"><div>${r.count > 1 ? `${Number(r.count).toLocaleString()} x ` : ""}${esc(r.item)}${r.times ? ` <span class="s">· ${r.times} times</span>` : ""}</div><div class="s">${esc(r.groupName)}${r.from ? ` · ${esc(r.from)}` : ""} · ${hofDate(r.t)}</div></div>
       <span class="gp">${gpShort(r.value)}</span></div>`).join("");
   // The header's numbers: the groups with a first or a record in the hall.
@@ -4170,7 +4193,7 @@ function renderHallOfFame() {
       day = dd;
       const who = `${hofAv(e.w.group)}<b>${esc(e.w.groupName)}</b> · <a data-hof-player="${esc(e.w.name)}">${esc(e.w.display || e.w.name)}</a>`;
       const more = e.kind === "rare" ? `${e.from ? ` · from <b>${esc(e.from)}</b>` : ""} · 1/${Number(e.odds).toLocaleString()}` : `${e.note ? ` · ${esc(e.note)}` : ""}`;
-      return `${head}<div class="hof-ev k-${e.kind}"><div class="ic">${pic(e.icon)}</div><div class="what"><div class="t">${esc(e.title)}</div>
+      return `${head}<div class="hof-ev k-${e.kind}"><div class="ic">${pic(e.icon, e.id)}</div><div class="what"><div class="t">${esc(e.title)}</div>
         <div class="m">${who}${more}</div></div><span class="hof-kind">${e.kind === "rare" ? "Rare drop" : esc(e.sub || "First")}</span></div>`;
     }).join("");
     const moreBtn = events.length > shown.length ? `<button class="hof-more" data-hof-all>Show ${events.length - shown.length} older</button>` : "";
@@ -4204,7 +4227,7 @@ function renderHallOfFame() {
     const shelves = sections.filter(s => s.cards.length).map(s => { const p = progress(s);
       return `<div class="hof-shelf"><div class="hof-shelf-h"><h3>${esc(s.title)}</h3><span class="bar"><i style="width:${p.pct}%"></i></span><span class="c">${p.got} / ${s.cards.length}</span></div>
         <div class="hof-slots">${shelfSlots(s)}</div></div>`; }).join("");
-    const latest = events.slice(0, 6).map(e => `<div class="hof-latest">${e.icon ? `<img src="${wikiFile(e.icon)}" alt="" onerror="this.style.visibility='hidden'">` : ""}
+    const latest = events.slice(0, 6).map(e => `<div class="hof-latest">${!e.icon ? "" : e.id != null ? itemImg(e.icon, 1, e.id) : `<img src="${wikiFile(e.icon)}" alt="" onerror="this.style.visibility='hidden'">`}
         <div class="it"><div>${esc(e.title)}</div><div class="s">${esc(e.w.groupName)} · ${e.kind === "rare" ? `1/${Number(e.odds).toLocaleString()}` : esc(e.sub || "")} · ${hofDate(e.t)}</div></div></div>`).join("");
     body = `${shelves}<div class="hof-under">
         <div class="hof-box"><h4>Records</h4>${rec}</div>

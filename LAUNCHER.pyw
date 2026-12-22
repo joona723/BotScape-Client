@@ -590,6 +590,9 @@ def item_icon(item, n=1):
             if _item_icon_counts["map"] is None:
                 _item_icon_counts["map"] = {}
             _item_icon_counts["at"] = now - 6 * 3600 + 300   # the server unreachable: asked again in 5 minutes
+    # The stack's own picture, kept by its id; asked as the base item and stack size, so the website can answer a stack
+    # picture it lacks (javelin-head stacks) with the nearest one it has.
+    base = item
     for count, variant in _item_icon_counts["map"].get(str(item), []):
         if n >= count:
             item = variant
@@ -601,7 +604,7 @@ def item_icon(item, n=1):
     if item in _item_icon_misses:
         return None
     try:
-        body = _item_icon_get(f"{item}.png")
+        body = _item_icon_get(f"{base}.png?n={n}" if base != item else f"{item}.png")
     except urllib.error.HTTPError as e:
         if e.code == 404:
             _item_icon_misses.add(item)
@@ -612,6 +615,42 @@ def item_icon(item, n=1):
         return None
     try:
         ITEM_ICON_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_bytes(body)
+        tmp.replace(f)
+    except OSError:
+        pass
+    return body
+
+
+# The wiki's other pictures (user-asked 2026-12-22): skill icons, coin piles, the Hall of Fame's. The website keeps them
+# (web_portal.py's /api/wiki-icon); the hub asks it and keeps each one here. The page asks the wiki itself only when this fails.
+WIKI_ICON_DIR = ROOT / "launcher" / "wiki-icons"
+_wiki_icon_misses = {}
+
+
+def wiki_icon(name):
+    """The wiki picture called [name] (as in its address, without .png): PNG bytes, or None."""
+    if not re.match(r"^[A-Za-z0-9_()'.,!&+%-]{1,160}$", name) or ".." in name:
+        return None
+    f = WIKI_ICON_DIR / (name.replace("%", "~") + ".png")
+    try:
+        return f.read_bytes()
+    except OSError:
+        pass
+    if time.time() - _wiki_icon_misses.get(name, 0) < 3600:
+        return None
+    try:
+        req = urllib.request.Request(f"{ZAZUOSU_WEB}/osrs/api/wiki-icon/{name}.png", headers={"User-Agent": "BotScape hub"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            body = r.read()
+    except (OSError, ValueError):
+        _wiki_icon_misses[name] = time.time()
+        return None
+    if not body.startswith(b"\x89PNG"):
+        return None
+    try:
+        WIKI_ICON_DIR.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".tmp")
         tmp.write_bytes(body)
         tmp.replace(f)
@@ -4381,6 +4420,17 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         if url.path == "/api/overview":
             return self.send(200, WORLD.get())
+        if url.path.startswith("/api/wiki-icon/") and url.path.endswith(".png"):
+            body = wiki_icon(url.path[len("/api/wiki-icon/"):-4])
+            if body is None:
+                return self.send(404, {"error": "not found"})
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=604800")
+            self.end_headers()
+            self.wfile.write(body)
+            return None
         if url.path.startswith("/api/item-icon/") and url.path.endswith(".png"):
             try:
                 item = int(url.path[len("/api/item-icon/"):-4])
