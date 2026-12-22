@@ -4289,20 +4289,28 @@ async function loadArena(quiet) {
     arena.warmAsked = true;
     fetch("/api/arena-spectator-warm", { method: "POST", body: "{}" }).catch(() => {});
   }
-  // An AI Tools page (launcher/admin) says its own name while loading, not the Bot Arena's (user-reported 2026-12-20).
-  const own = ((window.ADMIN_PAGES || {})[arena.sub] || {}).title;
-  const stop = !arena.data && !quiet ? arLoading(box, `Opening ${esc(own || "the Bot Arena")}…`, "/api/arena-progress") : null;
+  // An AI Tools page (launcher/admin) loads only its own part, not the Bot Arena's ladder, fights and loadouts, and
+  // says its own name while loading (user-reported 2026-12-20, 2026-12-22: it listed the arena's loading steps).
+  const own = ((window.ADMIN_PAGES || {})[arena.sub] || {}).title, sub = arena.sub;
+  let stop = null;
+  if (!quiet && own && !arena.data) box.innerHTML = `<div class="ld"><div class="ld-ring"></div><div>Opening ${esc(own)}…</div></div>`;
+  if (!quiet && !own && !arena.full) stop = arLoading(box, "Opening the Bot Arena…", "/api/arena-progress");
   try {
-    arena.data = await (await fetch("/api/arena", { cache: "no-store" })).json();
+    const fresh = await (await fetch(own ? "/api/arena?part=tools" : "/api/arena", { cache: "no-store" })).json();
+    arena.data = own ? Object.assign({}, arena.data, fresh) : fresh;
+    if (!own) arena.full = true;
     arena.at = Date.now();
   } catch (e) { if (stop) stop(); if (!arena.data) { box.innerHTML = `<div class="empty"><h3>${esc(own || "Bot Arena")} unavailable</h3><div>The hub didn't answer.</div></div>`; return; } }
   if (stop) stop();
+  if (sub !== arena.sub) return;   // another tab was opened meanwhile: its own load draws it
   renderArena();
 }
 function arenaSub(name) {
   arena.sub = name;
   document.querySelectorAll('.tab[data-arena]').forEach(t => t.classList.toggle("active", view === "arena" && t.dataset.arena === name));
   try { localStorage.setItem("ui.arenaSub", name); } catch (e) { /* no storage */ }
+  // From AI Tools to a Bot Arena tab before the arena itself was ever loaded: load it (its steps show) first.
+  if (!(window.ADMIN_PAGES || {})[name] && !arena.full) { loadArena(); return; }
   renderArena();
 }
 function arAgo(min) { return min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`; }
@@ -4329,6 +4337,7 @@ function renderArena() {
   if (arena.sub === "train") arena.sub = (window.ADMIN_PAGES || {}).pvp && d.training ? "pvp" : "bot";
   // The admin's own pages (launcher/admin, only on the admin's PC): each draws itself, with no arena around it.
   const page = (window.ADMIN_PAGES || {})[arena.sub];
+  if (!page && !arena.full) return;   // only AI Tools' part is loaded yet
   // Keep the trainer's page (an iframe) as it is while it's open: re-rendering would reload it every refresh.
   if (page && page.keep && page.keep(box)) return;
   const s = d.season, me = d.me;

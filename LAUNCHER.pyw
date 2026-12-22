@@ -3524,6 +3524,20 @@ def arena_state():
             **(real or arena_sample())}
 
 
+def arena_tools_state():
+    """What AI Tools' pages (launcher/admin) read, without the arena's server, ladder, fight scripts and loadouts
+    (user-reported 2026-12-22: opening the Inferno brain listed the Bot Arena's loading steps and waited for them)."""
+    if arena_training():
+        arena_trainer_outdated()
+    trainer = {"installed": (AI_DIR / "pvp_gpu_app.py").exists(), "up": arena_trainer_up(), "url": f"http://127.0.0.1:{ARENA_TRAINER_PORT}"}
+    return {"season": ARENA_SEASON, "tiers": [{"name": t, "from": f} for t, f in ARENA_TIERS],
+            "brains": arena_brains() if arena_training() else [], "training": arena_training(),
+            "aiTraining": arena_ai_training(), "aiDevices": arena_ai_devices(), "trainer": trainer,
+            "follow": arena_follow_state() if arena_training() else None,
+            "editors": [{"id": e["id"], "name": e["name"]} for e in EDITORS], "editor": SETTINGS.get("editor"),
+            "inferno": ADMIN_HOOKS["arena"]() if "arena" in ADMIN_HOOKS else None}
+
+
 ARENA_TRAINER_CHECK = {"at": 0.0}
 
 
@@ -4470,6 +4484,8 @@ class Handler(BaseHTTPRequestHandler):
                     pass
             return self.send(200, {"posts": NEWS["posts"], "newsAdmin": NEWS_ADMIN["value"] if zazuosu_token() else False})
         if url.path == "/api/arena":
+            if urllib.parse.parse_qs(url.query).get("part") == ["tools"]:
+                return self.send(200, arena_tools_state())
             return self.send(200, arena_state())
         if url.path == "/api/arena-progress":
             return self.send(200, arena_progress())
