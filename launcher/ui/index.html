@@ -6017,7 +6017,7 @@ function renderHsPlayer() {
     + `<button id="hsPBack" class="ql-drop" style="cursor:pointer">← Back</button>`
     + `<b style="font-size:16px">${esc((d && d.name) || name)}</b>`
     + (d && d.group ? `<span class="hint">${esc(d.group)}</span>` : "")
-    + `<a href="#" id="hsPJourney" class="tl-link" style="margin-left:auto">${esc((d && d.name) || name)}'s journey →</a></div>`;
+    + `<a href="#" id="hsPJourney" class="ql-drop" style="margin-left:auto;text-decoration:none;cursor:pointer">${esc((d && d.name) || name)}'s journey →</a></div>`;
   if (!d) html += `<div class="hint">Loading…</div>`;
   else if (d.error) html += `<div class="empty"><h3>${esc(d.error)}</h3></div>`;
   else {
