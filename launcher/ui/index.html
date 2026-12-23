@@ -86,6 +86,22 @@
   .forum-at { padding: 0 3px; border-radius: 4px; background: rgba(88,101,242,.18); color: #aab4ff; font-weight: 600; }
   .forum-at.me { background: rgba(224,168,58,.2); color: var(--gold, #e0a83a); }
   .forum-post.mentions-me { border-left: 3px solid var(--gold, #e0a83a); background: linear-gradient(90deg, rgba(224,168,58,.07), transparent 50%); }
+  /* Quote cards (user-asked 2026-12-23): the post a reply answers, in its author's colour; the OP badge; the chip. */
+  .forum-quote { display: block; width: 100%; text-align: left; margin: 6px 0 2px; padding: 6px 10px; font: inherit; font-size: 12.5px;
+    line-height: 1.4; color: var(--muted); background: var(--panel, #161a20); border: 0; border-left: 3px solid var(--qc, var(--border));
+    border-radius: 6px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .forum-quote:hover { color: var(--text); background: var(--card-hover, #232a33); }
+  .forum-quote b { color: var(--text); font-weight: 600; }
+  .forum-quote.gone { cursor: default; font-style: italic; }
+  .forum-op { margin-left: 5px; font-size: 10px; font-weight: 700; color: #0f1115; background: var(--gold, #e0a83a); border-radius: 4px; padding: 0 5px; line-height: 16px; }
+  .forum-replying { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; padding: 6px 8px 6px 10px; font-size: 12.5px;
+    color: var(--muted); background: var(--panel, #161a20); border-left: 3px solid var(--gold, #e0a83a); border-radius: 6px; }
+  .forum-replying b { color: var(--text); }
+  .forum-replying span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .forum-replying button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 4px; }
+  .forum-replying button:hover { color: var(--text); }
+  @keyframes forum-flash { 0%, 30% { box-shadow: 0 0 0 2px var(--gold, #e0a83a); } 100% { box-shadow: 0 0 0 2px transparent; } }
+  .forum-post.flash { animation: forum-flash 1.6s ease-out; }
   .forum-post.new { border-color: rgba(229,83,75,.45); }
   .forum-post.flash { animation: forum-flash 1.6s ease-out; }
   @keyframes forum-flash { from { box-shadow: 0 0 0 3px var(--gold, #e0a83a); } to { box-shadow: 0 0 0 3px transparent; } }
@@ -2240,7 +2256,7 @@ async function forumToggleNotes() {
   renderForum();
   if (forum.unread) { forumSetUnread(0); forumPost({ action: "seen" }); }
 }
-const FORUM_NOTE_TEXT = { mention: "mentioned you in", reply: "replied to your thread", thread: "replied in" };
+const FORUM_NOTE_TEXT = { mention: "mentioned you in", reply: "replied to your thread", quote: "replied to your post in", thread: "replied in" };
 function forumNotesPanel() {
   if (!forum.showNotes) return "";
   const notes = forum.notes;
@@ -2292,14 +2308,14 @@ function renderForum() {
 function renderForumThread() {
   const t = forum.thread, me = forum.me, admin = !!(me && me.admin);
   // User-requested: edit your own threads and replies (admins any of them).
-  const tools = (p, reply) => (me ? `<button onclick="forumReplyTo('${esc(String(p.author).replace(/[^\w \-]/g, ""))}')" title="Reply and mention ${esc(p.author)}">Reply</button>` : "")
+  const tools = (p, reply) => (me ? `<button onclick="forumReplyTo(${reply ? Number(p.id) : 0})" title="Reply to this post (it's quoted above your reply)">Reply</button>` : "")
     + ((admin || forumMine(p)) ? `<button onclick="forumEditStart(${reply ? Number(p.id) : 0})">Edit</button>` +
     `<button onclick="forumDelete(${Number(t.id)}, ${reply ? Number(p.id) : 0})">Delete</button>` : "");
   const loaded = t.body != null;
   const opMe = loaded && !forumMine(t) && (forumMentionsMe(t.body, t.admin) || forumMentionsMe(t.title, t.admin));
   const op = `<article class="forum-post op ${opMe ? "mentions-me" : ""}" id="fp-op">${forumAv(t.user, t.author)}<div class="main">
       <h3>${t.pinned ? `<span class="forum-pin">📌 Pinned</span>` : ""}${esc(t.title)}</h3>
-      <div class="m">${forumWho(t)} · ${forumTime(t.at)}${t.edited ? " · edited" : ""}
+      <div class="m">${forumWho(t)}<span class="forum-op" title="Started this thread">OP</span> · ${forumTime(t.at)}${t.edited ? " · edited" : ""}
         <span class="forum-tools">${admin ? `<button onclick="forumPin(${Number(t.id)}, ${t.pinned ? "false" : "true"})">${t.pinned ? "Unpin" : "Pin to top"}</button>` : ""}${tools(t, false)}</span></div>
       <div class="body">${!loaded ? `<p class="hint">Loading…</p>` : forum.editing === 0 ? forumEditForm(t, true) : forumParas(t.body)}</div>${loaded ? forumPollBlock(t, me, admin) : ""}</div></article>`;
   // Replies since this viewer's last visit get a "New" line before them (not their own).
@@ -2308,14 +2324,16 @@ function renderForumThread() {
   const replies = (t.replies || []).map(r => {
     const isNew = since > 0 && r.at > since && !forumMine(r);
     const line = isNew && !divider ? (divider = true, `<div class="forum-sep new">New replies</div>`) : "";
-    const toMe = !forumMine(r) && forumMentionsMe(r.body, r.admin);
+    const target = forumTarget(t, r.replyTo);
+    const toMe = !forumMine(r) && (forumMentionsMe(r.body, r.admin) || !!(target && forumMine(target)));
     return `${line}<article class="forum-post ${isNew ? "new" : ""} ${toMe ? "mentions-me" : ""}" id="fp-${Number(r.id)}">${forumAv(r.user, r.author)}<div class="main">
-      <div class="m">${forumWho(r)} · ${forumTime(r.at)}${r.edited ? " · edited" : ""}<span class="forum-tools">${tools(r, true)}</span></div>
+      <div class="m">${forumWho(r)}${forumIsOp(t, r) ? `<span class="forum-op" title="Started this thread">OP</span>` : ""} · ${forumTime(r.at)}${r.edited ? " · edited" : ""}<span class="forum-tools">${tools(r, true)}</span></div>
+      ${r.replyTo == null ? "" : forumQuoteCard(t, r.replyTo)}
       <div class="body">${forum.editing === r.id ? forumEditForm(r, false) : forumParas(r.body)}</div></div></article>`;
   }).join("");
   const draft = $("forumReply") ? $("forumReply").value : "";
   const box = me ? `<div class="forum-form" style="margin:4px 0 0">
-      <textarea id="forumReply" maxlength="2000" placeholder="Write a reply… Type @ to mention someone."></textarea>
+      ${forumReplyingChip(t)}<textarea id="forumReply" maxlength="2000" placeholder="Write a reply… Type @ to mention someone."></textarea>
       <div class="row"><span class="hint">Plain text. Type @ to mention someone.</span><button class="btn gold small" onclick="forumReply(${Number(t.id)})">Reply</button></div></div>`
     : `<button class="btn small" onclick="websiteSignIn()">Sign in to reply</button>`;
   const count = (t.replies || []).length;
@@ -2343,10 +2361,44 @@ function forumOpen(id, reply) {
   loadForum();
 }
 // The Reply button on a post: "@name " in the reply box, ready to write.
-function forumReplyTo(name) {
+// Quote cards (user-asked 2026-12-23: "easier to read and who replies to what"): Reply on a post puts a "Replying to"
+// chip over the reply box; the reply then shows a short quote of that post (its author's colour), a click on it jumps
+// up to the post. The thread's starter has an OP badge. 0 is the thread's first post, else a reply's id.
+function forumTarget(t, id) {
+  if (id == null) return null;
+  return id === 0 ? t : (t.replies || []).find(r => r.id === id) || null;
+}
+function forumIsOp(t, p) { return !!(p.user && t.user && String(p.user).toLowerCase() === String(t.user).toLowerCase()); }
+function forumSnippet(text, n = 90) {
+  const s = String(text || "").replace(/\s+/g, " ").trim();
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+function forumQuoteCard(t, id) {
+  const p = forumTarget(t, id);
+  if (!p) return `<div class="forum-quote gone">↩ A deleted post</div>`;
+  const key = String(p.user || p.author || "").toLowerCase();
+  return `<button class="forum-quote" style="--qc:${colorFor(key)}" onclick="forumJump(${Number(id)})" title="Go to this post">` +
+    `↩ ${p.admin ? ADMIN_CROWN : ""}<b>${esc(p.author)}</b>: ${esc(forumSnippet(p.body))}</button>`;
+}
+function forumJump(id) {
+  const el = document.getElementById(id === 0 ? "fp-op" : "fp-" + Number(id));
+  if (!el) return;
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+function forumReplyingChip(t) {
+  const r = forum.replyingTo;
+  if (!r || r.thread !== t.id) return "";
+  const p = forumTarget(t, r.id);
+  if (!p) return "";
+  return `<div class="forum-replying">↩ Replying to <b>${esc(p.author)}</b>: <span>${esc(forumSnippet(p.body, 70))}</span>` +
+    `<button onclick="forum.replyingTo=null;renderForumThread()" title="Not a reply to this post">✕</button></div>`;
+}
+function forumReplyTo(id) {
+  if (!forum.thread) return;
+  forum.replyingTo = { thread: forum.thread.id, id: Number(id) };
+  renderForumThread();
   const box = $("forumReply"); if (!box) return;
-  const tag = "@" + name.replace(/ /g, "_") + " ";
-  if (!box.value.includes(tag)) box.value = (box.value && !box.value.endsWith(" ") && !box.value.endsWith("\n") ? box.value + " " : box.value) + tag;
   box.focus(); box.selectionStart = box.selectionEnd = box.value.length;
   box.scrollIntoView({ block: "center" });
 }
@@ -2437,8 +2489,10 @@ function forumNewThread() {
   });
 }
 function forumReply(id) {
-  forumDo({ action: "reply", thread: id, body: $("forumReply").value }, () => {
+  const to = forum.replyingTo && forum.replyingTo.thread === id ? forum.replyingTo.id : null;
+  forumDo({ action: "reply", thread: id, body: $("forumReply").value, ...(to == null ? {} : { replyTo: to }) }, () => {
     $("forumReply").value = "";
+    forum.replyingTo = null;
     forum.scrollTo = "last";
   });
 }
