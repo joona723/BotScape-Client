@@ -32,7 +32,7 @@ KNOWN_FLAGS = {"Hunter": {"--method", "Green salamander", "Orange salamander", "
                "Fishing Guild swordfish", "Fishing Guild sharks", "Infernal eels (Mor Ul Rek)", "Anglerfish", "Minnows", "Dark crabs",
                "Dark crabs (Resource Area)", "Sacred eels (Zul-Andra)"}, "Magic": {"--spot", "dragons", "giants", "--bank-bones"}, "Cooking": {"--food"},
                "Runecrafting": {"--team", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath"},
-               "F2P Runecrafter": {"--team", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath"}, "P2P Runecrafter": {"--team", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath", "--zmi"}, "Mining": {"--bronze", "--gold", "--coal", "--iron", "--essence", "--mithril", "--adamantite", "--runite", "--motherlode"},
+               "F2P Runecrafter": {"--team", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath"}, "P2P Runecrafter": {"--team", "--gotr", "--rune", "Air", "Mind", "Water", "Earth", "Fire", "Body", "Cosmic", "Chaos", "Astral", "Nature", "Law", "Death", "Blood", "Soul", "Wrath", "--zmi"}, "Mining": {"--bronze", "--gold", "--coal", "--iron", "--essence", "--mithril", "--adamantite", "--runite", "--motherlode"},
                "Woodcutting": {"--tree", "Tree", "Oak", "Willow", "Teak", "Maple tree", "Mahogany", "Yew", "Magic tree"}}
 
 
