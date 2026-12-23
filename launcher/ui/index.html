@@ -3947,13 +3947,14 @@ function renderHiscores() {
     + (clues.length ? `<optgroup label="Clue scrolls">${clues.map(opt).join("")}</optgroup>` : "")
     + (bosses.length ? `<optgroup label="Bosses &amp; activities">${bosses.map(opt).join("")}</optgroup>` : "")
     + `</select>`);
-  document.querySelectorAll("#hsSkills [data-s], #hsActivities [data-s]").forEach(b => b.onclick = () => { hsSkill = b.dataset.s || null; hsGroup = null; hsPage = 0; renderHiscores(); });
-  $("hsActivity").onchange = e => { hsSkill = e.target.value || null; hsPage = 0; renderHiscores(); };
+  document.querySelectorAll("#hsSkills [data-s], #hsActivities [data-s]").forEach(b => b.onclick = () => { hsPlayer = null; hsSkill = b.dataset.s || null; hsGroup = null; hsPage = 0; renderHiscores(); });
+  $("hsActivity").onchange = e => { hsPlayer = null; hsSkill = e.target.value || null; hsPage = 0; renderHiscores(); };
   if (!hsData || hsData.error) {
     $("hiscores").innerHTML = `<div class="empty"><img src="/ui/empty-offline.svg" onerror="this.remove()" alt=""><h3>Highscores unavailable</h3><div>${esc(hsData?.error || "")}</div></div>`;
     return;
   }
   const me = (data?.main || "").toLowerCase();
+  if (hsPlayer) { renderHsPlayer(); return; }
   const medal = i => i + 1;   // user-requested: plain rank numbers, no medals
   const counted = (all, head, empty) => { const { rows, start, pages } = hsPaged(all); return `<table class="hs"><tr><th>Rank</th><th>Player</th><th class="num">${head}</th></tr>`
     + rows.map((r, i) => `<tr class="${r.name.toLowerCase() === me ? "me" : ""}"><td class="rank">${medal(start + i)}</td><td>${hsName(r)}</td>
@@ -5988,15 +5989,57 @@ function tlgBindMetric(box) { tlBar(); }
 document.addEventListener("click", e => { const d = document.querySelector(".tl-show[open]"); if (d && !d.contains(e.target)) d.open = false; }, true); // tl-show-close
 function tlBindHead(box) { const back = $("tlBack"); if (back) back.onclick = () => { tl.player = null; loadTimeline(); }; }
 window.addEventListener("resize", () => { if (view === "timeline" && tl.mode === "graph" && $("tlgSvg")) renderTimelineGraph(); });
-// Every highscores table: a player's name opens their journey.
+// Every highscores table: a player's name opens their full stats (their journey is a click on from there).
 function hsJourneyLinks() {
   if (hsSkill === "@wealth" || (hsSkill === "@groups" && !hsGroup)) return;
   document.querySelectorAll("#hiscores .hs tr:not([data-group]) td:nth-child(2)").forEach(td => {
     const name = td.textContent.trim();
     if (!name || td.dataset.tl) return;
-    td.dataset.tl = "1"; td.classList.add("tl-link"); td.title = `${name}'s journey`;
-    td.onclick = () => openJourney(name);
+    td.dataset.tl = "1"; td.classList.add("tl-link"); td.title = `${name}'s stats`;
+    td.onclick = () => openHsPlayer(name);
   });
+}
+// A player's full stats (user-asked 2026-12-23: "when I click here in highscores name I want u to show like full stats of
+// that player rather than the timeline"): every skill's rank, level and XP (the gateway's /hiscores/<name>), then every
+// activity they're ranked in (quest points, collection log, clues, bosses: this page's tables); their journey a click away.
+let hsPlayer = null, hsPlayerData = null;
+async function openHsPlayer(name) {
+  hsPlayer = name; hsPlayerData = null; renderHiscores();
+  try { hsPlayerData = await (await fetch("/api/hiscores/" + encodeURIComponent(name), { cache: "no-store" })).json(); }
+  catch (e) { hsPlayerData = { error: "Server offline" }; }
+  if (hsPlayer === name) { renderHiscores(); $("hiscores").scrollIntoView({ block: "start" }); }
+}
+function renderHsPlayer() {
+  const name = hsPlayer, d = hsPlayerData, lc = name.toLowerCase();
+  const rankIn = list => { const i = (list || []).findIndex(r => (r.name || "").toLowerCase() === lc); return i < 0 ? null : { rank: i + 1, count: list[i].count }; };
+  const ico = src => `<img src="${src}" alt="" style="width:18px;height:18px;vertical-align:middle;margin-right:6px">`;
+  let html = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">`
+    + `<button id="hsPBack" class="ql-drop" style="cursor:pointer">← Back</button>`
+    + `<b style="font-size:16px">${esc((d && d.name) || name)}</b>`
+    + (d && d.group ? `<span class="hint">${esc(d.group)}</span>` : "")
+    + `<a href="#" id="hsPJourney" class="tl-link" style="margin-left:auto">${esc((d && d.name) || name)}'s journey →</a></div>`;
+  if (!d) html += `<div class="hint">Loading…</div>`;
+  else if (d.error) html += `<div class="empty"><h3>${esc(d.error)}</h3></div>`;
+  else {
+    html += `<table class="hs"><tr><th>Skill</th><th class="num">Rank</th><th class="num">Level</th><th class="num">XP</th></tr>`
+      + `<tr><td>${ico(wikiFile("Stats_icon"))}Overall</td><td class="num">${d.rank ?? "-"}</td>`
+      + `<td class="num">${(d.totalLevel ?? 0).toLocaleString()}</td><td class="num">${(d.totalXp ?? 0).toLocaleString()}</td></tr>`
+      + SKILLS.map(s => {
+        const k = (d.skills || {})[s] || {};
+        return `<tr><td>${ico(skillIcon(s))}${s[0].toUpperCase() + s.slice(1)}</td><td class="num">${k.rank ?? "-"}</td>`
+          + `<td class="num">${k.level ?? 1}</td><td class="num">${(k.xp ?? 0).toLocaleString()}</td></tr>`;
+      }).join("") + `</table>`;
+    const acts = (hsData && hsData.activities) || {};
+    const extra = [["Quest points", rankIn(hsData && hsData.quests)], ["Collection Log", rankIn(hsData && hsData.collection)]]
+      .concat(Object.keys(acts).map(a => [a, rankIn(acts[a])])).filter(([, v]) => v);
+    html += extra.length
+      ? `<table class="hs" style="margin-top:14px"><tr><th>Activity</th><th class="num">Rank</th><th class="num">Score</th></tr>`
+        + extra.map(([a, v]) => `<tr><td>${esc(a)}</td><td class="num">${v.rank}</td><td class="num">${(v.count ?? 0).toLocaleString()}</td></tr>`).join("") + `</table>`
+      : `<div class="hint" style="margin-top:10px">No quest points, collection log, clues or boss kills ranked yet.</div>`;
+  }
+  $("hiscores").innerHTML = html;
+  $("hsPBack").onclick = () => { hsPlayer = null; renderHiscores(); };
+  $("hsPJourney").onclick = e => { e.preventDefault(); const n = (hsPlayerData && hsPlayerData.name) || hsPlayer; hsPlayer = null; openJourney(n); };
 }
 
 // Coins the short way (12.3M), as on the web page.

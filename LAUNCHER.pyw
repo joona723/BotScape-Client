@@ -4527,6 +4527,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, gw("GET", "/inferno/brain", timeout=5) or {})
             except Exception:  # noqa: BLE001
                 return self.send(200, {"brain": None, "stats": {}, "offline": True})
+        if url.path.startswith("/api/hiscores/"):
+            # One player's full stats (the highscores' name click, user-asked 2026-12-23): the gateway's /hiscores/<name>.
+            name = urllib.parse.unquote(url.path.rsplit("/", 1)[-1])[:12]
+            try:
+                return self.send(200, gw("GET", "/hiscores/" + urllib.parse.quote(name), timeout=10) or {"error": "No such player"})
+            except Exception:
+                return self.send(200, {"error": "Server offline"})
         if url.path == "/api/hiscores":
             try:
                 return self.send(200, gw("GET", "/hiscores", timeout=10) or {})
