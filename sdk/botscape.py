@@ -23,6 +23,14 @@ Group trading (two logged-in group members, controlled by the same script):
     member.trade_accept()
     assert main.trade_state()["screen"] == 0
 
+Banking and organizing the bank (stand by a bank first):
+
+    bot.open_bank()
+    bot.bank_move(12, 0)                       # swap two bank slots; insert=True puts it in between
+    bot.bank_sort("value", tab=0)              # name, value, stack_value, count, id or your own function
+    bot.bank_new_tab(["Lobster", "Shark"])     # or bank_move_to_tab(items, tab)
+    bot.bank_organize([re.compile("rune$"), ["Lobster", "Shark"]])   # the whole bank into tabs, sorted
+
 Bots are characters played by the server itself (no game client). Every action is sent as the
 same click a real client would make, so the game's rules apply to bots exactly as to players.
 Only the standard library is used.
@@ -228,6 +236,31 @@ def _matcher(pattern):
     return lambda name: bool(name) and name.lower() == wanted
 
 
+def _swaps(slots, now, wanted):
+    """The fewest swaps [(slot, slot)] that turn the items `now` (in `slots`) into the order `wanted`."""
+    now, moves = [id(i) for i in now], []
+    where = {item: n for n, item in enumerate(now)}
+    for n, item in enumerate(map(id, wanted)):
+        m = where[item]
+        if m != n:
+            moves.append((slots[m], slots[n]))
+            now[m] = now[n]
+            where[now[m]] = m
+            now[n] = item
+    return moves
+
+
+def _bank_group(group):
+    """A test for one of bank_organize's groups: a name, a regex, a function of the item, or a list of those."""
+    if callable(group):
+        return group
+    if isinstance(group, (list, tuple, set)):
+        tests = [_bank_group(g) for g in group]
+        return lambda item: any(t(item) for t in tests)
+    match = _matcher(group)
+    return lambda item: match(item.get("placeholder") or item["name"])
+
+
 class Bot:
     def __init__(self, name, password=None):
         self.name = name.lower()
@@ -245,6 +278,7 @@ class Bot:
             CREDENTIALS = (self.account, password)
         self._state = None
         self._chat_seen = 0
+        self._refused = None       # the last refused action, logged once
         self._logged_out = False   # the script's own logout(): not logged back in after it
 
     # --- session -----------------------------------------------------------------------------
@@ -348,8 +382,11 @@ class Bot:
             if attempt == 1 and data["status"] == "offline" and self._back_online(why):
                 continue
             raise GatewayError(why)
-        if data.get("lastActionError"):
-            self.log(f"(action refused: {data['lastActionError']})")
+        # Once, not on every look at the state until the next action.
+        if data.get("lastActionError") != self._refused:
+            self._refused = data.get("lastActionError")
+            if self._refused:
+                self.log(f"(action refused: {self._refused})")
         self._state = data["state"]
         return self._state
 
@@ -429,6 +466,7 @@ class Bot:
 
     def act(self, *actions):
         """Queue raw gateway actions for the next game tick."""
+        self._refused = None
         try:
             request("POST", f"/bots/{_q(self.name)}/action", list(actions))
         except GatewayError as e:
@@ -735,20 +773,50 @@ class Bot:
             self.interact_npc(banker, "Bank")
         return self.wait_until(self.bank_open, timeout)
 
+    def close_bank(self, timeout=5):
+        """Close the bank. The game closes the gaps in it then, so bank slots can change."""
+        if self.bank_open():
+            self.close_interface()
+        return self.wait_until(lambda: not self.bank_open(), timeout)
+
     def deposit_inventory(self):
         self.click("bankmain:depositinv")
         self.wait_ticks(2)
 
+    def deposit_equipment(self):
+        """Deposit everything you're wearing."""
+        self.click("bankmain:depositworn")
+        self.wait_ticks(2)
+
     def deposit(self, item, amount="all"):
-        """Deposit an inventory item while the bank is open: amount 1, 5, 10 or "all"."""
-        op = {1: 3, 5: 4, 10: 5, "all": 8}[amount]
-        self.click("bankside:items", op=op, sub=item["slot"], obj=item["id"])
+        """Deposit an inventory item (or the first one with that name) while the bank is open: 1, 5, 10, "all" or
+        any other count."""
+        if not isinstance(item, dict):
+            item = next(iter(self.inv_items(item)), None)
+            if item is None:
+                raise GatewayError("That item isn't in the backpack")
+        ops = {1: 3, 5: 4, 10: 5, "all": 8}
+        if amount in ops:
+            self.click("bankside:items", op=ops[amount], sub=item["slot"], obj=item["id"])
+            return
+        self.click("bankside:items", op=7, sub=item["slot"], obj=item["id"])   # Deposit-X
+        self.enter_count(amount)
+        self.wait_ticks(1)
+
+    def deposit_all_except(self, *keep):
+        """Deposit the whole backpack but the items matching any of `keep` (names or compiled regexes)."""
+        matchers = [_matcher(k) for k in keep]
+        seen = set()
+        for item in self.inventory():
+            if item["id"] not in seen and not any(m(item["name"]) for m in matchers):
+                seen.add(item["id"])
+                self.deposit(item, "all")
+        self.wait_ticks(2)
 
     def withdraw(self, pattern, amount=1):
         """Withdraw from the open bank: 1, 5, 10, "all", or any other count with Withdraw-X (user-requested
         2026-11-16: simba took Dragon Slayer's 7,774 coins 10 at a time, ~15 minutes at the bank)."""
-        match = _matcher(pattern)
-        item = next((i for i in self.bank() if match(i["name"])), None)
+        item = pattern if isinstance(pattern, dict) else self.bank_item(pattern)
         if item is None:
             raise GatewayError(f"No {pattern} in the bank")
         ops = {1: 2, 5: 3, 10: 4, "all": 7}
@@ -762,6 +830,261 @@ class Bot:
                 return
         self.click("bankmain:items", op=ops[amount], sub=item["slot"], obj=item["id"])
         self.wait_ticks(1)
+
+    def withdraw_noted(self, pattern, amount="all"):
+        """Withdraw as bank notes, then put the bank back to withdrawing items."""
+        before = self.bank_info()["noted"]
+        self.bank_set_noted(True)
+        try:
+            self.withdraw(pattern, amount)
+        finally:
+            if not before:
+                self.bank_set_noted(False)
+
+    def withdraw_all_but_one(self, pattern):
+        """Withdraw all but one: one stays to keep the item's place."""
+        self._bank_click(pattern, 8)
+
+    def withdraw_placeholder(self, pattern):
+        """Withdraw all and leave a placeholder in its slot."""
+        self._bank_click(pattern, 9)
+
+    def _bank_click(self, pattern, op):
+        item = pattern if isinstance(pattern, dict) else self.bank_item(pattern)
+        if item is None:
+            raise GatewayError(f"No {pattern} in the bank")
+        self.click("bankmain:items", op=op, sub=item["slot"], obj=item["id"])
+        self.wait_ticks(1)
+
+    # --- looking through the bank ------------------------------------------------------------
+    # A bank item: {"slot", "id", "name", "count", "value" (one's value), "tradeable", "ops", "examine"}. Slots run through the
+    # tabs in order: tab 1's items first, then tab 2's..., the main tab (tab 0) last.
+
+    def bank_info(self):
+        """{"tabs": [slots of tab 1..9], "capacity", "tab" (the one shown), "insert", "noted", "placeholders"}. The tabs are
+        right while the bank is open."""
+        info = self.state().get("bankInfo")
+        if info is None:
+            raise GatewayError("This server doesn't have the bank tools yet")
+        return info
+
+    def bank_items(self, pattern=None, tab=None, placeholders=False):
+        """The bank's items, by name (or compiled regex) and tab (0 = main, 1-9). Placeholders only when asked for: they
+        have "placeholder" set to the item's name, and that name is matched."""
+        match = _matcher(pattern)
+        slots = None if tab is None else self._tab_slots(tab)
+        return [i for i in self.bank()
+                if (placeholders or not i.get("placeholder")) and match(i.get("placeholder") or i["name"])
+                and (slots is None or i["slot"] in slots)]
+
+    def bank_item(self, pattern):
+        """The first bank item with that name (or matching a compiled regex), or None."""
+        return next(iter(self.bank_items(pattern)), None)
+
+    def bank_count(self, pattern=None):
+        """How many of an item the bank has (every stack that matches)."""
+        return sum(i["count"] for i in self.bank_items(pattern))
+
+    def bank_has(self, pattern, count=1):
+        return self.bank_count(pattern) >= count
+
+    def bank_value(self, tab=None):
+        """What the bank (or one tab) is worth, at the items' values."""
+        return sum(i["count"] * i.get("value", 0) for i in self.bank_items(tab=tab))
+
+    def bank_free_slots(self):
+        return max(0, self.bank_info()["capacity"] - len(self.bank()))
+
+    def bank_full(self):
+        return self.bank_free_slots() == 0
+
+    def bank_tab_of(self, slot):
+        """The tab (0 = main) a bank slot is in."""
+        return next((tab for tab in range(1, 10) if slot in self._tab_slots(tab)), 0)
+
+    def bank_tabs(self):
+        """{tab: [its items]} for every tab with something in it, placeholders too."""
+        tabs = {tab: self.bank_items(tab=tab, placeholders=True) for tab in range(10)}
+        return {tab: items for tab, items in tabs.items() if items}
+
+    def _tab_slots(self, tab):
+        if tab not in range(10):
+            raise GatewayError("Bank tabs are 0 (the main tab) to 9")
+        sizes = self.bank_info()["tabs"]
+        return range(sum(sizes), 1 << 30) if tab == 0 else range(sum(sizes[:tab - 1]), sum(sizes[:tab]))
+
+    # --- organizing the bank -----------------------------------------------------------------
+    # The bank must be open. The game makes at most 10 clicks a tick, so the *_moves / sort / organize functions send many
+    # at once. A group shares its bank: a move whose slot holds something else by then is skipped by the server.
+
+    def _need_bank(self):
+        if not self.bank_open():
+            raise GatewayError("Open the bank first (bot.open_bank())")
+
+    def _bank_send(self, actions):
+        """Send bank actions and wait until the game has made them all."""
+        self._need_bank()
+        for i in range(0, len(actions), 100):
+            part = actions[i:i + 100]
+            start = self.state()["tick"]
+            self.act(*part)
+            due = start + 2 + (len(part) + 9) // 10
+            if not self.wait_until(lambda: self.state()["tick"] >= due, timeout=30 + 2 * TICK * len(part)):
+                raise GatewayError("The server stopped answering while organizing the bank")
+
+    def bank_move(self, source_slot, target_slot, insert=False):
+        """Drag one bank slot onto another. They swap places; with insert=True the item goes in at the target and the
+        others move up. Both slots must have an item. Returns whether it moved."""
+        items = {i["slot"]: i for i in self.bank()}
+        for slot in (source_slot, target_slot):
+            if slot not in items:
+                raise GatewayError(f"There's nothing in bank slot {slot}")
+        if source_slot == target_slot:
+            return True
+        self.bank_moves([(source_slot, target_slot)], insert=insert)
+        item = items[source_slot]["id"]
+        # Inserting into a later tab puts it one slot lower: the slot it left closed up.
+        near = {target_slot, target_slot - 1} if insert else {target_slot}
+        return any(i["id"] == item and i["slot"] in near for i in self.bank())
+
+    def bank_moves(self, moves, insert=False):
+        """Many bank_move's at once, made in order: [(source_slot, target_slot), ...]. For swaps the slots are worked out as
+        they'll be after the moves before; with insert=True they're not checked against what you saw."""
+        self._need_bank()
+        ids = {i["slot"]: i["id"] for i in self.bank()}
+        before = self.bank_info()["insert"]
+        actions = []
+        for source, target in moves:
+            action = {"type": "bank_move", "source": int(source), "target": int(target), "insert": bool(insert)}
+            if source in ids and target in ids and (not insert or not actions):
+                action["obj"], action["target_obj"] = ids[source], ids[target]
+                if not insert:
+                    ids[source], ids[target] = ids[target], ids[source]
+            actions.append(action)
+        if actions:
+            self._bank_send(actions)
+            if before != bool(insert):
+                self.bank_set_insert(before)
+
+    def bank_move_to_tab(self, items, tab):
+        """Put an item (a bank item, a name or a compiled regex: all that match) or a list of them at the end of a tab.
+        Tab 0 is the main tab; the first unused number makes a new tab. Returns how many are there now."""
+        if isinstance(items, (dict, str, re.Pattern)):
+            items = [items]
+        found = []
+        for item in items:
+            found += [item] if isinstance(item, dict) else self.bank_items(item)
+        there = {i["id"] for i in self.bank_items(tab=tab, placeholders=True)}
+        self._bank_send([{"type": "bank_to_tab", "obj": i["id"], "source": i["slot"], "tab": tab}
+                         for i in found if i["id"] not in there])
+        there = {i["id"] for i in self.bank_items(tab=tab, placeholders=True)}
+        return sum(i["id"] in there for i in found)
+
+    def bank_new_tab(self, items):
+        """Make a new tab of these items (see bank_move_to_tab). Returns its number."""
+        tab = sum(size > 0 for size in self.bank_info()["tabs"]) + 1
+        if tab > 9:
+            raise GatewayError("All 9 bank tabs are in use")
+        if not self.bank_move_to_tab(items, tab):
+            raise GatewayError("None of those items are in the bank")
+        return tab
+
+    def bank_move_tab(self, tab, target_tab):
+        """Move a whole tab (1-9) to another tab's place."""
+        self._bank_send([{"type": "bank_move_tab", "source": tab, "target": target_tab}])
+
+    def bank_collapse_tab(self, tab):
+        """Take a tab (1-9) away: its items go to the main tab and the later tabs move up."""
+        if tab not in range(1, 10):
+            raise GatewayError("Only tabs 1-9 can be collapsed")
+        self._bank_send([{"type": "button", "component": "bankmain:tabs", "op": 6, "sub": 10 + tab, "obj": -1}])
+
+    def bank_show_tab(self, tab):
+        """Show a tab (0 = the main tab, everything)."""
+        self._bank_send([{"type": "button", "component": "bankmain:tabs", "op": 1, "sub": 10 + tab, "obj": -1}])
+
+    def bank_set_insert(self, on):
+        """Dragging inserts (True) or swaps (False). bank_move picks the right one itself."""
+        self._bank_send([{"type": "button", "component": "bankmain:insert" if on else "bankmain:swap", "op": 1}])
+
+    def bank_set_noted(self, on):
+        """Withdraw as notes (True) or as items (False)."""
+        self._bank_send([{"type": "button", "component": "bankmain:note" if on else "bankmain:item", "op": 1}])
+
+    def bank_set_placeholders(self, on):
+        """Always leave a placeholder when the last of an item is withdrawn."""
+        if self.bank_info()["placeholders"] != bool(on):
+            self._bank_send([{"type": "button", "component": "bankmain:placeholder", "op": 1}])
+
+    def bank_release_placeholders(self, pattern=None, tab=None):
+        """Remove placeholders: all of them, those with a name, or a tab's. Returns how many."""
+        found = [i for i in self.bank_items(pattern, tab=tab, placeholders=True) if i.get("placeholder")]
+        if found:
+            self._bank_send([{"type": "button", "component": "bankmain:items", "op": 1, "sub": i["slot"], "obj": i["id"]}
+                             for i in reversed(found)])
+        return len(found)
+
+    BANK_SORTS = {
+        "name": lambda i: (i.get("placeholder") or i["name"] or "").lower(),
+        "value": lambda i: -i.get("value", 0),
+        "stack_value": lambda i: -i.get("value", 0) * i["count"],
+        "count": lambda i: -i["count"],
+        "id": lambda i: i["id"],
+    }
+
+    def _bank_key(self, by):
+        if callable(by):
+            return by
+        if by not in self.BANK_SORTS:
+            raise GatewayError(f"Sort the bank by {', '.join(self.BANK_SORTS)} or a function")
+        return self.BANK_SORTS[by]
+
+    def bank_sort(self, by="name", tab=None, reverse=False):
+        """Sort a tab (0 = main), or every tab within itself. `by`: "name", "value" (dearest first), "stack_value", "count",
+        "id", or your own function of a bank item. Returns True when it's in order."""
+        self._need_bank()
+        key = self._bank_key(by)
+        for _ in range(4):    # again only if a groupmate changed the bank meanwhile
+            moves = []
+            for t in (range(10) if tab is None else [tab]):
+                now = self.bank_items(tab=t, placeholders=True)
+                moves += _swaps([i["slot"] for i in now], now, sorted(now, key=key, reverse=reverse))
+            if not moves:
+                return True
+            self.bank_moves(moves)
+        return False
+
+    def bank_organize(self, groups, sort="name"):
+        """Sort the whole bank into tabs: groups[0] becomes tab 1, groups[1] tab 2... (9 at most), the rest the main tab.
+
+            bot.bank_organize([
+                ["Coins", re.compile("rune$")],                 # names and regexes
+                re.compile("lobster|shark|swordfish", re.I),    # one of them is fine too
+                lambda item: item["value"] > 10000,             # or your own function of the bank item
+            ], sort="value")
+
+        An item goes to the first group that wants it; a group with nothing in the bank is left out. `sort` as in bank_sort,
+        None to leave the order. The tabs there were are taken apart when they differ. Returns {tab: how many items}."""
+        if len(groups) > 9:
+            raise GatewayError("The bank has 9 tabs at most")
+        self._need_bank()
+        tests = [_bank_group(g) for g in groups]
+        plan = [[] for _ in tests]
+        for item in self.bank_items(placeholders=True):
+            place = next((n for n, wants in enumerate(tests) if wants(item)), None)
+            if place is not None:
+                plan[place].append(item)
+        plan = [items for items in plan if items]
+        now = [{i["id"] for i in self.bank_items(tab=t, placeholders=True)} for t in range(1, 10)]
+        if now != [{i["id"] for i in items} for items in plan] + [set()] * (9 - len(plan)):
+            for tab in range(9, 0, -1):
+                if self.bank_info()["tabs"][tab - 1]:
+                    self.bank_collapse_tab(tab)
+            for tab, items in enumerate(plan, 1):
+                self.bank_move_to_tab(items, tab)
+        if sort is not None:
+            self.bank_sort(sort)
+        return {tab: len(items) for tab, items in self.bank_tabs().items()}
 
     # --- slayer ------------------------------------------------------------------------------
 
