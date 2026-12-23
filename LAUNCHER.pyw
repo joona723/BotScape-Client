@@ -1672,7 +1672,7 @@ class Runner:
                 proc = None
         # Not released yet for this player (user-asked 2026-12-03, like the website): no Python copy instead.
         if (proc is None and script.startswith("botscape/") and server_bots
-                and server_bots.unreleased(path.stem, gateway_url(), AUTH["token"])):
+                and server_bots.unreleased(gateway_url(), AUTH["token"], path.stem)):
             msg = f"The {path.stem} isn't released yet."
             self.add(who, f"Not started: {msg}", "error")
             return msg
