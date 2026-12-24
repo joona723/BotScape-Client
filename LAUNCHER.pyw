@@ -847,17 +847,49 @@ def zazuosu_sign_in():
     result = http("POST", gateway_url() + "/auth/zazuosu", {"token": token}, timeout=40, auth=False)
     if not result or not result.get("token"):
         ZAZUOSU.update(status="error", error=(result or {}).get("error") or "The Bot Scape server is offline.")
+        if not EMBEDDED and "sign-in has expired" in ZAZUOSU["error"] and zazuosu_says_no(token):
+            forget_zazuosu_token(token)   # the page offers the zazuosu login
         return False
     name = result["name"]
+    REFUSED.clear()
     folder = bot_dir(name)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "bot.env").write_text(f"BOT_USERNAME={name}" + chr(10) + f"PASSWORD={result['password']}" + chr(10), encoding="utf-8")
-    SETTINGS["main"] = name
+    SETTINGS["main"] = SETTINGS["zazuosuMain"] = name
     save_settings(SETTINGS)
     AUTH["token"] = result["token"]
     ZAZUOSU.update(status="signed-in", error=None)
     threading.Thread(target=load_profile, daemon=True).start()
     return True
+
+
+# The saved game password the server refused: {"main", "password", "at"}. The server gives a character a new one when its
+# zazuosu password is changed or reset (2026-12-24): the hub kept trying the old one, and never offered to sign in.
+REFUSED = {}
+
+
+def zazuosu_says_no(token):
+    """Is this zazuosu sign-in really over? Only the site's own 401 says so (it may be down or restarting)."""
+    try:
+        req = urllib.request.Request(ZAZUOSU_WEB + "/whoami", headers={"Authorization": "Bearer " + token, "User-Agent": "BotScape-hub"})
+        with urllib.request.urlopen(req, timeout=8):
+            return False
+    except urllib.error.HTTPError as e:
+        return e.code == 401
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def password_refused():
+    """The server refused the saved password of the character in use (asked again after 5 minutes)."""
+    return (bool(REFUSED) and REFUSED["main"] == SETTINGS["main"] and REFUSED["password"] == read_env().get("PASSWORD")
+            and time.time() - REFUSED["at"] < 300)
+
+
+def zazuosu_owns_main():
+    """Is the character in use the signed-in zazuosu account's own? (Its website sign-in can go with another one.)"""
+    main = SETTINGS["main"].lower()
+    return bool(zazuosu_token()) and main in (str(SETTINGS.get("zazuosuMain") or "").lower(), str(PROFILE["name"] or "").lower())
 
 
 def auth_headers():
@@ -871,10 +903,14 @@ def auth_headers():
         return {"Authorization": "Bearer " + AUTH["token"]}
     if not AUTH["token"]:
         password = read_env().get("PASSWORD")
-        if password:
+        if password and not password_refused():
             result = http("POST", gateway_url() + "/auth", {"name": SETTINGS["main"], "password": password},
                           auth=False)
             AUTH["token"] = (result or {}).get("token")
+            if (result or {}).get("error") == "Wrong character name or password.":
+                REFUSED.update(main=SETTINGS["main"], password=password, at=time.time())
+        if not AUTH["token"] and password_refused() and zazuosu_owns_main():
+            zazuosu_sign_in()   # fetches the new password
     return {"Authorization": "Bearer " + AUTH["token"]} if AUTH["token"] else {}
 
 
@@ -2319,12 +2355,15 @@ class World:
         data["main"] = SETTINGS["main"]
         # Signed in = a character with its password here. Not signed in but a zazuosu session is
         # saved (the server was offline when you logged in): connect it now.
-        signed_in = bool(SETTINGS["main"]) and bool(read_env().get("PASSWORD"))
-        if not signed_in and not EMBEDDED and not is_host() and zazuosu_token() and data.get("online"):
+        # A refused password shows the login page, unless the zazuosu sign-in is fetching the new one.
+        signed_in = bool(SETTINGS["main"]) and bool(read_env().get("PASSWORD")) and (is_host() or EMBEDDED or not password_refused())
+        # Never by switching to another character: a website-only sign-in goes with somebody else's.
+        connects = bool(zazuosu_token()) and (not password_refused() or zazuosu_owns_main())
+        if not signed_in and not EMBEDDED and not is_host() and connects and data.get("online"):
             threading.Thread(target=zazuosu_sign_in, daemon=True).start()
         data["signedIn"] = signed_in
         data["hasAccount"] = bool(read_env().get("PASSWORD"))   # also while the server is offline
-        data["zazuosuPending"] = bool(zazuosu_token()) and not signed_in
+        data["zazuosuPending"] = connects and not signed_in
         # Signed in as another character, its group not read yet: the page blurs the last one's (user-asked 2026-12-22:
         # the old character's group showed after signing in with a different one).
         data["switching"] = data["zazuosuPending"] or (data.get("online") is True and data.get("builtFor") != SETTINGS["main"])
