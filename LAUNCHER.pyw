@@ -4490,6 +4490,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, website("GET", "api/forum" + (f"?{url.query}" if url.query else ""), timeout=10))
             except Exception:  # noqa: BLE001 - offline
                 return self.send(200, {"threads": [], "me": None, "error": "Couldn't reach the forum."})
+        if url.path == "/api/functions":
+            # The Functions tab: every SDK function, read from sdk/botscape.py (the website shows the same).
+            if str(ROOT / "sdk") not in sys.path:
+                sys.path.append(str(ROOT / "sdk"))
+            import sdk_docs
+            return self.send(200, {"groups": sdk_docs.functions()})
         if url.path == "/api/news":
             # User-requested: the website's News in the hub too (zazuosu.com/osrs/api/news, cached a minute).
             # Signed in: the website's own answer says whether this account may write (the same one the web page uses;

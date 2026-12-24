@@ -31,11 +31,22 @@ Banking and organizing the bank (stand by a bank first):
     bot.bank_new_tab(["Lobster", "Shark"])     # or bank_move_to_tab(items, tab)
     bot.bank_organize([re.compile("rune$"), ["Lobster", "Shark"]])   # the whole bank into tabs, sorted
 
+Whole jobs in one line each (they find the place, walk there, and say why when they can't):
+
+    bot.gather("Iron ore", 28)                 # mine, chop or fish; when_full="bank" goes on for good
+    bot.make("Iron bar")                       # the furnace with the shortest walk; at="Edgeville" picks one
+    bot.bank_trip(keep=[re.compile("pickaxe")], take={"Lobster": 10})
+    bot.fight("Cow", kills=20, loot=["Cowhide"], eat_at=50)
+    bot.talk_to("Cook", ["What's wrong?"])
+    bot.places("furnace")                      # all of them, nearest first, to choose yourself
+    bot.doing()                                # "idle", "walking", "working", "fighting", "talking" or "dead"
+
 Bots are characters played by the server itself (no game client). Every action is sent as the
 same click a real client would make, so the game's rules apply to bots exactly as to players.
 Only the standard library is used.
 """
 
+import collections
 import http.client
 import json
 import os
@@ -59,6 +70,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 class GatewayError(RuntimeError):
     pass
+
+
+class CantDo(GatewayError):
+    """Why a gather, make, fight, go_to... can't go on, in plain words: "Can't get Iron ore: You need a pickaxe..."."""
 
 
 # Sign-in token from POST /auth (see sign_in); every other gateway call sends it.
@@ -261,6 +276,111 @@ def _bank_group(group):
     return lambda item: match(item.get("placeholder") or item["name"])
 
 
+# What bot.places, bot.go_to and bot.make know by a word: (names, options, "loc" or "npc" only). Anything else goes by its name.
+PLACES = {
+    "bank": ((), ("Bank",), None),
+    "deposit box": (("Bank Deposit Box", "Bank Deposit Chest"), ("Deposit",), "loc"),
+    "furnace": (("Furnace", "Small furnace"), ("Smelt",), "loc"),
+    "anvil": (("Anvil",), ("Smith",), "loc"),
+    "range": (("Range", "Cooking range", "Stove", "Cooking stove", "Cooker", "Clay oven", "Oven"), ("Cook",), "loc"),
+    "spinning wheel": (("Spinning wheel",), ("Spin",), "loc"),
+    "loom": (("Loom",), ("Weave",), "loc"),
+    "altar": (("Altar",), ("Pray-at", "Pray"), "loc"),
+    "water": (("Sink", "Well", "Fountain", "Waterpump", "Water pump"), (), "loc"),
+}
+
+# What bot.gather knows: item -> (what it comes from, the option, which spots have it by their options).
+_ROCK = lambda name: ((name,), "Mine", None)
+_TREE = lambda *names: (names, "Chop down", None)
+GATHER = {
+    "clay": _ROCK("Clay rocks"), "copper ore": _ROCK("Copper rocks"), "tin ore": _ROCK("Tin rocks"), "iron ore": _ROCK("Iron rocks"),
+    "silver ore": _ROCK("Silver rocks"), "coal": _ROCK("Coal rocks"), "gold ore": _ROCK("Gold rocks"),
+    "mithril ore": _ROCK("Mithril rocks"), "adamantite ore": _ROCK("Adamantite rocks"), "runite ore": _ROCK("Runite rocks"),
+    "logs": _TREE("Tree", "Dead tree"), "oak logs": _TREE("Oak tree"), "willow logs": _TREE("Willow tree"), "teak logs": _TREE("Teak tree"),
+    "maple logs": _TREE("Maple tree"), "mahogany logs": _TREE("Mahogany tree"), "yew logs": _TREE("Yew tree"), "magic logs": _TREE("Magic tree"),
+    # Shrimps come from the spots with Net and Bait. Not monkfish: some spots with the same options as theirs give bass
+    # (1200, 3737; tried 2026-12-23), so the options don't tell them apart.
+    "raw shrimps": (("Fishing spot",), "Net", lambda ops: "Bait" in ops), "raw anchovies": (("Fishing spot",), "Net", lambda ops: "Bait" in ops),
+    "raw sardine": (("Fishing spot",), "Bait", None), "raw herring": (("Fishing spot",), "Bait", None),
+    "raw trout": (("Rod Fishing spot",), "Lure", None), "raw salmon": (("Rod Fishing spot",), "Lure", None),
+    "raw pike": (("Rod Fishing spot",), "Bait", None), "raw lobster": (("Fishing spot",), "Cage", None),
+    # Tuna and swordfish come from the lobster spots, sharks from the other harpoon ones.
+    "raw tuna": (("Fishing spot",), "Harpoon", lambda ops: "Cage" in ops), "raw swordfish": (("Fishing spot",), "Harpoon", lambda ops: "Cage" in ops),
+    "raw shark": (("Fishing spot",), "Harpoon", lambda ops: "Big Net" in ops),
+    "raw mackerel": (("Fishing spot",), "Big Net", None), "raw cod": (("Fishing spot",), "Big Net", None), "raw bass": (("Fishing spot",), "Big Net", None),
+}
+
+# The anvil's items, and its buttons that aren't called like the item.
+SMITHING = re.compile(r"^(bronze|iron|steel|mithril|adamant|rune) (dagger|sword|scimitar|longsword|2h sword|axe|mace|warhammer|battleaxe|claws|"
+                      r"chainbody|platelegs|plateskirt|platebody|nails|med helm|full helm|sq shield|kiteshield|dart tip|arrowtips|knife|bolts \(unf\)|limbs)$", re.I)
+SMITH_BUTTONS = {"2h sword": "2h", "sq shield": "squareshield", "med helm": "medhelm", "full helm": "fullhelm", "dart tip": "darttips",
+                 "arrowtips": "arrowheads", "knife": "knives", "bolts (unf)": "bolts"}
+ATTACK_STYLES = {"accurate": 0, "attack": 0, "aggressive": 1, "strength": 1, "controlled": 2, "shared": 2, "defensive": 3, "defence": 3}
+
+# Towns by name, for at="Edgeville", near="Falador", avoid=["Al Kharid"] and bot.go_to("Varrock").
+TOWNS = {
+    "lumbridge": (3222, 3218, 0), "draynor": (3093, 3244, 0), "varrock": (3213, 3424, 0), "grand exchange": (3164, 3487, 0),
+    "edgeville": (3094, 3496, 0), "barbarian village": (3082, 3420, 0), "falador": (2965, 3379, 0), "port sarim": (3029, 3217, 0),
+    "rimmington": (2957, 3214, 0), "al kharid": (3293, 3180, 0), "taverley": (2895, 3440, 0), "burthorpe": (2899, 3544, 0),
+    "catherby": (2809, 3436, 0), "seers' village": (2725, 3485, 0), "camelot": (2757, 3478, 0), "ardougne": (2662, 3305, 0),
+    "yanille": (2606, 3093, 0), "gnome stronghold": (2461, 3444, 0), "fishing guild": (2611, 3393, 0), "rellekka": (2660, 3657, 0),
+    "canifis": (3494, 3483, 0), "port phasmatys": (3688, 3490, 0), "mort'ton": (3489, 3288, 0), "nardah": (3428, 2892, 0),
+    "pollnivneach": (3359, 2965, 0), "shantay pass": (3304, 3123, 0), "musa point": (2914, 3173, 0), "brimhaven": (2758, 3178, 0),
+    "tai bwo wannai": (2790, 3065, 0), "shilo village": (2852, 2955, 0), "castle wars": (2440, 3089, 0), "tree gnome village": (2525, 3167, 0),
+}
+NEAR_TOWN = 60      # tiles: a place this near a town's middle is that town's
+
+# The game's answers that mean trying again is no use.
+_NEEDS = re.compile(r"you need (an? |at least|some |to |\d)|you (don't|do not) have|level of (at least )?\d+|isn't in Bot Scape yet|not a high enough|can't smelt|cannot smelt", re.I)
+
+
+def _text(what):
+    return what.pattern if isinstance(what, re.Pattern) else str(what)
+
+
+def _is_spot(where):
+    return isinstance(where, (tuple, list)) and len(where) in (2, 3) and all(isinstance(n, int) for n in where)
+
+
+def _spot(where):
+    """A town's name, (x, z[, level]) or a place as (x, z, level)."""
+    if isinstance(where, str):
+        spot = TOWNS.get(where.lower())
+        if spot is None:
+            raise CantDo(f"I don't know a town called {where}. Known: {', '.join(t.title() for t in sorted(TOWNS))}; or give (x, z)")
+        return spot
+    if isinstance(where, dict):
+        return where["x"], where["z"], where.get("level", 0)
+    if not _is_spot(where):
+        raise CantDo(f"{where!r} isn't a place: a town's name or (x, z) or (x, z, level)")
+    return where[0], where[1], where[2] if len(where) > 2 else 0
+
+
+def _town(x, z):
+    """The town (x, z) is in or under, or None."""
+    if z >= 6400:
+        z -= 6400
+    name, away = min(((n, max(abs(x - t[0]), abs(z - t[1]))) for n, t in TOWNS.items()), key=lambda t: t[1])
+    return name.title().replace("'S", "'s").replace("'T", "'t") if away <= NEAR_TOWN else None
+
+
+def _loadouts(new=None):
+    """The saved loadouts ({character: {name: [items]}}), in .loadouts.json next to the script."""
+    file = Path(sys.argv[0] or ".").resolve().parent / ".loadouts.json"
+    if new is not None:
+        file.write_text(json.dumps(new, indent=1), encoding="utf-8")
+        return new
+    try:
+        return json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def xp_at(level):
+    """The xp a level starts at (99 is 13,034,431)."""
+    return int(sum(int(n + 300 * 2 ** (n / 7)) for n in range(1, level)) / 4)
+
+
 class Bot:
     def __init__(self, name, password=None):
         self.name = name.lower()
@@ -280,6 +400,7 @@ class Bot:
         self._chat_seen = 0
         self._refused = None       # the last refused action, logged once
         self._logged_out = False   # the script's own logout(): not logged back in after it
+        self._shut = set()         # furnaces, ranges... this character may not use (_check_needs)
 
     # --- session -----------------------------------------------------------------------------
 
@@ -1293,6 +1414,746 @@ class Bot:
     def cast(self, spell):
         """A spell without a target, e.g. "Varrock Teleport"."""
         self.act({"type": "spell", "spell": self._spell(spell)})
+
+    # --- what the character is doing ---------------------------------------------------------
+
+    def activity(self):
+        """What the character is doing now: {"doing", "target", "attackers", "anim", "animAge", "skill", "xpAge", "hurtAge",
+        "style", "autoRetaliate"}. The ages are in game ticks (0.6 s) and None when it hasn't happened yet."""
+        state = self.state()
+        if state.get("activity"):
+            return state["activity"]
+        p = state["player"]      # a server from before 2026-12-23
+        doing = ("walking" if p.get("moving") or p.get("hasRoute") else "talking" if state.get("dialog")
+                 else "working" if p.get("busy") or p.get("interacting") else "idle")
+        return {"doing": doing, "target": None, "attackers": [n["index"] for n in state["npcs"] if n.get("fightingMe")], "anim": None,
+                "animAge": None, "skill": None, "xpAge": None, "hurtAge": None, "style": None, "autoRetaliate": None}
+
+    def doing(self):
+        """One word: "idle", "walking", "working" (mining, smelting, cooking...), "fighting", "talking" or "dead"."""
+        return self.activity()["doing"]
+
+    def is_doing(self, *what):
+        """bot.is_doing("working", "walking")"""
+        return self.doing() in what
+
+    def animation(self):
+        """The id of the animation it plays now, or None when it's still."""
+        a = self.activity()
+        return a["anim"] if a["animAge"] is not None and a["animAge"] <= 5 else None
+
+    def wait_until_done(self, timeout=180, quiet=2):
+        """Wait until it stops what it's doing: idle for `quiet` ticks in a row, or a chat window opens. False: timeout."""
+        still, end = 0, time.time() + timeout
+        while time.time() < end:
+            doing = self.doing()
+            if doing in ("talking", "dead"):
+                return True
+            still = still + 1 if doing == "idle" else 0
+            if still > quiet:
+                return True
+            self.wait_ticks(1)
+        return False
+
+    def wait_until_started(self, timeout=15):
+        """Wait until it does something (after a click). False: nothing happened."""
+        return self.wait_until(lambda: self.doing() != "idle", timeout)
+
+    def under_attack(self):
+        """Whether a monster is attacking it."""
+        return bool(self.activity()["attackers"])
+
+    def attackers(self):
+        """The monsters attacking it, nearest first."""
+        state = self.state()
+        indexes = (state.get("activity") or {}).get("attackers")
+        return [n for n in state["npcs"] if (n["index"] in indexes if indexes is not None else n.get("fightingMe"))]
+
+    def hp(self):
+        return self.stats()["hitpoints"]["level"]
+
+    def hp_percent(self):
+        hp = self.stats()["hitpoints"]
+        return 100 * hp["level"] // max(1, hp["base"])
+
+    # --- finding places ----------------------------------------------------------------------
+
+    def places(self, what, limit=5, option=None, near=None, wilderness=False, avoid=(), with_bank=False):
+        """Where something is, anywhere in the world, nearest first by the real walk of this character: what it can't get to
+        (a quest, a level, a key) is left out.
+
+            bot.places("furnace")                       # also: anvil, range, bank, altar, spinning wheel, loom, water...
+            bot.places("Iron rocks", limit=10)          # any object or npc by its name
+            bot.places("furnace", with_bank=True)       # the shortest walk together with a bank
+            bot.places("Cow", near="Falador", avoid=["Lumbridge"])
+
+        A place: {"name", "town", "x", "z", "level", "stand" (the tile to stand on), "steps" (the walk), "ops", "wilderness",
+        "monsters" (strong ones near it), "bank"}. The Wilderness is left out unless wilderness=True."""
+        names, options, kind = PLACES.get(str(what).lower(), ((what,) if isinstance(what, str) else tuple(what), (), None))
+        query = {"limit": 20 if avoid or with_bank else max(1, min(20, limit))}
+        if names:
+            query["name"] = "|".join(names)
+        if option or options:
+            query["option"] = option or "|".join(options)
+        if kind:
+            query["kind"] = kind
+        if near is not None:
+            query["from"] = ",".join(str(int(n)) for n in _spot(near))
+        if wilderness:
+            query["wilderness"] = 1
+        if with_bank:
+            query["bank"] = 1
+            query["limit"] = 8
+        answer = request("GET", f"/bots/{_q(self.name)}/places?" + urllib.parse.urlencode(query), timeout=40)
+        self._blocked, self._places_seen = answer.get("blocked") or [], answer.get("found") or 0
+        away = [_spot(a) for a in ([avoid] if isinstance(avoid, (str, dict)) or _is_spot(avoid) else avoid)]
+        found = [p for p in answer["places"] if not any(max(abs(p["x"] - a[0]), abs(p["z"] - a[1])) <= NEAR_TOWN for a in away)]
+        for p in found:
+            p["town"] = _town(p["x"], p["z"])
+        if with_bank:
+            found.sort(key=lambda p: p["steps"] + 2 * (p.get("bank") or {"steps": 10_000})["steps"])
+        return found[:limit]
+
+    def place(self, what, **how):
+        """The best place for something (see places), or a CantDo error that says why there's none."""
+        found = self.places(what, limit=1, **how)
+        if found:
+            return found[0]
+        why = f" It needs: {'; '.join(self._blocked[:4])}." if self._blocked and self._places_seen else ""
+        raise CantDo(f"No {what if isinstance(what, str) else ' or '.join(what)} "
+                     + ("I can walk to." if self._places_seen else "on the map (is the name right?).") + why)
+
+    def go_to(self, where, tolerance=1):
+        """Go somewhere: a town ("Varrock"), a kind of place ("furnace", "bank"), an object's or npc's name, (x, z[, level]),
+        or a place from places(). Returns the place or tile it went to; a CantDo error when there's no way."""
+        if isinstance(where, str) and where.lower() not in TOWNS:
+            where = self.place(where)
+        if isinstance(where, dict) and "stand" in where:
+            x, z, level = where["stand"]
+            if where.get("monsters"):
+                self.log(f"Careful: {', '.join(where['monsters'])} near the {where['name']}")
+            close = 0
+        else:
+            x, z, level = _spot(where)
+            close = 4 if isinstance(where, str) else tolerance
+        px, pz, plevel = self.position
+        if plevel == level and max(abs(px - x), abs(pz - z)) <= close:
+            return where
+        if not self.travel(x, z, level=level, tolerance=close) and not self.travel(x, z, level=level, tolerance=max(2, close)):
+            trip = self.state().get("travel") or {}
+            raise CantDo(f"Couldn't get to {where['name'] if isinstance(where, dict) else where}: {trip.get('message') or 'no way there'}")
+        return where
+
+    def _in_view(self, names, option, distance=15, skip=(), suits=None):
+        """The nearest object or npc in view called one of `names` with `option`, near enough to click."""
+        wanted = {n.lower() for n in names}
+        state = self.state()
+        level = state["player"]["level"]
+        found = [e for e in state["locs"] + state["npcs"]
+                 if (not wanted or (e.get("name") or "").lower() in wanted) and (option is None or _op_index(e.get("ops"), option))
+                 and e.get("distance", 0) <= distance and e.get("level", level) == level and (e["x"], e["z"]) not in skip
+                 and (suits is None or suits([o for o in e.get("ops") or [] if o]))]
+        return min(found, key=lambda e: e.get("distance", 0)) if found else None
+
+    def _click(self, entity, option=None):
+        (self.interact_npc if "index" in entity else self.interact_loc)(entity, option)
+
+    def _walk_up(self, kind, at, avoid, wilderness=False, with_bank=True):
+        """At a station (furnace, anvil...): the object to click. Stays at one it already stands by, unless told where."""
+        names, options, _ = PLACES[kind]
+        option = options[0] if options else None
+        avoid = ([avoid] if isinstance(avoid, (str, dict)) or _is_spot(avoid) else list(avoid))
+        here = self._in_view(names, option, 3, self._shut)
+        if at is None and here:
+            return here
+        if isinstance(at, dict):
+            place = at
+        elif at is not None:
+            found = self.places(kind, 20, near=at, avoid=avoid, wilderness=wilderness)
+            place = next((p for p in found if (p["x"], p["z"]) not in self._shut), None) or self.place(kind, near=at, avoid=avoid)
+        else:
+            found = self.places(kind, 20, avoid=avoid, wilderness=wilderness, with_bank=with_bank)
+            place = next((p for p in found if (p["x"], p["z"]) not in self._shut), None) or self.place(kind, avoid=avoid)
+        self.go_to(place)
+        there = self._in_view(names, option, 6, self._shut)
+        if there is None:
+            raise CantDo(f"The {place['name']} at {place['x']}, {place['z']} isn't there")
+        return there
+
+    # --- eating, drinking and gear -----------------------------------------------------------
+
+    def food(self):
+        """The food in the backpack."""
+        return [i for i in self.inventory() if not i.get("noted") and _op_index(i.get("ops"), "Eat")]
+
+    def eat(self, what=None):
+        """Eat something from the backpack (the first food, or the one named). False when there's none."""
+        match = _matcher(what)
+        food = next((i for i in self.food() if match(i["name"])), None)
+        if food is None:
+            return False
+        return self._swallow(food, "Eat")
+
+    def _swallow(self, item, option):
+        """Eat or drink and see it gone. The game takes the next bite only some ticks after the last one: clicked again."""
+        def carried():
+            return sorted((i["slot"], i["id"], i["count"]) for i in self.inventory())
+        before = carried()
+        for _ in range(4):
+            self.item_option(item, option)
+            if self.wait_until(lambda: carried() != before, timeout=1.5):
+                return True
+        return False
+
+    def eat_below(self, percent=50, what=None):
+        """Eat when hitpoints are under `percent` %. True when it ate."""
+        return self.hp_percent() < percent and self.eat(what)
+
+    def drink(self, potion):
+        """Drink a dose: bot.drink("Prayer potion"), from the one with the fewest doses. False when there's none."""
+        wanted = potion.lower()
+        found = [i for i in self.inventory() if not i.get("noted") and _op_index(i.get("ops"), "Drink")
+                 and (i["name"].lower() == wanted or re.sub(r"\s*\(\d\)$", "", i["name"].lower()) == wanted)]
+        if not found:
+            return False
+        return self._swallow(min(found, key=lambda i: i["name"]), "Drink")
+
+    def worn(self, pattern=None):
+        """What it wears (all of it, or the items matching)."""
+        match = _matcher(pattern)
+        return [i for i in self.state()["equipment"] if match(i["name"])]
+
+    def is_wearing(self, pattern):
+        return bool(self.worn(pattern))
+
+    def equip(self, *names):
+        """Put on items from the backpack; what's worn already is fine. A CantDo error when one isn't there or won't go on."""
+        for name in names:
+            if self.is_wearing(name):
+                continue
+            item = next((i for i in self.inv_items(name) if not i.get("noted")), None)
+            if item is None:
+                raise CantDo(f"No {_text(name)} in the backpack to put on")
+            option = next((o for o in ("Wear", "Wield", "Equip") if _op_index(item.get("ops"), o)), None)
+            if option is None:
+                raise CantDo(f"{item['name']} can't be worn")
+            self.new_messages()
+            self.item_option(item, option)
+            if not self.wait_until(lambda: any(i["id"] == item["id"] for i in self.worn()), timeout=4):
+                raise CantDo(f"Couldn't put on {item['name']}{self._said()}")
+        return True
+
+    def unequip(self, *names):
+        """Take off worn items (into the backpack)."""
+        for name in names:
+            for item in self.worn(name):
+                self.click(f"wornitems:slot{item['slot']}")
+                self.wait_until(lambda: all(i["slot"] != item["slot"] for i in self.worn()), timeout=4)
+
+    def save_loadout(self, name):
+        """Remember what it wears now as `name` (kept in a file by the script). Put it on again with wear_loadout(name)."""
+        saved = _loadouts()
+        saved.setdefault(self.name, {})[name] = [i["name"] for i in self.worn()]
+        _loadouts(saved)
+        return saved[self.name][name]
+
+    def wear_loadout(self, name):
+        """Put on a saved loadout, or a list of item names. What isn't in the backpack comes from the bank when it's open.
+        Returns the names it couldn't find."""
+        wanted = _loadouts().get(self.name, {}).get(name) if isinstance(name, str) else list(name)
+        if wanted is None:
+            raise CantDo(f"No loadout called {name}: save one first with bot.save_loadout(\"{name}\")")
+        missing = []
+        for item in wanted:
+            if not self.is_wearing(item) and not self.inv_items(item) and self.bank_open() and self.bank_has(item):
+                self.withdraw(item, 1)
+                self.wait_until(lambda: self.inv_items(item), timeout=4)
+        if self.bank_open():
+            self.close_bank()
+        for item in wanted:
+            if self.is_wearing(item) or self.inv_items(item):
+                self.equip(item)
+            else:
+                missing.append(item)
+        return missing
+
+    # --- bank trips --------------------------------------------------------------------------
+
+    def go_to_bank(self, avoid=(), wilderness=False):
+        """Walk to the nearest bank this character can use and open it."""
+        if self.bank_open():
+            return True
+        last = None
+        if self._in_view((), "Bank", 6):
+            try:
+                if self.open_bank(8):
+                    return True
+            except GatewayError as e:
+                last = e
+        for place in self.places("bank", 3, avoid=avoid, wilderness=wilderness):
+            try:
+                self.go_to(place)
+                if self.open_bank():
+                    return True
+            except GatewayError as e:      # shut for this character: the next one
+                last = e
+            self.log(f"Couldn't use the bank at {place['town'] or (place['x'], place['z'])}: trying the next one")
+        raise CantDo(f"Couldn't open a bank{f' ({last})' if last else ''}")
+
+    def bank_trip(self, keep=(), take=None, come_back=True):
+        """The whole trip: to the nearest bank, everything in but `keep`, `take` out, and back to where it was.
+
+            bot.bank_trip(keep=[re.compile("pickaxe")], take={"Lobster": 10})
+
+        `take` is how many to have after it (what's kept counts), or "all". Returns what the bank was short of:
+        {} when it got everything."""
+        start = self.position
+        keep = [keep] if isinstance(keep, (str, re.Pattern)) else list(keep)
+        take = {n: 1 for n in take} if isinstance(take, (list, tuple, set)) else dict(take or {})
+        self.go_to_bank()
+        self.deposit_all_except(*keep, *take)
+        missing = {}
+        for name, wanted in take.items():
+            have = self.inv_count(name)
+            if wanted != "all" and have >= wanted:
+                continue
+            in_bank = self.bank_count(name)
+            if in_bank:
+                self.withdraw(name, "all" if wanted == "all" else min(wanted - have, in_bank))
+                self.wait_until(lambda: self.inv_count(name) > have, timeout=4)
+            if wanted == "all":
+                if not self.inv_count(name):
+                    missing[name] = 1
+            elif self.inv_count(name) < wanted:
+                missing[name] = wanted - self.inv_count(name)
+        self.close_bank()
+        if come_back:
+            self.travel(start[0], start[1], level=start[2], tolerance=2)
+        return missing
+
+    # --- gathering and making ----------------------------------------------------------------
+
+    def gather(self, what, amount=None, option=None, at=None, avoid=(), wilderness=False, when_full="stop", keep=None,
+               stop_when=None, eat_at=40):
+        """Mine, chop or fish: finds the nearest place, works there and goes on to the next rock or tree.
+
+            bot.gather("Iron ore", 28)                       # an ore, logs or a raw fish
+            bot.gather("Oak logs", when_full="bank")         # until you stop it: banks the logs and comes back
+            bot.gather("Raw lobster", at="Catherby", when_full="drop")
+            bot.gather("Dead tree", option="Chop down", amount=10)   # anything else: its name and what to click
+
+        `amount`: how many to get in all; without it, until the backpack is full ("stop") or for good ("bank", "drop").
+        `keep`: what a bank trip keeps (your tools and bait stay anyway). `stop_when`: a function; stops when it's true.
+        Returns how many it got. A CantDo error says why it can't (no pickaxe, level too low, no way there)."""
+        product = what if str(what).lower() in GATHER else None
+        names, option, suits = GATHER[product.lower()] if product else ((what,), option, None)
+        if option is None:
+            raise CantDo(f"What do I click on {what}? Say option=\"Mine\", \"Chop down\"... Known by name: {', '.join(sorted(GATHER))}")
+        if when_full not in ("stop", "bank", "drop"):
+            raise ValueError('when_full is "stop", "bank" or "drop"')
+        keep = [keep] if isinstance(keep, (str, re.Pattern)) else list(keep or ())
+        got, bad, start, place = 0, {}, collections.Counter(i["name"] for i in self.inventory()), None
+        idle, spots = 0, []
+
+        def carried():
+            if product:
+                return self.inv_count(product)
+            now = collections.Counter(i["name"] for i in self.inventory())
+            return sum((now - start).values())
+
+        def mine(name):
+            """An item it gathered (not one it came with)."""
+            return name not in start or (product is not None and name.lower() == product.lower())
+
+        while (amount is None or got < amount) and not (stop_when and stop_when()):
+            self._mind_yourself(eat_at)
+            if self.inv_full():
+                if when_full == "stop":
+                    break
+                if when_full == "bank":
+                    self.bank_trip(keep=keep + [n for n in start if not mine(n)])
+                else:
+                    before = len(self.inventory())
+                    for item in self.inventory():
+                        if mine(item["name"]):
+                            self.drop(item)
+                            self.wait_ticks(1)
+                    if len(self.inventory()) == before:
+                        raise CantDo("The backpack is full and there's nothing I gathered in it to drop")
+                continue
+            now = time.time()
+            target = self._in_view(names, option, 15, {s for s, until in bad.items() if until > now}, suits)
+            if place is None or target is None:
+                if place is not None and idle < 8:       # all mined out: they come back
+                    idle += 1
+                    self.wait_ticks(3)
+                    continue
+                if not spots:
+                    spots = [s for s in self.places(names, 20, option=option, near=at, avoid=avoid, wilderness=wilderness)
+                             if suits is None or suits(s["ops"])][:5]
+                    if not spots:
+                        self.place(names, option=option, near=at, avoid=avoid, wilderness=wilderness)    # says why
+                        raise CantDo(f"No place for {what} I can walk to")
+                place, idle = spots.pop(0), 0
+                if place["level"] != self.position[2] or target is None or at is not None:
+                    self.go_to(place)
+                continue
+            idle, before = 0, carried()
+            self.new_messages()
+            self._click(target, option)
+            self.wait_until_started(4)
+            self.wait_until(lambda: carried() > before or self.doing() in ("idle", "talking", "dead") or self.inv_full()
+                            or self.hp_percent() < eat_at, timeout=60)
+            said = self.new_messages()
+            trouble = next((m for m in said if _NEEDS.search(m)), None)
+            if trouble:
+                raise CantDo(f"Can't get {what}: {trouble}")
+            if carried() > before:
+                # Fishing and big trees go on by themselves: stay with it.
+                last = carried()
+                while self.doing() == "working" and not self.inv_full() and (amount is None or got + carried() - before < amount) \
+                        and self.hp_percent() >= eat_at and not (stop_when and stop_when()):
+                    self.wait_ticks(1)
+                    if self.activity()["animAge"] is None and carried() == last:
+                        break
+                    last = carried()
+                got += carried() - before
+            elif any("can't reach" in m.lower() for m in said) or self.doing() == "idle":
+                bad[(target["x"], target["z"])] = time.time() + (60 if any("can't reach" in m.lower() for m in said) else 3)
+            if self.dialog():
+                self.continue_dialog()
+                self.wait_ticks(1)
+        return got
+
+    def make(self, product, amount=None, using=None, at=None, avoid=(), wilderness=False):
+        """Make something from what's in the backpack: at the best furnace, anvil..., or from two items.
+
+            bot.make("Iron bar")                                  # the furnace with the shortest walk, bank included
+            bot.make("Iron bar", at="Edgeville")                  # that town's; or at=(3109, 3499), avoid=["Al Kharid"]
+            bot.make("Iron platebody")                            # an anvil (needs a hammer and the bars)
+            bot.make("Oak shortbow (u)", using=("Knife", "Oak logs"))      # one item on the other
+            bot.make("Bow string", using="Flax", at="spinning wheel")      # an item on an object
+
+        `amount`: how many (without it, all it can). Returns how many it made: smelting iron fails now and then, so 28
+        ore can give 14 bars. A CantDo error says why it can't."""
+        have = self.inv_count(product)
+        want = amount or 10_000
+        smith = SMITHING.match(product) if using is None else None
+        if using is None and not smith and not product.lower().endswith(" bar"):
+            raise CantDo(f"How is {product} made? Say using=(\"Knife\", \"Oak logs\") for two items, or using=\"Flax\", at=\"spinning wheel\"")
+        stuck, kind = 0, None
+        if isinstance(at, str) and at.lower() in PLACES:
+            kind, at = at.lower(), None
+        while self.inv_count(product) - have < want and stuck < 3:
+            before = self.inv_count(product)
+            left = want - (before - have)
+            self.new_messages()
+            if smith:
+                bar = {"adamant": "Adamantite", "rune": "Runite"}.get(smith.group(1).lower(), smith.group(1).capitalize()) + " bar"
+                if not self.inv_items(bar):
+                    break
+                self._click(self._walk_up("anvil", at, avoid, wilderness), "Smith")
+                if not self.wait_until(lambda: "smithing" in self.state()["interfaces"], timeout=8):
+                    self._check_needs(product)
+                    stuck += 1
+                    continue
+                button = smith.group(2).lower()
+                if amount is None or left >= 28:
+                    self.click("smithing:make_all")
+                    self.wait_ticks(1)
+                    self.click(f"smithing:{SMITH_BUTTONS.get(button, button.replace(' ', ''))}")
+                else:
+                    self.click("smithing:make_1")
+                    self.wait_ticks(1)
+                    self.click(f"smithing:{SMITH_BUTTONS.get(button, button.replace(' ', ''))}")
+            else:
+                if using is None:
+                    self._click(self._walk_up("furnace", at, avoid, wilderness), "Smelt")
+                elif isinstance(using, (tuple, list)):
+                    one, two = (next(iter(self.inv_items(n)), None) for n in using)
+                    if one is None or two is None:
+                        break
+                    self.use_on_item(one, two)
+                else:
+                    if kind is None:
+                        raise CantDo(f"Use {using} on what? Say at=\"spinning wheel\", \"range\", \"loom\"...")
+                    item = next(iter(self.inv_items(using)), None)
+                    if item is None:
+                        break
+                    self.use_on_loc(item, self._walk_up(kind, at, avoid, wilderness))
+                if not self._pick_product(product, left if amount else None):
+                    self._check_needs(product)
+                    if self.inv_count(product) <= before:
+                        stuck += 1
+                    continue
+            self.wait_until_started(4)
+            self.wait_until(lambda: self.inv_count(product) - have >= want or self.doing() in ("idle", "talking", "dead"), timeout=120)
+            self.wait_until_done(120)
+            if self.dialog():                      # a level: it stopped the batch
+                self.continue_dialog()
+                self.wait_ticks(1)
+            if self.inv_count(product) > before:
+                stuck = 0
+                continue
+            self._check_needs(product)
+            stuck += 1
+        made = self.inv_count(product) - have
+        if not made:
+            why = "claws need Death Plateau done" if smith and smith.group(2).lower() == "claws" else "not enough materials, or it can't be made here"
+            raise CantDo(f"Couldn't make any {product}: {why}{self._said()}")
+        return made
+
+    def cook(self, raw, amount=None, at=None, avoid=()):
+        """Cook the raw food carried (bot.cook("Raw lobster")) on the nearest range, or at="Catherby". Returns how many it put
+        on, burnt ones too."""
+        start = self.inv_count(raw)
+        if not start:
+            raise CantDo(f"No {_text(raw)} in the backpack")
+        want, stuck = min(amount or start, start), 0
+        while start - self.inv_count(raw) < want and stuck < 3:
+            before = self.inv_count(raw)
+            if not before:
+                break
+            self.new_messages()
+            station = self._walk_up("range", at, avoid)
+            self.use_on_loc(self.inv_items(raw)[0], station)
+            self._pick_product(None, want - (start - before))
+            self.wait_until_started(4)
+            self.wait_until_done(150)
+            if self.inv_count(raw) >= before:
+                stuck += 0 if self._check_needs(raw, station) else 1
+            else:
+                stuck = 0
+        done = start - self.inv_count(raw)
+        if not done:
+            raise CantDo(f"Couldn't cook {_text(raw)}{self._said()}")
+        return done
+
+    def _pick_product(self, product, amount=None, timeout=8):
+        """Choose `product` in the "What would you like to make?" window (None: the first). False: the window didn't come."""
+        if not self.wait_until(lambda: (self.dialog() or {}).get("options") or self.doing() == "working", timeout):
+            return False
+        dialog = self.dialog() or {}
+        options = dialog.get("options") or []
+        if dialog.get("interface") != "skillmulti":
+            return self.doing() == "working"       # it makes the only thing there is
+        pick = 0
+        if product is not None:
+            plain = [re.sub(r"<[^>]*>", "", o).strip().lower() for o in options]
+            wanted = product.lower()
+            pick = next((i for i, o in enumerate(plain) if o == wanted), None)
+            if pick is None:
+                pick = next((i for i, o in enumerate(plain) if o and (wanted.startswith(o) or wanted in o)), None)
+            if pick is None:
+                self.close_interface()
+                raise CantDo(f"{product} isn't in the menu (it has: {', '.join(options)})")
+        most = dialog.get("max")
+        self.choose(pick + 1, None if amount is None or (most and amount >= most) else amount)
+        self.wait_ticks(1)
+        return True
+
+    def _check_needs(self, what, station=None):
+        """Raises when the game said why it can't. A station that's shut for this character (Lumbridge castle's range before
+        Cook's Assistant) is remembered instead: True, and the next try goes to another one."""
+        said = self.new_messages()
+        trouble = next((m for m in said if _NEEDS.search(m)), None)
+        if trouble and station and re.search(r"complete|to use this|not allowed", trouble, re.I):
+            self.log(f"{trouble} Trying another one.")
+            self._shut.add((station["x"], station["z"]))
+            if self.dialog():
+                self.close_interface()
+            return True
+        if trouble:
+            raise CantDo(f"Can't do that with {_text(what)}: {trouble}")
+
+    def _said(self):
+        said = [m for m in self.new_messages() if m][-2:]
+        return f" (the game said: {' / '.join(said)})" if said else ""
+
+    def _mind_yourself(self, eat_at):
+        if self.doing() == "dead":
+            self.wait_until(lambda: self.doing() != "dead", 20)
+            raise CantDo("The character died")
+        if eat_at and self.food():
+            self.eat_below(eat_at)
+
+    # --- fighting ----------------------------------------------------------------------------
+
+    def fight(self, monster, kills=None, loot=(), at=None, avoid=(), wilderness=False, eat_at=50, leave_at=25, bury=False,
+              stop_when=None):
+        """Fight monsters by name: finds them, eats, takes the loot and goes on to the next.
+
+            bot.fight("Cow", kills=20, loot=["Cowhide"])
+            bot.fight(["Goblin", "Giant rat"], eat_at=60, stop_when=lambda: bot.level("Attack") >= 20)
+
+        `loot`: names to pick up, or a number: anything worth that much. It stops when the backpack is full of loot, when
+        `stop_when` is true, or when it's under `leave_at` % hitpoints with no food (then it walks to a bank first).
+        Returns the kills."""
+        names = (monster,) if isinstance(monster, str) else tuple(monster)
+        done, skip, spots = 0, {}, []
+        while (kills is None or done < kills) and not (stop_when and stop_when()):
+            self._mind_yourself(eat_at)
+            if self.hp_percent() < leave_at and not self.food():
+                self.log("Out of food and hurt: leaving the fight")
+                self.go_to_bank()
+                break
+            if loot and self.inv_full():
+                break
+            now = time.time()
+            mine = [n for n in self.attackers() if n["name"] in names]
+            free = mine or [n for n in self.find_npcs(None, "Attack") if n["name"].lower() in {x.lower() for x in names}
+                            and not n.get("fightingOther") and (n.get("hp") or 1) > 0 and skip.get(n["index"], 0) < now and n["distance"] <= 15]
+            if not free:
+                if spots is None or not spots:
+                    spots = self.places(names, 5, option="Attack", near=at, avoid=avoid, wilderness=wilderness)
+                    if not spots:
+                        self.place(names, option="Attack", near=at, avoid=avoid, wilderness=wilderness)
+                spot = spots.pop(0)
+                if max(abs(spot["x"] - self.position[0]), abs(spot["z"] - self.position[1])) > 8:
+                    self.go_to(spot)
+                else:
+                    self.wait_ticks(5)             # all dead: they come back
+                continue
+            died_at = self._fight_one(min(free, key=lambda n: n["distance"]), eat_at, leave_at)
+            if died_at is None:
+                skip[min(free, key=lambda n: n["distance"])["index"]] = now + 60
+                continue
+            done += 1
+            if loot:
+                self.loot(loot, at=died_at)
+            if bury:
+                self.loot(re.compile("bones$", re.I), at=died_at)
+                for bones in self.inv_items(re.compile("bones$", re.I)):
+                    self.item_option(bones, "Bury")
+                    self.wait_ticks(2)
+        return done
+
+    def _fight_one(self, npc, eat_at, leave_at):
+        """Fight one monster until it dies: the tile it died on, or None (couldn't reach it, it got away, or no food)."""
+        self.new_messages()
+        self.attack(npc)
+        last, idle, clicks, end = (npc["x"], npc["z"]), 0, 1, time.time() + 120
+        while time.time() < end:
+            self.wait_ticks(1)
+            if any("can't reach" in m.lower() or "already under attack" in m.lower() for m in self.new_messages()):
+                return None
+            alive = next((n for n in self.state()["npcs"] if n["index"] == npc["index"]), None)
+            if alive is None or (alive.get("hp") or 0) <= 0:
+                # Its drop falls when it's gone, after it has fallen over.
+                self.wait_until(lambda: all(n["index"] != npc["index"] for n in self.state()["npcs"]), timeout=8)
+                return last
+            last = (alive["x"], alive["z"])
+            if self.hp_percent() < eat_at:
+                if self.eat():
+                    self.attack(alive)
+                elif self.hp_percent() < leave_at:
+                    return None
+            idle = idle + 1 if self.doing() == "idle" else 0
+            if idle >= 4:
+                if clicks >= 3:
+                    return None
+                clicks, idle = clicks + 1, 0
+                self.attack(alive)
+        return None
+
+    def loot(self, what=None, radius=3, mine_only=True, at=None):
+        """Pick up things from the ground: names, or a number (anything worth that much), or None for everything. Only
+        what your own kills dropped, unless mine_only=False (what you dropped yourself, or anybody). Returns how many piles
+        it took."""
+        x, z = at or self.position[:2]
+        least = what if isinstance(what, (int, float)) and not isinstance(what, bool) else None
+        match = [_matcher(w) for w in ([what] if isinstance(what, (str, re.Pattern)) else what)] if what and least is None else None
+
+        def piles():
+            return [g for g in self.state()["groundItems"] if max(abs(g["x"] - x), abs(g["z"] - z)) <= radius
+                    and (g.get("mine", True) or not mine_only) and (match is None or any(m(g["name"]) for m in match))
+                    and (least is None or (g.get("value") or 0) * g["count"] >= least) and (g["id"], g["x"], g["z"]) not in skip]
+
+        skip, taken = set(), 0
+        self.wait_until(piles, timeout=2)          # a drop shows a moment after the kill
+        while not self.inv_full() and piles():
+            pile = min(piles(), key=lambda g: g["distance"])
+            before = sum(i["count"] for i in self.inventory())
+            self.take(pile)
+            if self.wait_until(lambda: sum(i["count"] for i in self.inventory()) > before, timeout=6):
+                taken += 1
+            else:
+                skip.add((pile["id"], pile["x"], pile["z"]))
+        return taken
+
+    def set_attack_style(self, style):
+        """The combat tab's style: "accurate", "aggressive", "controlled" or "defensive", the skill it trains ("attack",
+        "strength", "defence"), or the button's number 0-3. A weapon with three styles has no button 2."""
+        button = style if isinstance(style, int) else ATTACK_STYLES.get(style.lower())
+        if button is None:
+            raise ValueError(f"No attack style '{style}': {', '.join(ATTACK_STYLES)} or 0-3")
+        self.click(f"combat_interface:{button}")
+        self.wait_ticks(1)
+
+    def auto_retaliate(self, on=True):
+        """Turn Auto Retaliate on or off."""
+        if self.activity()["autoRetaliate"] != on:
+            self.click("combat_interface:retaliate")
+            self.wait_ticks(1)
+        return self.activity()["autoRetaliate"] == on
+
+    # --- talking -----------------------------------------------------------------------------
+
+    def talk_to(self, npc, answers=(), at=None, option="Talk-to", timeout=120):
+        """Walk to someone, talk and pick the answers, to the end of the chat. Returns the lines that were said.
+
+            bot.talk_to("Cook", ["What's wrong?", "I'm always happy to help a cook in distress."])
+
+        An answer can be a part of the option's text, and each choice takes the first of `answers` that's on it. A choice
+        with none of them stops with a CantDo error that lists the options (the chat stays open)."""
+        answers = [answers] if isinstance(answers, str) else list(answers)
+        if self._in_view((npc,), option) is None or at is not None:
+            self.go_to(self.place(npc, option=option, near=at))
+        lines, end, opened = [], time.time() + timeout, False
+        for _ in range(3):
+            who = self._in_view((npc,), option, 20)
+            if who is None:
+                self.wait_ticks(3)
+                continue
+            self.new_messages()
+            self._click(who, option)
+            if self.wait_until(self.dialog, timeout=12):
+                opened = True
+                break
+        if not opened:
+            raise CantDo(f"{npc} doesn't answer{self._said()}" if who else f"{npc} isn't here")
+        quiet = 0
+        while time.time() < end and quiet < 3:
+            dialog = self.dialog()
+            if not dialog:
+                quiet += 1
+                self.wait_ticks(1)
+                continue
+            quiet = 0
+            if dialog.get("interface") in ("count", "obj", "string", "name"):
+                return lines                       # it asks for something typed: the script's own business
+            options = [o for o in dialog.get("options") or [] if o]
+            if options:
+                pick = next((i for a in answers for i, o in enumerate(dialog["options"]) if o and o.lower() == a.lower()), None)
+                if pick is None:
+                    pick = next((i for a in answers for i, o in enumerate(dialog["options"]) if o and a.lower() in o.lower()), None)
+                if pick is None:
+                    raise CantDo(f"{npc} asks for a choice and none of your answers is there. The options: {' | '.join(options)}")
+                self.choose(pick + 1)
+            else:
+                text = " ".join(dialog.get("texts") or [])
+                if text and (not lines or lines[-1] != text):
+                    lines.append(text)
+                self.continue_dialog()
+            self.wait_ticks(1)
+        return lines
+
+    # --- numbers -----------------------------------------------------------------------------
+
+    def xp_to_level(self, skill, level=None):
+        """The xp still needed for `level` (without it, the next one). 0 when it's there."""
+        level = level or min(99, self.level(skill) + 1)
+        return max(0, xp_at(level) - self.xp(skill))
 
     # --- waiting -----------------------------------------------------------------------------
 
