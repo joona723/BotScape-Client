@@ -4855,9 +4855,15 @@ def admin_page(html):
         .replace(b"\n<script>", b'\n<script src="/admin_ai.js"></script>\n<script>', 1)
 
 
-# admin_ai.py first (the others use its names), then each admin_*.py.
+# admin_ai.py first (the others use its names), then each admin_*.py. A file that replaces one of the hub's functions
+# says so in its REPLACES (admin_page); any other is a name clash and is printed: an admin item_icon(item_id) replaced the
+# hub's item_icon(item, n) and the admin window's item pictures failed (2026-12-24).
 for _admin in sorted(ADMIN_DIR.glob("admin_*.py"), key=lambda f: (f.name != "admin_ai.py", f.name)):
+    _before = {k: v for k, v in globals().items() if callable(v)}
+    globals().pop("REPLACES", None)
     exec(compile(_admin.read_text(encoding="utf-8"), str(_admin), "exec"), globals())
+    for _name in sorted(k for k, v in _before.items() if globals().get(k) is not v and k not in globals().get("REPLACES", ())):
+        print(f"{_admin.name} replaces the hub's {_name}(): give it another name (or list it in REPLACES)", file=sys.stderr)
 
 
 if __name__ == "__main__":
