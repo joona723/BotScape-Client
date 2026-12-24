@@ -4577,6 +4577,11 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - offline, or the page closed the stream
                 pass
             return None
+        if url.path == "/api/hats":   # the Christmas hats on profile pictures, from the website
+            try:
+                return self.send(200, website("GET", "api/hats", timeout=10))
+            except Exception:  # noqa: BLE001 - offline: no hats
+                return self.send(200, {"on": False, "hats": {}})
         if url.path == "/api/forum":
             # User-requested (2026-11-09): the website's Forum in the hub too, read and written through the website
             # with this hub's zazuosu sign-in (it checks the limits and who may pin or delete).
