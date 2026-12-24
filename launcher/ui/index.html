@@ -6823,6 +6823,9 @@ $("signinCancel").onclick = () => { $("signin").classList.remove("show"); websit
 // Create account asks for the password twice: the first click shows the second box, then both must match.
 function signinConfirmShown(on) {
   $("signinPass2Label").hidden = $("signinPass2").hidden = !on;
+  // A new name is the character's name: 12 characters at most (user-asked 2026-12-24). Logging in keeps older, longer names.
+  if (on) $("signinName").maxLength = 12; else $("signinName").removeAttribute("maxlength");
+  $("signinName").placeholder = on ? "Up to 12 characters" : "";
   if (!on) $("signinPass2").value = "";
   $("signinRegister").textContent = on ? "Create my account" : "Create account";
 }
@@ -6831,6 +6834,11 @@ async function zazuosuSignIn(register) {
   if (register && $("signinPass2").hidden) {
     signinConfirmShown(true);
     $(($("signinName").value.trim() && $("signinPass").value) ? "signinPass2" : $("signinName").value.trim() ? "signinPass" : "signinName").focus();
+    return;
+  }
+  if (register && $("signinName").value.trim().length > 12) {
+    $("signinError").textContent = "A username can be 12 characters at most: it is your character's name in the game.";
+    $("signinName").focus();
     return;
   }
   if (register && $("signinPass2").value !== $("signinPass").value) {

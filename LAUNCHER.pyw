@@ -695,6 +695,8 @@ def zazuosu_login(body):
     password = str(body.get("password", ""))
     if not username or not password:
         return "Enter your zazuosu username and password."
+    if body.get("register") and len(username) > 12:   # the character's name in the game (user-asked 2026-12-24)
+        return "A username can be 12 characters at most: it is your character's name in the game."
     route = "/register" if body.get("register") else "/login"
     req = urllib.request.Request(ZAZUOSU_WEB + route, method="POST",
                                  data=json.dumps({"username": username, "password": password}).encode(),
