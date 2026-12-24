@@ -956,7 +956,13 @@
   .acc-box button.main { background: var(--gold, #e0a83a); border-color: var(--gold, #e0a83a); color: #1a1205; font-weight: 700; }
   .acc-box button:disabled { opacity: .55; cursor: default; }
   .acc-box .acc-x { float: right; padding: 4px 10px; }
-  .acc-ok { color: var(--green, #7fd18b); } .acc-warn { color: var(--gold, #e0a83a); }
+  .acc-linked { display: flex; align-items: center; gap: 12px; margin: 6px 0 12px; padding: 12px 14px; border-radius: 11px;
+    border: 1px solid var(--green, #7fd18b); background: color-mix(in srgb, var(--green, #7fd18b) 12%, transparent); }
+  .acc-linked i { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--green, #7fd18b);
+    color: #10151a; font: 800 19px/1 system-ui, sans-serif; }
+  .acc-linked b { display: block; color: var(--green, #7fd18b); font-size: 15px; } .acc-linked span { font-size: 13px; word-break: break-all; }
+  .acc-linked.fresh i { animation: accPop .45s ease-out; } @keyframes accPop { 0% { transform: scale(0); } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+  .acc-warn { color: var(--gold, #e0a83a); }
   .acc-msg { min-height: 18px; margin-top: 8px; font-size: 13px; } .acc-msg.bad { color: #f0938d; } .acc-msg.good { color: var(--green, #7fd18b); }
   .setup { position: fixed; inset: 0; z-index: 50; display: none; place-items: center;
     background: linear-gradient(90deg, #0f1115ee 0%, #0f111599 45%, #0f111522 100%),
@@ -6847,7 +6853,26 @@ async function accountSettings() {
   back.innerHTML = `<div class="acc-box" role="dialog" aria-label="Account Settings"></div>`;
   const box = back.firstChild, el = id => box.querySelector("#" + id);
   const onKey = e => { if (e.key === "Escape") close(); };
-  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+  // The confirm link opens in another tab (or on a phone): while one is waited for, look every 4 s and on coming back here,
+  // so the green mark shows by itself (user-asked 2026-12-24).
+  let looking = false, fresh = false;
+  async function look() {
+    if (looking || !s.pending || document.hidden) return;
+    looking = true;
+    const r = await accApi("security");
+    looking = false;
+    if (!r.ok || !back.isConnected || (r.email === s.email && r.pending === s.pending)) return;
+    fresh = !!r.email && !r.pending;
+    s = r;
+    const typed = ["accOld", "accNew", "accNew2"].map(id => [id, el(id).value]);   // a password being typed stays
+    draw();
+    for (const [id, v] of typed) el(id).value = v;
+    if (fresh) toast("Your email is linked");
+    fresh = false;
+  }
+  const timer = setInterval(look, 4000);
+  window.addEventListener("focus", look);
+  const close = () => { back.remove(); clearInterval(timer); window.removeEventListener("focus", look); document.removeEventListener("keydown", onKey); };
   // Only a press that starts outside closes it: selecting text in a box and letting go outside doesn't.
   back.onpointerdown = e => { if (e.target === back) close(); };
   const say = (id, text, good) => { el(id).textContent = text; el(id).className = "acc-msg " + (good ? "good" : "bad"); };
@@ -6859,10 +6884,11 @@ async function accountSettings() {
     s = r; draw(); say(msg, done(r), true);
   }
   function draw() {
-    const state = s.email ? `<span class="acc-ok">✓ ${esc(s.email)}</span> is linked. A reset link goes there if you forget your password.`
+    const linked = s.email ? `<div class="acc-linked${fresh ? " fresh" : ""}"><i aria-hidden="true">✓</i><div><b>Email linked</b><span>${esc(s.email)}</span></div></div>` : "";
+    const state = s.email ? `If you forget your password, the reset link is sent there.`
       : `<span class="acc-warn">No email linked.</span> Link one, so you can get back in if you forget your password.`;
     box.innerHTML = `<button class="acc-x" aria-label="Close">✕</button><h3>Account Settings</h3><p>${esc(s.username)} · zazuosu.com account</p>
-      <h4>Email</h4><p>${state}${s.pending ? `<br>Waiting for <b>${esc(s.pending)}</b>: open the link we sent there (look in spam too).` : ""}</p>
+      <h4>Email</h4>${linked}<p>${state}${s.pending ? `<br>Waiting for <b>${esc(s.pending)}</b>: open the link we sent there (look in spam too). This page changes by itself when it's confirmed.` : ""}</p>
       ${s.mail ? `<input id="accMail" type="email" placeholder="${s.email ? "New email" : "Your email"}" autocomplete="email" maxlength="200">
         <input id="accMailPass" type="password" placeholder="Your password" autocomplete="current-password">
         <button class="main" id="accMailGo">${s.email ? "Change email" : "Link email"}</button>` : `<p>Linking an email isn't ready yet. Try again later.</p>`}
