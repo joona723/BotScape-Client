@@ -109,6 +109,23 @@
   .forum-poll[class*="ps-"] { border-color: var(--pa); }
   .forum-poll[class*="ps-"] .forum-poll-opt .bar { background: var(--pb); }
   .forum-poll[class*="ps-"] .forum-poll-opt.mine { border-color: var(--pa); }
+  /* Thread looks (2026-12-24): the list's card and the first post in the theme an admin picked. */
+  .forum-row[class*="th-"], .forum-post.op[class*="th-"] { border-color: var(--ta); position: relative;
+    background: linear-gradient(105deg, var(--tb), var(--tc, transparent) 45%, var(--card, #1d222a) 80%); }
+  .forum-row[class*="th-"] .t .tt, .forum-post.op[class*="th-"] h3 { color: var(--tt, var(--text)); }
+  .forum-theme-ic { font-size: 16px; line-height: 1; filter: drop-shadow(0 0 6px var(--tb)); }
+  .th-christmas { --ta: #c94a4a; --tb: rgba(200,40,40,.26); --tc: rgba(30,140,70,.16); --tt: #ffe9e3; }
+  .forum-row.th-christmas::after, .forum-post.op.th-christmas::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+    border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; pointer-events: none;
+    background: repeating-linear-gradient(-45deg, #e5484d 0 10px, #fff 10px 20px, #2f9e59 20px 30px, #fff 30px 40px); opacity: .9; }
+  .th-gold { --ta: #e0a83a; --tb: rgba(224,168,58,.24); --tt: #ffe7b5; }
+  .th-fire { --ta: #ff7a3d; --tb: rgba(255,90,40,.26); --tt: #ffe1d0; }
+  .th-ice { --ta: #6cc8ff; --tb: rgba(80,180,255,.22); --tt: #e3f4ff; }
+  .th-royal { --ta: #b98cff; --tb: rgba(150,100,255,.24); --tt: #efe4ff; }
+  .th-emerald { --ta: #4cd38a; --tb: rgba(60,200,120,.22); --tt: #ddf8e9; }
+  .forum-th-pick button.th-christmas { background: linear-gradient(100deg, rgba(200,40,40,.3), rgba(30,140,70,.25)); }
+  .forum-th-pick button[class*="th-"] { background: linear-gradient(100deg, var(--tb), transparent 80%); }
+  .forum-th-pick button.on { border-color: var(--ta, var(--gold)); box-shadow: 0 0 0 2px var(--tb, rgba(224,168,58,.25)); }
   .forum-ps { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .forum-ps .hint { color: var(--muted); font-size: 12.5px; }
   .forum-ps-pick { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -461,6 +478,61 @@
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   /* Five groups on top, the open group's tabs under them (user-asked 2026-12-12: the labels no longer wrap). */
   .groups { display: flex; gap: 4px; padding: 10px 20px 0; border-bottom: 1px solid var(--border); background: var(--page); }
+  /* Live cursors (2026-12-24): the others on this page, with their picture, name and holiday hat. */
+  .lc-layer { position: fixed; inset: 0; pointer-events: none; z-index: 45; overflow: hidden; }
+  .lc { position: absolute; left: -14px; top: -14px; transition: opacity .3s; will-change: transform; }
+  .lc > .lc-av { width: 28px; height: 28px; font-size: 13px; border: 2px solid rgba(255,255,255,.9); box-shadow: 0 3px 10px rgba(0,0,0,.55); }
+  .lc > .lc-av .lc-hat { left: -7px; top: -15px; width: 28px; height: 23px; }
+  .lc-hats { position: absolute; right: -9px; top: -6px; min-width: 15px; padding: 0 4px; border-radius: 8px; background: #d62f2f; color: #fff;
+    border: 1.5px solid #fff; font: 700 10px/13px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .lc-crown { width: 13px !important; height: 13px !important; margin-right: 4px; vertical-align: -2px; image-rendering: pixelated; }
+  .lc { display: flex; align-items: center; gap: 6px; }
+  .lc-name { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; background: rgba(15,17,21,.85);
+    border: 1px solid rgba(255,255,255,.12); color: #fff; font: 600 11px/16px system-ui, sans-serif; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .lc-arrow { width: 16px; height: 20px; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+  .lc-tag { position: absolute; left: 14px; top: 16px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 2px;
+    border-radius: 999px; background: rgba(15,17,21,.88); border: 1px solid rgba(255,255,255,.12); white-space: nowrap;
+    font-size: 11.5px; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+  .lc-tag b { font-weight: 600; }
+  .lc-av { position: relative; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    font-size: 10px; font-weight: 700; color: #fff; }
+  .lc-av img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+  .lc-hat { position: absolute; left: -5px; top: -11px; width: 22px; height: 18px; transform: rotate(-18deg); filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+  .lc-toggle { position: relative; align-self: center; width: 30px; height: 26px; margin-right: 6px; border-radius: 8px; border: 1px solid var(--border);
+    background: transparent; color: var(--muted); font-size: 13px; line-height: 1; cursor: pointer; opacity: .7; }
+  .lc-toggle.on { opacity: 1; }
+  .lc-toggle:hover { opacity: 1; color: var(--text); }
+  .lc-count { position: absolute; top: -6px; right: -6px; min-width: 15px; padding: 0 4px; border-radius: 8px; background: var(--green, #3fb96b);
+    color: #06120a; font-size: 10px; font-weight: 700; line-height: 15px; }
+  .lc-count[hidden], .lc-menu[hidden] { display: none; }
+  .lc-menu { position: fixed; z-index: 60; width: 230px; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border);
+    box-shadow: 0 14px 34px rgba(0,0,0,.5); display: grid; gap: 8px; font-size: 13px; }
+  .lc-menu label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .lc-who { display: flex; flex-wrap: wrap; gap: 4px 8px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+  .lc-who b { width: 100%; color: var(--text); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+  @media (hover: none) { .lc-layer { display: none; } }
+  /* Winter look (2026-12-24): the snow and the frosty colours while body.winter (the ❄ button by the tabs). */
+  .snowfall { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; display: none; }
+  body.winter .snowfall { display: block; }
+  .snow-toggle { margin-left: auto; align-self: center; width: 30px; height: 26px; border-radius: 8px; border: 1px solid var(--border);
+    background: transparent; color: var(--muted); font-size: 14px; line-height: 1; cursor: pointer; opacity: .7; }
+  .snow-toggle:hover { opacity: 1; color: var(--text); }
+  .snow-toggle.on { color: #9fd8ff; border-color: rgba(159,216,255,.4); opacity: 1; }
+  /* The frosty blue colours (the preview's, user-picked 2026-12-24): navy instead of grey while it's winter, an icy glow on
+     the active tab and an ice-blue level bar. The website takes these too. */
+  body.winter { --page: #0b111c; --panel: #0f1726; --card: #152033; --card-hover: #1a2740; --border: #243552;
+    --text: #e9eef7; --muted: #8fa0b8; --faint: #5f7190; }
+  body.winter .grp.active { border-bottom-color: #9fd8ff; text-shadow: 0 0 12px rgba(159,216,255,.45); }
+  body.winter .tab.active { background: rgba(159,216,255,.10); border-color: rgba(159,216,255,.35); }
+  body.winter .gl-bar > div { background: linear-gradient(90deg, #4f8fc0, #9fd8ff 60%, #ffffff); box-shadow: 0 0 10px rgba(159,216,255,.5); }
+  /* small drifts on the cards */
+  body.winter .clone-card, body.winter .char, body.winter .forum-row, body.winter .forum-post.op { position: relative; }
+  body.winter .clone-card::before, body.winter .char::before, body.winter .forum-row::before, body.winter .forum-post.op::before {
+    content: ""; position: absolute; left: 4px; right: 4px; top: -9px; height: 14px; pointer-events: none; z-index: 3;
+    background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20400%2018%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23ffffff%22/%3E%3Cstop%20offset%3D%22.7%22%20stop-color%3D%22%23eef8ff%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23c9e4f7%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20fill%3D%22url(%23g)%22%20d%3D%22M0%2018%20L0%2011%20C12%206%2022%205%2034%208%20C46%2011%2054%204%2070%204%20C86%204%2092%209%20108%209%20C124%209%20132%202%20152%203%20C170%204%20176%2010%20194%2010%20C212%2010%20220%205%20238%205%20C256%205%20262%2011%20282%2010%20C300%209%20308%203%20326%204%20C344%205%20352%2010%20368%209%20C382%208%20392%206%20400%209%20L400%2018%20Z%22/%3E%3C/svg%3E")
+      center bottom / 100% 100% no-repeat;
+    filter: drop-shadow(0 2px 1.5px rgba(80,140,200,.35)) drop-shadow(0 1px 0 rgba(0,0,0,.25)); }
+  @media (prefers-reduced-motion: reduce) { .snowfall { display: none !important; } }
   .grp { padding: 9px 16px 11px; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 600; white-space: nowrap; }
   .grp:hover { color: var(--text); }
   .grp.active { color: var(--text); border-bottom-color: var(--gold); }
@@ -2476,6 +2548,34 @@ function forumHitsHtml() {
       ${forumAv(h.user, h.author)}<div class="main"><div class="t"><span class="tt">${forumMark(h.title, q)}</span></div>
       <div class="p">${forumMark(h.snip, q)}</div><div class="m">${where(h)} · ${forumTime(h.at)}</div></div></div>`).join("");
 }
+// Thread looks (user-asked 2026-12-24: "colored posts like christmas themed thread"): an admin picks one when writing or
+// editing a thread; the list's card and the first post take its colours. "" is the plain look.
+const FORUM_THEMES = { christmas: ["Christmas", "🎄"], gold: ["Gold", "⭐"], fire: ["Fire", "🔥"], ice: ["Ice", "❄️"],
+  royal: ["Royal", "👑"], emerald: ["Emerald", "🍀"] };
+function forumTheme(t) { return FORUM_THEMES[t] ? t : ""; }
+function forumThemeBadge(t) { const k = forumTheme(t); return k ? `<span class="forum-theme-ic" title="${FORUM_THEMES[k][0]}">${FORUM_THEMES[k][1]}</span>` : ""; }
+function forumThemePick(id, cur) {
+  cur = forumTheme(cur);
+  return `<div class="forum-ps"><span class="hint">Thread look:</span><span class="forum-ps-pick forum-th-pick" data-for="${id}">` +
+    [["", ["Plain", "▫️"]], ...Object.entries(FORUM_THEMES)].map(([k, [n, ic]]) =>
+      `<button type="button" data-th="${k}" class="${k ? "th-" + k : ""} ${k === cur ? "on" : ""}" onclick="forumThemeSet('${id}', '${k}')">${ic} ${n}</button>`).join("") +
+    `</span><input type="hidden" id="${id}" value="${cur}"></div>`;
+}
+function forumThemeSet(id, k) {
+  const box = $(id); if (box) box.value = k;
+  document.querySelectorAll(`#forum .forum-th-pick[data-for="${id}"] button`).forEach(b => b.classList.toggle("on", b.dataset.th === k));
+  forumThemePreview();
+}
+// The new thread's card as the list will show it, in the look picked.
+function forumThemePreview() {
+  const box = $("forumThemePreview"); if (!box || !$("forumTheme")) return;
+  const k = forumTheme($("forumTheme").value), me = forum.me || {};
+  const title = ($("forumTitle") && $("forumTitle").value.trim()) || "Your thread's title";
+  const body = (($("forumBody") && $("forumBody").value) || "The first lines of your post show here.").replace(/\s+/g, " ").trim().slice(0, 160);
+  box.innerHTML = `<div class="hint" style="margin-bottom:6px">Preview in the thread list:</div>
+    <div class="forum-row ${k ? "th-" + k : ""}">${forumAv(me.user, me.name || "you")}<div class="main"><div class="t">${forumThemeBadge(k)}<span class="tt">${esc(title)}</span></div>
+    <div class="p">${esc(body)}</div><div class="m"><b>${esc(me.name || "you")}</b> · just now</div></div><div class="side"><div class="count"><b>0</b>replies</div></div></div>`;
+}
 // Poll banners (user-asked 2026-12-24: "a nice graphic that I can choose if I have active poll ... when I create the poll
 // I can preview how it looks ... so I can more easily catch peoples eye"): the admin picks a style when writing the poll;
 // an open poll's thread then shows its banner in the list and over the poll.
@@ -2531,6 +2631,7 @@ function renderForum() {
       <b>New thread</b>
       <input id="forumTitle" maxlength="100" placeholder="Title">
       <textarea id="forumBody" maxlength="4000" placeholder="What do you want to talk about? A blank line starts a new paragraph. Type @ to mention someone."></textarea>
+      ${me && me.admin ? forumThemePick("forumTheme", "") + `<div id="forumThemePreview" class="forum-poll-preview"></div>` : ""}
       ${me && me.admin ? `<textarea id="forumPoll" class="forum-poll-in" maxlength="900" placeholder="Poll (optional): one answer per line, 2 to 10 answers. Leave empty for no poll."></textarea>
       <div class="forum-ps"><span class="hint">Poll banner:</span><span class="forum-ps-pick">${Object.entries(FORUM_POLL_STYLES).map(([k, [n, ic]]) =>
         `<button type="button" data-ps="${k}" class="ps-${k} ${k === (forum.pollStyle || "gold") ? "on" : ""}" onclick="forumPollPick('${k}')">${ic} ${n}</button>`).join("")}</span></div>
@@ -2541,10 +2642,10 @@ function renderForum() {
   const read = forumRead();
   const row = t => {
     const unread = forumUnreadThread(t, read), n = Number(t.replies), ping = (forum.pings || {})[t.id];
-    return `<div class="forum-row ${t.pinned ? "pinned" : ""} ${unread ? "unread" : ""} ${ping ? "pinged" : ""}" onclick="forumOpen(${Number(t.id)})"
+    return `<div class="forum-row ${t.pinned ? "pinned" : ""} ${unread ? "unread" : ""} ${ping ? "pinged" : ""} ${forumTheme(t.theme) ? "th-" + forumTheme(t.theme) : ""}" onclick="forumOpen(${Number(t.id)})"
       onmouseenter="forumPrefetch(${Number(t.id)})">
       ${forumAv(t.user, t.author)}
-      <div class="main"><div class="t">${ping ? `<span class="forum-ping" title="${ping.n} notification${ping.n === 1 ? "" : "s"}: open the thread to read ${ping.n === 1 ? "it" : "them"}">🔔 ${ping.mention ? (ping.n > 1 ? `${ping.n} · mentioned you` : "Mentioned you") : `${ping.n} ${ping.n === 1 ? "reply" : "replies"} to you`}</span>` : unread ? `<span class="forum-dot" title="New replies"></span>` : ""}${t.pinned ? `<span class="forum-pin">📌 Pinned</span>` : ""}${forumMine(t) ? `<span class="forum-yours">Your thread</span>` : ""}<span class="tt">${esc(t.title)}</span></div>
+      <div class="main"><div class="t">${ping ? `<span class="forum-ping" title="${ping.n} notification${ping.n === 1 ? "" : "s"}: open the thread to read ${ping.n === 1 ? "it" : "them"}">🔔 ${ping.mention ? (ping.n > 1 ? `${ping.n} · mentioned you` : "Mentioned you") : `${ping.n} ${ping.n === 1 ? "reply" : "replies"} to you`}</span>` : unread ? `<span class="forum-dot" title="New replies"></span>` : ""}${t.pinned ? `<span class="forum-pin">📌 Pinned</span>` : ""}${forumMine(t) ? `<span class="forum-yours">Your thread</span>` : ""}${forumThemeBadge(t.theme)}<span class="tt">${esc(t.title)}</span></div>
         ${t.preview ? `<div class="p">${esc(t.preview.replace(/\s+/g, " ").trim())}${t.preview.length >= 160 ? "…" : ""}</div>` : ""}
         <div class="m">${forumWho(t)} · ${forumTime(t.at)}${n ? ` · last reply <b>${esc(t.lastBy)}</b> ${forumTime(t.last)}` : ""}</div>
         ${t.poll ? forumPollBanner(t.poll.style, t.poll.votes, t.poll.closed, false) : ""}</div>
@@ -2559,7 +2660,7 @@ function renderForum() {
       ${forumAnyUnread() ? `<button class="btn small" onclick="forumMarkAllRead()" title="Clear the notifications and every New thread">Mark all read</button>` : ""}${forumBell()}${me ? (forum.writing ? "" : `<button class="btn gold small" onclick="forum.writing=true;renderForum()">+ New thread</button>`)
         : `<button class="btn small" onclick="websiteSignIn()">Sign in to post</button>`}</div>${forumNotesPanel()}${form}
     <div class="forum-list">${hitsView ? forumHitsHtml() : rows || `<div class="hint">No threads yet. Start the first one!</div>`}</div>`;
-  if (freshForm) forumPollPreview();
+  if (freshForm) { forumPollPreview(); forumThemePreview(); }
   if (searching) { const box = document.querySelector("#forum .forum-search"); if (box) { box.focus(); try { box.setSelectionRange(caret, caret); } catch (e) { /* type=search */ } } }
 }
 function renderForumThread() {
@@ -2570,7 +2671,7 @@ function renderForumThread() {
     `<button onclick="forumDelete(${Number(t.id)}, ${reply ? Number(p.id) : 0})">Delete</button>` : "");
   const loaded = t.body != null;
   const opMe = loaded && !forumMine(t) && (forumMentionsMe(t.body, t.admin, t.at) || forumMentionsMe(t.title, t.admin, t.at) || !!t.pinged);
-  const op = `<article class="forum-post op ${opMe ? "mentions-me" : ""}" id="fp-op">${forumAv(t.user, t.author)}<div class="main">
+  const op = `<article class="forum-post op ${opMe ? "mentions-me" : ""} ${forumTheme(t.theme) ? "th-" + forumTheme(t.theme) : ""}" id="fp-op">${forumAv(t.user, t.author)}<div class="main">
       <h3>${t.pinned ? `<span class="forum-pin">📌 Pinned</span>` : ""}${esc(t.title)}</h3>
       <div class="m">${forumWho(t)}<span class="forum-op" title="Started this thread">OP</span> · ${forumTime(t.at)}${t.edited ? " · edited" : ""}
         <span class="forum-tools">${admin ? `<button onclick="forumPin(${Number(t.id)}, ${t.pinned ? "false" : "true"})">${t.pinned ? "Unpin" : "Pin to top"}</button>` : ""}${tools(t, false)}</span></div>
@@ -2717,9 +2818,11 @@ document.addEventListener("input", e => {
   if (!e.target.closest || !e.target.closest("#forum") || e.target.tagName !== "TEXTAREA") return;
   forumGrow(e.target);
   if (e.target.id === "forumPoll") forumPollPreview();
+  if (e.target.id === "forumBody") forumThemePreview();
   forumAcShow(e.target);
 });
 document.addEventListener("click", e => { if (!e.target.closest || !e.target.closest(".forum-ac")) forumAcHide(); });
+document.addEventListener("input", e => { if (e.target.id === "forumTitle") forumThemePreview(); });
 document.addEventListener("keydown", e => {
   const ac = $("forumAc"), ta = e.target;
   if (!ac || ta.id !== ac.dataset.for) return;
@@ -2733,7 +2836,7 @@ document.addEventListener("keydown", e => {
   } else if (e.key === "Escape") forumAcHide();
 });
 function forumEditForm(p, isThread) {
-  return `<div class="forum-form" style="margin:8px 0 0">${isThread ? `<input id="forumEditTitle" maxlength="100" value="${esc(p.title)}">` : ""}
+  return `<div class="forum-form" style="margin:8px 0 0">${isThread ? `<input id="forumEditTitle" maxlength="100" value="${esc(p.title)}">${forum.me && forum.me.admin ? forumThemePick("forumEditTheme", p.theme) : ""}` : ""}
     <textarea id="forumEditBody" maxlength="${isThread ? 4000 : 2000}">${esc(p.body)}</textarea>
     <div class="row"><span class="hint">Plain text. Type @ to mention someone.</span><button class="btn small" onclick="forum.editing=null;renderForum()">Cancel</button>
       <button class="btn gold small" onclick="forumEditSave(${Number(forum.thread.id)}, ${isThread ? 0 : Number(p.id)})">Save</button></div></div>`;
@@ -2741,7 +2844,7 @@ function forumEditForm(p, isThread) {
 function forumEditStart(reply) { forum.editing = reply; renderForum(); }
 function forumEditSave(thread, reply) {
   const body = { action: "edit", thread, body: $("forumEditBody").value };
-  if (reply) body.reply = reply; else body.title = $("forumEditTitle").value;
+  if (reply) body.reply = reply; else { body.title = $("forumEditTitle").value; if ($("forumEditTheme")) body.theme = $("forumEditTheme").value; }
   forumDo(body, () => { forum.editing = null; });
 }
 function forumPrefetch(id) {
@@ -2759,7 +2862,7 @@ async function forumDo(body, then) {
 }
 function forumNewThread() {
   const poll = $("forumPoll") ? $("forumPoll").value.split("\n").map(x => x.trim()).filter(Boolean) : [];
-  forumDo({ action: "thread", title: $("forumTitle").value, body: $("forumBody").value, ...(poll.length ? { poll, pollStyle: forum.pollStyle || "gold" } : {}) }, r => {
+  forumDo({ action: "thread", title: $("forumTitle").value, body: $("forumBody").value, ...($("forumTheme") ? { theme: $("forumTheme").value } : {}), ...(poll.length ? { poll, pollStyle: forum.pollStyle || "gold" } : {}) }, r => {
     forum.writing = false;
     if (r && r.thread) { forum.open = r.thread; forum.prevRead = null; }
   });
@@ -6962,6 +7065,248 @@ document.addEventListener("click", e => {
     { label: "Log out", run: () => post("logout") },
   ], r.right - 200, r.bottom + 6);
 });
+</script>
+<script>
+// Winter look (user-asked 2026-12-24, picked from the preview): falling snow at three depths with a breeze that follows the
+// mouse, small drifts on the cards and the frosty blue colours (navy instead of grey, an icy active tab and level bar);
+// the icons and layout stay. On by itself from 1 December to 6 January; the ❄ button by the tabs turns it off or on (kept in
+// this browser). Nothing falls for someone whose system asks for reduced motion. The same block on the website.
+(function winterSnow() {
+  const KEY = "winterSnow", reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const d = new Date(), season = d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) { /* private window: the season decides */ }
+  let on = saved === null ? season && !reduce : saved === "1";
+  const groups = document.getElementById("groups"), tabs = document.getElementById("tabs");
+  if (!groups || !tabs) return;
+  const btn = document.createElement("button");
+  btn.className = "snow-toggle"; btn.type = "button";
+  groups.appendChild(btn);
+  const cv = document.createElement("canvas");
+  cv.className = "snowfall"; cv.setAttribute("aria-hidden", "true");
+  document.body.appendChild(cv);
+  const cx = cv.getContext("2d");
+  let W = 0, H = 0, flakes = [], wind = 0, windTarget = 0, running = false;
+  const sprite = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 32;
+    const g = c.getContext("2d"), grd = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grd.addColorStop(0, "rgba(255,255,255,1)"); grd.addColorStop(0.45, "rgba(235,246,255,.8)"); grd.addColorStop(1, "rgba(220,240,255,0)");
+    g.fillStyle = grd; g.fillRect(0, 0, 32, 32); return c;
+  })();
+  function flake(top) {
+    const z = Math.random(), depth = z < 0.55 ? 0 : z < 0.88 ? 1 : 2;
+    return { x: Math.random() * W, y: top ? -10 - Math.random() * H * 0.2 : Math.random() * H, depth,
+      r: [0.8, 1.6, 3.2][depth] * (0.7 + Math.random() * 0.6), vy: [0.35, 0.7, 1.25][depth] * (0.75 + Math.random() * 0.5),
+      sway: Math.random() * Math.PI * 2, swaySpeed: 0.006 + Math.random() * 0.014, swayAmp: [0.25, 0.5, 0.9][depth],
+      a: [0.45, 0.75, 0.9][depth] * (0.7 + Math.random() * 0.3), soft: depth === 2 && Math.random() < 0.5 };
+  }
+  function resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const want = Math.round(W * H / 9000);
+    while (flakes.length < want) flakes.push(flake(false));
+    flakes.length = Math.min(flakes.length, want);
+  }
+  function frame() {
+    if (!on || reduce) { running = false; cx.clearRect(0, 0, W, H); return; }
+    if (document.hidden) { running = false; return; }   // a hidden tab costs nothing
+    cx.clearRect(0, 0, W, H);
+    wind += (windTarget - wind) * 0.02;
+    for (const f of flakes) {
+      f.sway += f.swaySpeed; f.y += f.vy;
+      f.x += Math.sin(f.sway) * f.swayAmp + wind * (0.4 + f.depth * 0.5);
+      if (f.y > H + 10) Object.assign(f, flake(true));
+      if (f.x > W + 10) f.x = -10; else if (f.x < -10) f.x = W + 10;
+      cx.globalAlpha = f.a;
+      if (f.soft) { const s = f.r * 6; cx.drawImage(sprite, f.x - s / 2, f.y - s / 2, s, s); }
+      else { cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, Math.PI * 2); cx.fillStyle = "#f4faff"; cx.fill(); }
+    }
+    cx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+  function start() { if (!running && on && !reduce && !document.hidden) { running = true; requestAnimationFrame(frame); } }
+  function apply() {
+    document.body.classList.toggle("winter", on);
+    btn.textContent = "❄";
+    btn.classList.toggle("on", on);
+    btn.title = on ? "Snow on: click to turn it off" : "Snow off: click to turn it on";
+    start();
+  }
+  btn.onclick = () => { on = !on; try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) { /* this visit only */ } apply(); };
+  window.addEventListener("resize", resize);
+  window.addEventListener("mousemove", e => { windTarget = (e.clientX / Math.max(1, W) - 0.5) * 2.2; });
+  document.addEventListener("visibilitychange", start);
+  resize(); apply();
+})();
+</script>
+<script>
+// Live cursors (user-asked 2026-12-24: "we can see the players cursors ... when they are navigating the hub u see them if u
+// are on same page and in map they show in where ever they are scrolled"; on by default, everyone, every page). Each page
+// sends its cursor (only while the mouse moves, at most ~8 a second) with its page key: a forum thread is its own page.
+// On a normal page the place is in the page's content (x a share of its width, y pixels down it), so it lands on the same
+// spot for a viewer scrolled or sized differently; on the live map it's a game tile (the map frame says it, and draws the
+// others). Each cursor shows the player's picture and name, and the holiday hat they won. The 👆 button by the tabs: "Show
+// my cursor" and "Show others' cursors" (kept in this browser). Phones send none (no mouse). The same block on the website.
+(function liveCursors() {
+  const hub = /^(127\.0\.0\.1|localhost)(:|$)/.test(location.host);
+  const opt = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch (e) { return d; } };
+  const setOpt = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) { /* this visit only */ } };
+  let share = opt("cursorsShare", true), see = opt("cursorsSee", true);
+  const tok = () => (typeof token === "function" ? token() : "");
+  const base = hub ? "/api/" : "api/";
+  const groups = document.getElementById("groups");
+  if (!groups || !window.EventSource) return;
+  function lcCrown() {   // admins: OSRS's own admin crown before the name (the forum's ADMIN_CROWN)
+  return (typeof ADMIN_CROWN === "string" ? ADMIN_CROWN : "♛").replace("<img ", '<img class="lc-crown" ');
+}
+function lcHat(h) {   // the holiday hat a player won, drawn over their picture
+  const c = { santa_hat: ["#d62f2f", "#fff"], black_santa_hat: ["#1d1d1d", "#fff"], inverted_santa_hat: ["#f4f4f4", "#d62f2f"] }[h];
+  return c ? `<svg class="lc-hat" viewBox="0 0 24 20" aria-hidden="true"><path d="M3 15 C6 6 12 1 20 3 L17 12 Z" fill="${c[0]}"/>` +
+    `<rect x="1" y="13" width="18" height="5.5" rx="2.7" fill="${c[1]}"/><circle cx="20.5" cy="3.2" r="2.6" fill="${c[1]}"/></svg>` : "";
+}
+  const esc2 = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const col = n => (typeof colorFor === "function" ? colorFor(String(n).toLowerCase()) : "#5fb3f0");
+  // The button and its menu.
+  const btn = document.createElement("button");
+  btn.className = "lc-toggle"; btn.type = "button"; btn.title = "Live cursors";
+  btn.innerHTML = `👆<span class="lc-count" hidden></span>`;
+  const menu = document.createElement("div");
+  menu.className = "lc-menu"; menu.hidden = true;
+  menu.innerHTML = `<label><input type="checkbox" data-o="share"> Show my cursor</label><label><input type="checkbox" data-o="see"> Show others' cursors</label><div class="lc-who"></div>`;
+  const snow = groups.querySelector(".snow-toggle");
+  groups.insertBefore(btn, snow || null);
+  if (!snow) btn.style.marginLeft = "auto";
+  document.body.appendChild(menu);
+  const syncMenu = () => { menu.querySelector('[data-o="share"]').checked = share; menu.querySelector('[data-o="see"]').checked = see; btn.classList.toggle("on", share || see); };
+  btn.onclick = e => {
+    e.stopPropagation();
+    menu.hidden = !menu.hidden;
+    const r = btn.getBoundingClientRect();
+    menu.style.top = (r.bottom + 6) + "px"; menu.style.left = Math.max(8, r.right - 230) + "px";
+    syncMenu();
+  };
+  document.addEventListener("click", e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) menu.hidden = true; });
+  menu.addEventListener("change", e => {
+    const o = e.target.dataset.o;
+    if (o === "share") { share = e.target.checked; setOpt("cursorsShare", share); if (!share) leave(); }
+    if (o === "see") { see = e.target.checked; setOpt("cursorsSee", see); connect(); }
+    syncMenu();
+  });
+  syncMenu();
+  const layer = document.createElement("div");
+  layer.className = "lc-layer"; layer.setAttribute("aria-hidden", "true");
+  document.body.appendChild(layer);
+
+  // Which page: the view open, a forum thread its own.
+  function pageKey() {
+    let v = (typeof view !== "undefined" && view) || "home";
+    if (v === "forum" && typeof forum !== "undefined" && forum && forum.open !== null && forum.open !== undefined) v = "forum/" + forum.open;
+    return String(v).toLowerCase().replace(/[^a-z0-9_/\-]/g, "") || "home";
+  }
+  const viewEl = () => {
+    const v = (typeof view !== "undefined" && view) || "";
+    return document.getElementById("view-" + v) || document.querySelector(".view.active") || document.scrollingElement;
+  };
+
+  // Sending: only the newest place, at most every 125 ms.
+  let pending = null, sending = false, lastSent = 0, blocked = 0;
+  function queue(body) {
+    if (!share || Date.now() < blocked) return;
+    pending = body;
+    if (!sending) setTimeout(flush, Math.max(0, 125 - (Date.now() - lastSent)));
+    sending = true;
+  }
+  async function flush() {
+    const body = pending; pending = null; sending = false; lastSent = Date.now();
+    if (!body) return;
+    try {
+      const r = await fetch(base + "cursors", { method: "POST", headers: { "Content-Type": "application/json",
+        ...(hub ? {} : (typeof authHeaders === "function" ? authHeaders() : {})) }, body: JSON.stringify(body) });
+      if (r.status === 401) blocked = Date.now() + 60000;   // not signed in: try again in a minute
+    } catch (e) { /* offline */ }
+  }
+  function leave() { pending = null; fetch(base + "cursors", { method: "POST", headers: { "Content-Type": "application/json", ...(hub ? {} : (typeof authHeaders === "function" ? authHeaders() : {})) }, body: JSON.stringify({ page: pageKey(), leave: true }) }).catch(() => {}); }
+  document.addEventListener("mousemove", e => {
+    if (e.pointerType === "touch" || document.hidden) return;
+    const key = pageKey();
+    if (key === "map") return;   // the map frame sends tiles
+    const el = viewEl(); if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+    queue({ page: key, x: (e.clientX - r.left) / Math.max(1, r.width), y: e.clientY - r.top + el.scrollTop });
+  }, { passive: true });
+  window.addEventListener("message", e => {
+    const c = e.data && e.data.bsCursor;
+    if (c && typeof c.x === "number" && pageKey() === "map") queue({ page: "map", tile: [c.x, c.z, c.plane | 0] });
+  });
+
+  // Receiving: one event stream for the page open.
+  let es = null, esPage = null, cursors = [];
+  const shown = new Map();   // account -> {el, x, y}
+  function connect() {
+    const key = pageKey();
+    if (es && esPage === key && see) return;
+    if (es) { es.close(); es = null; }
+    cursors = []; render(true);
+    if (!see || document.hidden) return;
+    if (!hub && !tok()) return;
+    esPage = key;
+    es = new EventSource(base + "cursors/stream?page=" + encodeURIComponent(key) + (hub ? "" : "&t=" + encodeURIComponent(tok())));
+    es.onmessage = ev => { try { cursors = JSON.parse(ev.data) || []; } catch (e) { cursors = []; } count(); };
+    es.onerror = () => { if (es && es.readyState === 2) { es = null; setTimeout(connect, 3000); } };
+  }
+  function count() {
+    const n = cursors.length, c = btn.querySelector(".lc-count");
+    c.hidden = !n; c.textContent = n;
+    btn.title = n ? `Live cursors: ${n} here` : "Live cursors";
+    menu.querySelector(".lc-who").innerHTML = n ? `<b>Here now</b>` + cursors.map(c => `<span>${c.admin ? lcCrown() : ""}${esc2(c.name)}</span>`).join("") : `<span class="muted">Nobody else here now.</span>`;
+  }
+  function face(c) {
+    const key = String(c.user).toLowerCase();
+    return `<span class="lc-av" style="background:${col(c.name)}">${esc2(String(c.name)[0].toUpperCase())}` +
+      `<img src="https://zazuosu.com/avatars/${encodeURIComponent(key)}.jpg" alt="" onerror="this.remove()">${lcHat(c.hat)}${c.hats ? `<span class="lc-hats" title="Holiday hats won">${c.hats}</span>` : ""}</span>`;
+  }
+  function render(clear) {
+    const key = pageKey(), map = key === "map";
+    // The map: its frame draws them at their tiles.
+    const frame = document.getElementById("mapFrame");
+    if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ bsCursors: map && see && !clear ? cursors.filter(c => c.tile).map(c => ({ ...c, face: face(c) + `<span class="lc-name">${c.admin ? lcCrown() : ""}${esc2(c.name)}</span>`, color: col(c.name) })) : [] }, "*");
+    }
+    const live = new Set();
+    if (!map && see && !clear) {
+      const el = viewEl(), r = el ? el.getBoundingClientRect() : null;
+      for (const c of cursors) {
+        if (c.tile || !r) continue;
+        const k = String(c.user).toLowerCase(); live.add(k);
+        let s = shown.get(k);
+        if (!s) {
+          const d = document.createElement("div");
+          d.className = "lc";
+          // Only the player's picture (user-asked 2026-12-24: "no need that cursor only the profile image"), its middle on
+          // the mouse; their name shows on the 👆 list.
+          // The picture (with its hat) and the name beside it, an admin's crown before the name (user-asked 2026-12-24).
+          d.innerHTML = face(c) + `<span class="lc-name">${c.admin ? lcCrown() : ""}${esc2(c.name)}</span>`;
+          layer.appendChild(d);
+          s = { el: d, x: null, y: null };
+          shown.set(k, s);
+        }
+        const tx = r.left + c.x * r.width, ty = r.top + c.y - el.scrollTop;
+        s.x = s.x === null ? tx : s.x + (tx - s.x) * 0.35;
+        s.y = s.y === null ? ty : s.y + (ty - s.y) * 0.35;
+        const inside = s.y >= r.top - 4 && s.y <= r.bottom;
+        s.el.style.transform = `translate(${s.x}px, ${s.y}px)`;
+        s.el.style.opacity = !inside ? 0 : c.idle > 5 ? 0.35 : 1;
+      }
+    }
+    for (const [k, s] of shown) if (!live.has(k)) { s.el.remove(); shown.delete(k); }
+  }
+  (function loop() { render(false); requestAnimationFrame(loop); })();
+  setInterval(() => { if (pageKey() !== esPage || (!es && see)) connect(); }, 400);   // a page change, a thread opened
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (es) { es.close(); es = null; } } else connect(); });
+  connect();
+})();
 </script>
 </body>
 </html>

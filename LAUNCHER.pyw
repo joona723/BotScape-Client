@@ -2665,8 +2665,51 @@ def setup_account(main, password):
     return None
 
 
+# Live cursors (user-asked 2026-12-24): the page's cursor goes to the website (web_portal.py's /api/cursors) through one
+# kept-open connection on its own thread, only the newest place each time (the mouse sends up to ~8 a second; a new
+# HTTPS connection for each would be slow); the others' come back through /api/cursors/stream, passed straight on.
+CURSOR_OUT = {"body": None}
+CURSOR_WAKE = threading.Event()
+
+
+def cursor_sender():
+    import http.client
+    conn = None
+    while True:
+        CURSOR_WAKE.wait()
+        CURSOR_WAKE.clear()
+        body, CURSOR_OUT["body"] = CURSOR_OUT["body"], None
+        if body is None or not zazuosu_token():
+            continue
+        for _ in range(2):   # one retry on a fresh connection
+            try:
+                if conn is None:
+                    conn = http.client.HTTPSConnection("zazuosu.com", timeout=8)
+                conn.request("POST", "/osrs/api/cursors", body=json.dumps(body).encode(),
+                             headers={"Content-Type": "application/json", "X-BS-Token": zazuosu_token(), "User-Agent": "BotScape-hub"})
+                conn.getresponse().read()
+                break
+            except Exception:  # noqa: BLE001 - offline or the connection closed: try once more, then the next move
+                try:
+                    conn.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                conn = None
+        time.sleep(0.11)
+
+
+threading.Thread(target=cursor_sender, name="cursors", daemon=True).start()
+
+
+def post_cursor(body):
+    CURSOR_OUT["body"] = body if isinstance(body, dict) else None
+    CURSOR_WAKE.set()
+    return None
+
+
 ACTIONS = {
     "news": post_news,
+    "cursors": post_cursor,
     "forum": lambda b: website("POST", "api/forum", b).get("error"),
     "run": lambda b: run_here(b["character"], b["script"], b.get("quests"), b.get("method"), b.get("brain")),
     "stop": lambda b: stop_character(b["character"]),
@@ -4511,6 +4554,28 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "public, max-age=604800")
             self.end_headers()
             self.wfile.write(body)
+            return None
+        if url.path == "/api/cursors/stream":
+            # The other cursors on this page, from the website's event stream, passed on as it comes.
+            if not zazuosu_token():
+                return self.send(401, {"error": "sign in"})
+            req = urllib.request.Request("https://zazuosu.com/osrs/api/cursors/stream?" + (url.query or ""),
+                                         headers={"X-BS-Token": zazuosu_token(), "User-Agent": "BotScape-hub"})
+            try:
+                with urllib.request.urlopen(req, timeout=70) as r:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    while True:
+                        line = r.readline()
+                        if not line:
+                            break
+                        self.wfile.write(line)
+                        if line in (b"\n", b"\r\n"):
+                            self.wfile.flush()
+            except Exception:  # noqa: BLE001 - offline, or the page closed the stream
+                pass
             return None
         if url.path == "/api/forum":
             # User-requested (2026-11-09): the website's Forum in the hub too, read and written through the website
