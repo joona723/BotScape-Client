@@ -7241,6 +7241,37 @@ function lcHat(h) {   // the holiday hat a player won, drawn over their picture
 
   // Receiving: one event stream for the page open.
   let es = null, esPage = null, cursors = [];
+  // Gliding (user-asked 2026-12-24: smoother cursors, set on the monitor's Settings, "Cursor smoothness"): each cursor is
+  // drawn [glide] ms late, evenly between the places it really was at, so it doesn't stop between two updates. 0: off. No
+  // more requests than before; the stream says the setting.
+  let glide = 320, clock = Infinity;   // clock: this browser's time minus the server's, with the shortest delay seen
+  const tracks = new Map();            // account -> its last places [{t, p}]
+  function track(list) {
+    const now = Date.now(), here = new Set();
+    for (const c of list) {
+      const k = String(c.user).toLowerCase(), t = c.t * 1000, p = c.tile || [c.x, c.y];
+      here.add(k);
+      let a = tracks.get(k), last = a && a[a.length - 1];
+      if (last && last.t === t) continue;
+      clock = Math.min(clock + 2, now - t);
+      if (!last || last.p.length !== p.length || (c.tile && last.p[2] !== p[2])) { tracks.set(k, [{ t, p }]); continue; }   // new here, or another floor
+      if (t - last.t > 300) a.push({ t: t - 150, p: last.p });   // it stood still until just now
+      a.push({ t, p });
+      if (a.length > 24) a.splice(0, a.length - 24);
+    }
+    for (const k of tracks.keys()) if (!here.has(k)) tracks.delete(k);
+  }
+  function placeOf(c) {   // where to draw it now: [x, y] or [x, z, plane]
+    const raw = c.tile || [c.x, c.y], a = tracks.get(String(c.user).toLowerCase());
+    if (!glide || !a) return raw;
+    const t = Date.now() - clock - glide;
+    let i = a.length - 1;
+    while (i > 0 && a[i].t > t) i--;
+    const from = a[i], to = a[i + 1];
+    if (!to || t <= from.t) return from.p;
+    const f = Math.min(1, (t - from.t) / (to.t - from.t));
+    return from.p.map((v, n) => n === 2 ? v : v + (to.p[n] - v) * f);
+  }
   const shown = new Map();   // account -> {el, x, y}
   function connect() {
     const key = pageKey();
@@ -7251,7 +7282,8 @@ function lcHat(h) {   // the holiday hat a player won, drawn over their picture
     if (!hub && !tok()) return;
     esPage = key;
     es = new EventSource(base + "cursors/stream?page=" + encodeURIComponent(key) + (hub ? "" : "&t=" + encodeURIComponent(tok())));
-    es.onmessage = ev => { try { cursors = JSON.parse(ev.data) || []; } catch (e) { cursors = []; } count(); };
+    es.onmessage = ev => { try { cursors = JSON.parse(ev.data) || []; } catch (e) { cursors = []; } track(cursors); count(); };
+    es.addEventListener("smooth", ev => { glide = Math.max(0, Math.min(1000, Number(ev.data) || 0)); });
     es.onerror = () => { if (es && es.readyState === 2) { es = null; setTimeout(connect, 3000); } };
   }
   function count() {
@@ -7270,7 +7302,7 @@ function lcHat(h) {   // the holiday hat a player won, drawn over their picture
     // The map: its frame draws them at their tiles.
     const frame = document.getElementById("mapFrame");
     if (frame && frame.contentWindow) {
-      frame.contentWindow.postMessage({ bsCursors: map && see && !clear ? cursors.filter(c => c.tile).map(c => ({ ...c, face: face(c) + `<span class="lc-name">${c.admin ? lcCrown() : ""}${esc2(c.name)}</span>`, color: col(c.name) })) : [] }, "*");
+      frame.contentWindow.postMessage({ bsCursors: map && see && !clear ? cursors.filter(c => c.tile).map(c => ({ ...c, tile: placeOf(c), face: face(c) + `<span class="lc-name">${c.admin ? lcCrown() : ""}${esc2(c.name)}</span>`, color: col(c.name) })) : [] }, "*");
     }
     const live = new Set();
     if (!map && see && !clear) {
@@ -7290,9 +7322,9 @@ function lcHat(h) {   // the holiday hat a player won, drawn over their picture
           s = { el: d, x: null, y: null };
           shown.set(k, s);
         }
-        const tx = r.left + c.x * r.width, ty = r.top + c.y - el.scrollTop;
-        s.x = s.x === null ? tx : s.x + (tx - s.x) * 0.35;
-        s.y = s.y === null ? ty : s.y + (ty - s.y) * 0.35;
+        const at = placeOf(c), tx = r.left + at[0] * r.width, ty = r.top + at[1] - el.scrollTop;
+        s.x = glide || s.x === null ? tx : s.x + (tx - s.x) * 0.35;
+        s.y = glide || s.y === null ? ty : s.y + (ty - s.y) * 0.35;
         const inside = s.y >= r.top - 4 && s.y <= r.bottom;
         s.el.style.transform = `translate(${s.x}px, ${s.y}px)`;
         s.el.style.opacity = !inside ? 0 : c.idle > 5 ? 0.35 : 1;
