@@ -942,6 +942,22 @@
   .empty { display: grid; place-items: center; text-align: center; color: var(--muted); padding: 60px 20px; gap: 10px; }
   .empty img { width: 240px; opacity: .9; }
   .empty h3 { margin: 0; color: var(--text); font-size: 17px; }
+  /* Account Settings (user-asked 2026-12-24): the linked email and the password. The same in the hub and on the website. */
+  .acc-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 2000; padding: 16px; overflow-y: auto; }
+  .acc-box { box-sizing: border-box; width: 100%; max-width: 440px; background: var(--card, #1d232b); color: var(--text, #e8e2d4);
+    border: 1px solid var(--border, #3a4250); border-radius: 14px; padding: 22px; }
+  .acc-box h3 { margin: 0 0 2px; font-size: 18px; }
+  .acc-box h4 { margin: 20px 0 4px; font-size: 14px; }
+  .acc-box p { margin: 0 0 10px; color: var(--muted, #9aa3ad); font-size: 13px; line-height: 1.45; }
+  .acc-box input { box-sizing: border-box; display: block; width: 100%; margin: 0 0 8px; padding: 10px 12px; border-radius: 9px;
+    border: 1px solid var(--border, #3a4250); background: rgba(0,0,0,.25); color: inherit; font: inherit; }
+  .acc-box input:focus { outline: none; border-color: var(--gold, #e0a83a); }
+  .acc-box button { padding: 9px 14px; border-radius: 9px; border: 1px solid var(--border, #3a4250); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .acc-box button.main { background: var(--gold, #e0a83a); border-color: var(--gold, #e0a83a); color: #1a1205; font-weight: 700; }
+  .acc-box button:disabled { opacity: .55; cursor: default; }
+  .acc-box .acc-x { float: right; padding: 4px 10px; }
+  .acc-ok { color: var(--green, #7fd18b); } .acc-warn { color: var(--gold, #e0a83a); }
+  .acc-msg { min-height: 18px; margin-top: 8px; font-size: 13px; } .acc-msg.bad { color: #f0938d; } .acc-msg.good { color: var(--green, #7fd18b); }
   .setup { position: fixed; inset: 0; z-index: 50; display: none; place-items: center;
     background: linear-gradient(90deg, #0f1115ee 0%, #0f111599 45%, #0f111522 100%),
                 url("/ui/hero.png") center / cover no-repeat, #0f1115; }
@@ -2153,6 +2169,7 @@
       <button class="btn" id="signinRegister">Create account</button>
       <button class="btn" id="signinCancel" hidden>Cancel</button>
     </div>
+    <div class="hint" style="margin:12px 0 0"><a href="https://zazuosu.com/account/forgot" target="_blank" rel="noopener" style="color:var(--gold)">Forgot your password?</a></div>
   </div>
   <section class="si-newsbox" id="siNewsBox" hidden><h2>News</h2><div id="siNewsList"></div></section>
 </div>
@@ -6819,6 +6836,68 @@ async function changeAvatar() {
   const out = await post("profile-avatar", { image });
   if (!out.error) toast("Profile picture changed");
 }
+// Account Settings (user-asked 2026-12-24): link an email (a lost password's reset link is sent there) and change the
+// password. The zazuosu account's own: shared/accountSecurity.js on zazuosu.com. accApi is the only part that differs
+// between the hub and the website.
+async function accountSettings() {
+  let s = await accApi("security");
+  if (!s.ok) return toast(s.error);
+  const back = document.createElement("div");
+  back.className = "acc-back";
+  back.innerHTML = `<div class="acc-box" role="dialog" aria-label="Account Settings"></div>`;
+  const box = back.firstChild, el = id => box.querySelector("#" + id);
+  const onKey = e => { if (e.key === "Escape") close(); };
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+  // Only a press that starts outside closes it: selecting text in a box and letting go outside doesn't.
+  back.onpointerdown = e => { if (e.target === back) close(); };
+  const say = (id, text, good) => { el(id).textContent = text; el(id).className = "acc-msg " + (good ? "good" : "bad"); };
+  async function send(btn, msg, route, body, done) {
+    btn.disabled = true; say(msg, "");
+    const r = await accApi(route, body);
+    btn.disabled = false;
+    if (!r.ok) return say(msg, r.error);
+    s = r; draw(); say(msg, done(r), true);
+  }
+  function draw() {
+    const state = s.email ? `<span class="acc-ok">✓ ${esc(s.email)}</span> is linked. A reset link goes there if you forget your password.`
+      : `<span class="acc-warn">No email linked.</span> Link one, so you can get back in if you forget your password.`;
+    box.innerHTML = `<button class="acc-x" aria-label="Close">✕</button><h3>Account Settings</h3><p>${esc(s.username)} · zazuosu.com account</p>
+      <h4>Email</h4><p>${state}${s.pending ? `<br>Waiting for <b>${esc(s.pending)}</b>: open the link we sent there (look in spam too).` : ""}</p>
+      ${s.mail ? `<input id="accMail" type="email" placeholder="${s.email ? "New email" : "Your email"}" autocomplete="email" maxlength="200">
+        <input id="accMailPass" type="password" placeholder="Your password" autocomplete="current-password">
+        <button class="main" id="accMailGo">${s.email ? "Change email" : "Link email"}</button>` : `<p>Linking an email isn't ready yet. Try again later.</p>`}
+      ${s.email && s.mail ? `<button id="accMailRemove">Remove</button>` : ""}<div class="acc-msg" id="accMailMsg" role="status"></div>
+      <h4>Password</h4><p>At least ${Number(s.minPassword) || 8} characters. Your other devices are signed out.</p>
+      <input id="accOld" type="password" placeholder="Current password" autocomplete="current-password">
+      <input id="accNew" type="password" placeholder="New password" autocomplete="new-password">
+      <input id="accNew2" type="password" placeholder="New password again" autocomplete="new-password">
+      <button class="main" id="accPassGo">Change password</button><div class="acc-msg" id="accPassMsg" role="status"></div>`;
+    box.querySelector(".acc-x").onclick = close;
+    if (el("accMailGo")) el("accMailGo").onclick = e => {
+      if (!el("accMail").value.trim() || !el("accMailPass").value) return say("accMailMsg", "Type your email and your password.");
+      send(e.target, "accMailMsg", "email", { email: el("accMail").value.trim(), password: el("accMailPass").value }, r => `We sent a link to ${r.pending}. Open it within 24 hours.`);
+    };
+    if (el("accMailRemove")) el("accMailRemove").onclick = e => {
+      if (!el("accMailPass").value) return say("accMailMsg", "Type your password to remove the email.");
+      if (!confirm("Remove your email? Without one you can't reset a forgotten password.")) return;
+      send(e.target, "accMailMsg", "email/remove", { password: el("accMailPass").value }, () => "Your email was removed.");
+    };
+    el("accPassGo").onclick = e => {
+      if (!el("accOld").value || !el("accNew").value) return say("accPassMsg", "Type your current password and a new one.");
+      if (el("accNew").value !== el("accNew2").value) return say("accPassMsg", "The new passwords don't match.");
+      send(e.target, "accPassMsg", "password", { password: el("accOld").value, newPassword: el("accNew").value }, () => "Your password is changed.");
+    };
+  }
+  draw();
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(back);
+}
+async function accApi(route, body) {
+  try {
+    const r = await fetch("/api/account-settings", { method: "POST", body: JSON.stringify({ route, body: body || null }) });
+    return await r.json();
+  } catch (e) { return { ok: false, error: "The hub didn't answer. Try again." }; }
+}
 // The profile button: your zazuosu picture (or your initial), with your name and Log out.
 function renderProfile() {
   const p = Object.assign({ name: data && data.main }, (data && data.profile) || {});
@@ -6852,6 +6931,8 @@ document.addEventListener("click", e => {
     // User-requested: change the profile picture, like on the website (it's the zazuosu account's picture:
     // without a zazuosu sign-in the hub asks for one first).
     { label: p.avatar ? "Change profile picture" : "Add a profile picture", run: changeAvatar },
+    { label: "Account Settings", run: () => data && !data.zazuosuSignedIn
+      ? websiteSignIn("Your zazuosu account (the same as on zazuosu.com): its email and password.", "Sign in to open Account Settings") : accountSettings() },
     { label: "Log out", run: () => post("logout") },
   ], r.right - 200, r.bottom + 6);
 });

@@ -771,6 +771,35 @@ def set_avatar(body):
     return None
 
 
+def account_settings(body):
+    """Account Settings (user-asked 2026-12-24): the zazuosu account's email and password, asked from zazuosu.com with the
+    hub's sign-in. Returns the answer for the page: {ok, ...} or {ok: False, error}."""
+    route, send = str(body.get("route") or ""), body.get("body")
+    if route not in ("security", "email", "email/remove", "password"):
+        return {"ok": False, "error": "Unknown setting."}
+    token = zazuosu_token()
+    if not token:
+        return {"ok": False, "error": "Sign in with zazuosu first."}
+    req = urllib.request.Request(ZAZUOSU_WEB + "/account/" + route, method="GET" if route == "security" else "POST",
+                                 data=None if route == "security" else json.dumps(send or {}).encode(),
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", "User-Agent": "BotScape-hub"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            out = json.loads(resp.read() or b"{}")
+        return dict(out, ok=True) if out.get("username") else {"ok": False, "error": "Account Settings isn't available right now. Try again later."}
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            forget_zazuosu_token(token)
+            return {"ok": False, "error": "Your zazuosu sign-in has expired. Sign in again."}
+        try:
+            error = json.loads(e.read() or b"{}").get("error")
+        except ValueError:
+            error = None
+        return {"ok": False, "error": error or "Account Settings isn't available right now. Try again later."}
+    except Exception:  # noqa: BLE001 (offline, a time-out, an answer that isn't JSON)
+        return {"ok": False, "error": "Couldn't reach zazuosu.com."}
+
+
 def logout():
     """Log out of Bot Scape here: forget the session (and, as a zazuosu player, the zazuosu sign-in;
     the Zazuosu launcher then asks for it again). A local account goes back to the account setup."""
@@ -4598,6 +4627,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
             body = {}
+        if action == "account-settings":   # its answer is more than ok or an error
+            return self.send(200, account_settings(body))
         handler = ACTIONS.get(action)
         if handler is None:
             return self.send(404, {"error": f"unknown action {action}"})
