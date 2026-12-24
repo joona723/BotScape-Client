@@ -47,6 +47,7 @@ public class BotScapePlugin extends Plugin
 	private ArenaViewOverlay arenaView;
 	/** The Inferno replay room's timeline (a watch client logged in as infwatch). */
 	private InfernoReplayOverlay infernoReplay;
+	private SnowOverlay snow;
 
 	@Inject
 	private net.runelite.client.game.ItemManager itemManager;
@@ -224,6 +225,17 @@ public class BotScapePlugin extends Plugin
 				clientToolbar.openPanel(hiscoreButton);
 				hiscores.lookup(target);
 			}));
+	}
+
+	/** Runs on the map loader's thread, before the new map is drawn. */
+	@Subscribe
+	public void onPreMapLoad(net.runelite.api.events.PreMapLoad event)
+	{
+		SnowOverlay s = snow;
+		if (s != null && event.getWorldView() != null && event.getWorldView().isTopLevel())
+		{
+			s.onMapLoad(event.getScene());
+		}
 	}
 
 	@Subscribe
@@ -500,6 +512,8 @@ public class BotScapePlugin extends Plugin
 		mouseManager.registerMouseListener(arenaView.mouse);
 		infernoReplay = new InfernoReplayOverlay(client, () -> loginName != null ? loginName : data != null ? data.main() : null);
 		overlayManager.add(infernoReplay);
+		snow = new SnowOverlay(client, clientThread);
+		overlayManager.add(snow);
 		mouseManager.registerMouseListener(infernoReplay.mouse);
 
 		// The login screen often shows before plugins start, so wait for it here rather than relying
@@ -634,6 +648,11 @@ public class BotScapePlugin extends Plugin
 		clientToolbar.removeNavigation(hiscoreButton);
 		keyManager.unregisterKeyListener(stepperKeys);
 		overlayManager.remove(botMouse);
+		if (snow != null)
+		{
+			snow.stop();
+			overlayManager.remove(snow);
+		}
 		if (arenaView != null)
 		{
 			clientThread.invokeLater(arenaView::unlockCamera);
