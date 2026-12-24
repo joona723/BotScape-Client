@@ -2669,6 +2669,7 @@ def setup_account(main, password):
 # kept-open connection on its own thread, only the newest place each time (the mouse sends up to ~8 a second; a new
 # HTTPS connection for each would be slow); the others' come back through /api/cursors/stream, passed straight on.
 CURSOR_OUT = {"body": None}
+WINTER = {"at": 0.0, "mode": "auto"}   # the monitor's Winter look, from the website (/api/winter)
 CURSOR_WAKE = threading.Event()
 
 
@@ -4555,6 +4556,12 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return None
+        if url.path == "/api/winter":
+            # The monitor's Winter look, from the website (auto / on / off), kept a minute.
+            if time.time() - WINTER["at"] > 60:
+                st = http("GET", "https://zazuosu.com/osrs/api/winter", timeout=6, auth=False) or {}
+                WINTER.update(at=time.time(), mode=st.get("mode") if st.get("mode") in ("auto", "on", "off") else WINTER["mode"])
+            return self.send(200, {"mode": WINTER["mode"]})
         if url.path == "/api/cursors/stream":
             # The other cursors on this page, from the website's event stream, passed on as it comes.
             if not zazuosu_token():

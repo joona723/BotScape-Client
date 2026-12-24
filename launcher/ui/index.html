@@ -1912,6 +1912,10 @@
      so the shelves stay readable, held still while the page scrolls. Without the picture: the page's own colour. */
   #view-halloffame { background: linear-gradient(180deg, rgba(12,13,17,.5) 0%, rgba(12,13,17,.76) 45%, rgba(12,13,17,.92) 100%),
     url(hof/backdrop.jpg) center top / cover fixed, var(--page, #0f1115); }
+  /* Winter (user-asked 2026-12-24): the same countryside under snow (hof_art.py backdrop-winter) while the winter look is
+     on; today's picture underneath until it loads. */
+  body.winter #view-halloffame { background: linear-gradient(180deg, rgba(8,12,22,.45) 0%, rgba(8,12,22,.72) 45%, rgba(8,12,22,.9) 100%),
+    url(hof/backdrop-winter.jpg) center top / cover fixed, url(hof/backdrop.jpg) center top / cover fixed, var(--page, #0f1115); }
   .hof { max-width: 1180px; margin: 0 auto; padding: 4px 4px 30px; }
   .hof-hero { position: relative; overflow: hidden; border-radius: 14px; padding: 22px 26px; margin-bottom: 18px;
     background: radial-gradient(120% 140% at 0% 0%, rgba(224,168,58,.28), transparent 55%), linear-gradient(135deg, #22190b, #14171c 60%);
@@ -7084,7 +7088,11 @@ document.addEventListener("click", e => {
   const d = new Date(), season = d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
   let saved = null;
   try { saved = localStorage.getItem(KEY); } catch (e) { /* private window: the season decides */ }
-  let on = saved === null ? season && !reduce : saved === "1";
+  // The monitor's Winter look (user-asked 2026-12-24): "off" for everyone (the ❄ hidden), "on" always, "auto" the season;
+  // within on or the season the player's own ❄ (saved) decides.
+  let mode = "auto";
+  const want = () => mode === "off" ? false : saved !== null ? saved === "1" : (mode === "on" || season) && !reduce;
+  let on = want();
   const groups = document.getElementById("groups"), tabs = document.getElementById("tabs");
   if (!groups || !tabs) return;
   const btn = document.createElement("button");
@@ -7136,15 +7144,26 @@ document.addEventListener("click", e => {
   function start() { if (!running && on && !reduce && !document.hidden) { running = true; requestAnimationFrame(frame); } }
   function apply() {
     document.body.classList.toggle("winter", on);
+    const mf = document.getElementById("mapFrame");   // the live map's snowy tiles follow (map.html)
+    if (mf && mf.contentWindow) mf.contentWindow.postMessage({ winter: on }, "*");
     btn.textContent = "❄";
     btn.classList.toggle("on", on);
     btn.title = on ? "Snow on: click to turn it off" : "Snow off: click to turn it on";
     start();
   }
-  btn.onclick = () => { on = !on; try { localStorage.setItem(KEY, on ? "1" : "0"); } catch (e) { /* this visit only */ } apply(); };
+  btn.onclick = () => { on = !on; saved = on ? "1" : "0"; try { localStorage.setItem(KEY, saved); } catch (e) { /* this visit only */ } apply(); };
+  async function readMode() {
+    try {
+      const m = (await (await fetch((/^(127\.0\.0\.1|localhost)(:|$)/.test(location.host) ? "/api/" : "api/") + "winter", { cache: "no-store" })).json()).mode;
+      if (["auto", "on", "off"].includes(m) && m !== mode) { mode = m; btn.hidden = mode === "off"; on = want(); apply(); }
+    } catch (e) { /* offline: as it was */ }
+  }
+  readMode(); setInterval(readMode, 60000);
   window.addEventListener("resize", resize);
   window.addEventListener("mousemove", e => { windTarget = (e.clientX / Math.max(1, W) - 0.5) * 2.2; });
   document.addEventListener("visibilitychange", start);
+  const mf = document.getElementById("mapFrame");
+  if (mf) mf.addEventListener("load", () => { try { mf.contentWindow.postMessage({ winter: on }, "*"); } catch (e) { /* no frame yet */ } });
   resize(); apply();
 })();
 </script>
