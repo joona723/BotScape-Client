@@ -7152,7 +7152,8 @@ document.addEventListener("click", e => {
   const hub = /^(127\.0\.0\.1|localhost)(:|$)/.test(location.host);
   const opt = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch (e) { return d; } };
   const setOpt = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) { /* this visit only */ } };
-  let share = opt("cursorsShare", true), see = opt("cursorsSee", true);
+  // Always on (user-asked 2026-12-24: no 👆 button); who's hidden is the monitor's "Hidden cursors".
+  let share = true, see = true;
   const tok = () => (typeof token === "function" ? token() : "");
   const base = hub ? "/api/" : "api/";
   const groups = document.getElementById("groups");
@@ -7174,10 +7175,7 @@ function lcHat(h) {   // the holiday hat a player won, drawn over their picture
   const menu = document.createElement("div");
   menu.className = "lc-menu"; menu.hidden = true;
   menu.innerHTML = `<label><input type="checkbox" data-o="share"> Show my cursor</label><label><input type="checkbox" data-o="see"> Show others' cursors</label><div class="lc-who"></div>`;
-  const snow = groups.querySelector(".snow-toggle");
-  groups.insertBefore(btn, snow || null);
-  if (!snow) btn.style.marginLeft = "auto";
-  document.body.appendChild(menu);
+  // The button and its menu aren't shown (user-asked 2026-12-24); kept only so count() has somewhere to write.
   const syncMenu = () => { menu.querySelector('[data-o="share"]').checked = share; menu.querySelector('[data-o="see"]').checked = see; btn.classList.toggle("on", share || see); };
   btn.onclick = e => {
     e.stopPropagation();
