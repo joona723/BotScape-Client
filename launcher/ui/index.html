@@ -492,15 +492,15 @@
   .av-w[data-hat]::after { left: -4px; top: -6px; width: 15px; height: 12px; }
   /* Live cursors (2026-12-24): the others on this page, with their picture, name and holiday hat. */
   .lc-layer { position: fixed; inset: 0; pointer-events: none; z-index: 45; overflow: hidden; }
-  .lc { position: absolute; left: -14px; top: -14px; transition: opacity .3s; will-change: transform; }
-  .lc > .lc-av { width: 28px; height: 28px; font-size: 13px; border: 2px solid rgba(255,255,255,.9); box-shadow: 0 3px 10px rgba(0,0,0,.55); }
-  .lc > .lc-av .lc-hat { left: -7px; top: -15px; width: 28px; height: 23px; }
-  .lc-hats { position: absolute; right: -9px; top: -6px; min-width: 15px; padding: 0 4px; border-radius: 8px; background: #d62f2f; color: #fff;
-    border: 1.5px solid #fff; font: 700 10px/13px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
-  .lc-crown { width: 13px !important; height: 13px !important; margin-right: 4px; vertical-align: -2px; image-rendering: pixelated; }
-  .lc { display: flex; align-items: center; gap: 6px; }
-  .lc-name { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; background: rgba(15,17,21,.85);
-    border: 1px solid rgba(255,255,255,.12); color: #fff; font: 600 11px/16px system-ui, sans-serif; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  .lc { position: absolute; left: -8px; top: -8px; transition: opacity .3s; will-change: transform; }
+  .lc > .lc-av { box-sizing: border-box; width: 16px; height: 16px; font-size: 9px; border: 1px solid rgba(255,255,255,.9); box-shadow: 0 3px 10px rgba(0,0,0,.55); }
+  .lc > .lc-av .lc-hat { left: -4px; top: -9px; width: 16px; height: 13px; }
+  .lc-hats { position: absolute; right: -8px; top: -5px; min-width: 11px; padding: 0 2px; border-radius: 8px; background: #d62f2f; color: #fff;
+    border: 1px solid #fff; font: 700 8px/10px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .lc-crown { width: 11px !important; height: 11px !important; margin-right: 3px; vertical-align: -1px; image-rendering: pixelated; }
+  .lc { display: flex; align-items: center; gap: 4px; }
+  .lc-name { display: inline-flex; align-items: center; padding: 0 6px; border-radius: 999px; background: rgba(15,17,21,.85);
+    border: 1px solid rgba(255,255,255,.12); color: #fff; font: 600 10px/14px system-ui, sans-serif; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
   .lc-arrow { width: 16px; height: 20px; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
   .lc-tag { position: absolute; left: 14px; top: 16px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 2px;
     border-radius: 999px; background: rgba(15,17,21,.88); border: 1px solid rgba(255,255,255,.12); white-space: nowrap;
@@ -1038,6 +1038,8 @@
   .tx-c .first { color: #f0c46a; font-weight: 600; }
   .tx-c.t-level, .tx-c.t-total, .tx-c.t-combat, .tx-c.t-wealth { --c: 240,196,106; } .tx-c.t-kc { --c: 240,130,110; } .tx-c.t-pet { --c: 255,150,205; }
   .tx-c.t-rare, .tx-c.t-item { --c: 200,150,255; } .tx-c.t-quest { --c: 110,185,255; } .tx-c.t-collection { --c: 255,150,70; } .tx-c.t-clue { --c: 120,215,150; }
+  /* A finished page of the collection log: green like in the log, the player's name too (user-asked 2026-12-26). */
+  .tx-c.t-greenlog { --c: 61,220,75; } .tx-c.t-greenlog .t, .tx-c.t-greenlog .m a { color: #3ddc4b; }
   .tx-c.big { padding: 16px 18px 16px 16px; gap: 18px; border-color: rgba(var(--c),.5); background: linear-gradient(90deg, rgba(var(--c),.26), transparent 60%), rgba(11,17,26,.9); }
   .tx-c.big .ic { width: 72px; height: 72px; border-radius: 12px; } .tx-c.big .ic img { width: 54px; height: 54px; image-rendering: pixelated; }
   .tx-c.big .t { font-size: 19px; font-weight: 800; } .tx-c.big .m { font-size: 13.5px; margin-top: 4px; }
@@ -4627,7 +4629,7 @@ function renderHiscores() {
 // --- timeline -----------------------------------------------------------------------------------
 // User-requested 2026-11-19: each player's journey (every level, quests, collection log, boss kills, clues), the
 // whole server's or one group's or one player's, newest first. The same on the web page and in the hub.
-const TL_TYPES = [["level", "Levels", "level,total,combat"], ["quest", "Quests", "quest"], ["collection", "Collection log", "collection,pet"],
+const TL_TYPES = [["level", "Levels", "level,total,combat"], ["quest", "Quests", "quest"], ["collection", "Collection log", "collection,pet,greenlog"],
   ["kc", "Bosses", "kc"], ["clue", "Clues", "clue"], ["rare", "Rare items", "rare"], ["item", "Notable items", "item"], ["wealth", "Wealth", "wealth"]];
 // User-asked 2026-12-26: the great achievements only (a fire cape, a 99, a pet; TimelineGreat.kt), or everything.
 let tl = { great: (() => { try { return localStorage.getItem("tlGreat") !== "0"; } catch (e) { return true; } })(),
@@ -4635,13 +4637,20 @@ let tl = { great: (() => { try { return localStorage.getItem("tlGreat") !== "0";
   kind: "",   // the chip picked among the great moments: one of TL_MOMENTS, "" for all
   mode: (() => { try { return localStorage.getItem("tlMode2") || "list"; } catch (e) { return "list"; } })() };
 // The trail's chips (user-picked 2026-12-26): label, the server's row types, the chip's picture.
-const TL_MOMENTS = [["99s", "level,total,combat", () => wikiFile("Stats_icon")], ["Bosses", "kc,collection", () => skillIcon("slayer")], ["Pets", "pet", () => OWN_ICON(20663, 1)],
-  ["Drops", "rare,item", () => OWN_ICON(21028, 1)], ["Quests", "quest", () => wikiFile("Quest_point_icon")]];
+const TL_MOMENTS = [["99s", "level,total,combat,collection,item", () => wikiFile("Stats_icon")], ["Bosses", "kc,collection", () => skillIcon("slayer")], ["Pets", "pet", () => OWN_ICON(20663, 1)],
+  ["Drops", "rare,item,collection", () => OWN_ICON(21028, 1)], ["Quests", "quest,collection,item", () => wikiFile("Quest_point_icon")],
+  ["Collection log", "greenlog,collection", () => wikiFile("Collection_log"), true]];   // true: every new item too, not only the great ones
+// Which chip an earned or got item belongs to (user-reported 2026-12-26: the Dragon defender stood among the bosses).
+function tlChipOf(e) {
+  if ((e.type !== "collection" && e.type !== "item") || tl.kind === "Collection log") return tl.kind;
+  const n = e.itemName || "";
+  return TL_CAPES[n] || n === "Avernic defender" ? "Bosses" : n.startsWith("Quest point cape") ? "Quests" : n.startsWith("Max cape") ? "99s" : "Drops";
+}
 function tlParams(before) {
   const p = new URLSearchParams({ limit: "60" });
   if (tl.player) p.set("player", tl.player);
   else if (tlScopeGroup()) p.set("group", tlScopeGroup());
-  if (tl.great) { p.set("great", "1"); const m = TL_MOMENTS.find(x => x[0] === tl.kind); if (m) p.set("types", m[1]); }
+  if (tl.great) { const m = TL_MOMENTS.find(x => x[0] === tl.kind); if (m) p.set("types", m[1]); if (!m || !m[3]) p.set("great", "1"); }
   else if (tl.types.size) p.set("types", [...tl.types].map(t => TL_TYPES.find(x => x[0] === t)[2]).join(",") + ",journey");
   if (before) p.set("before", String(before));
   return p.toString();
@@ -4689,10 +4698,12 @@ async function loadTimeline(more) {
   tl.loading = true;
   if (!more && key !== tl.key) { tl.events = []; renderTimeline(); }
   try {
-    const before = more && tl.events.length ? tl.events[tl.events.length - 1].t : null;
+    const before = more ? tl.last : null;
     const r = await tlFetch(tlParams(before));
     if (r.error) throw new Error(r.error);
-    tl.events = more ? tl.events.concat(r.events || []) : (r.events || []);
+    const got = r.events || [], ours = tl.great && tl.kind ? got.filter(e => tlChipOf(e) === tl.kind) : got;
+    if (got.length) tl.last = got[got.length - 1].t;
+    tl.events = more ? tl.events.concat(ours) : ours;
     tl.more = !!r.more; tl.error = ""; tl.key = key; tl.at = Date.now();
   } catch (e) { tl.error = e.message || "Server offline"; }
   tl.loading = false;
@@ -4702,7 +4713,7 @@ async function loadTimeline(more) {
 function tlIcon(e) {
   // An item's own picture from the server by id first (the wiki lacks some names, e.g. "Tome of fire (empty)"), the
   // wiki's after (tlIconAlt) when the server has none.
-  if (typeof e.item === "number" && ["collection", "item", "pet", "rare"].includes(e.type)) return OWN_ICON(e.item, 1);
+  if (typeof e.item === "number" && ["collection", "greenlog", "item", "pet", "rare"].includes(e.type)) return OWN_ICON(e.item, 1);
   return tlIconAlt(e);
 }
 function tlIconAlt(e) {
@@ -4738,28 +4749,35 @@ function tlRow(e) {
     <span class="tl-time">${time}</span></div>`;
 }
 // A great moment on the trail: what in big, who and how under it, its kind and time on the right.
-const TL_KINDS = { level: "Level", total: "Total level", combat: "Combat level", quest: "Quest", collection: "Earned", kc: "Boss", clue: "Clue", item: "Item", pet: "Pet", rare: "Rare drop", wealth: "Wealth" };
+const TL_KINDS = { level: "Level", total: "Total level", combat: "Combat level", quest: "Quest", greenlog: "Green log", collection: "Earned", kc: "Boss", clue: "Clue", item: "Item", pet: "Pet", rare: "Rare drop", wealth: "Wealth" };
 const TL_CAPES = { "Fire cape": "beat TzTok-Jad", "Infernal cape": "beat TzKal-Zuk", "Dizana's quiver": "beat Sol Heredit" };
+// Among the bosses a cape's row is about the boss it was earned from (user-asked 2026-12-26: Appievdb's TzTok-Jad kill).
+const tlCapeBoss = e => tl.great && tl.kind === "Bosses" && TL_CAPES[e.itemName] ? TL_CAPES[e.itemName].replace("beat ", "") : "";
 function tlTitle(e) {
+  if (tlCapeBoss(e)) return tlCapeBoss(e);
+  if (e.type === "greenlog") return e.page;
   if (e.type === "level") return `${e.level} ${capName(e.skill || "")}`;
   if (e.type === "kc" && e.activity) return Number(e.count) > 1 ? `${Number(e.count).toLocaleString()} ${e.activity}` : e.activity;
   if (["collection", "item", "pet", "rare"].includes(e.type) && e.itemName) return e.itemName;
   return capName((e.text || "").replace(/^(completed|reached|received|earned) (their |the )?/, ""));
 }
 function tlHow(e) {
+  if (e.type === "greenlog") return `green log · all ${e.of} items`;
+  if (e.type === "collection" && tl.kind === "Collection log") return [e.page, e.of ? `${e.got}/${e.of}` : ""].filter(Boolean).join(" ");
+  if (tlCapeBoss(e)) return `first kill · earned ${e.itemName === "Dizana's quiver" ? "" : "the "}${e.itemName}`;
   if (e.type === "kc") return Number(e.count) > 1 ? "kills" : "first kill";
   if (e.type === "rare") return [(e.npc || "").replace(/^the /, ""), e.odds ? "1/" + Number(e.odds).toLocaleString() : ""].filter(Boolean).join(" · ");
   return TL_CAPES[e.itemName] || "";
 }
 function tlMoment(e) {
-  const big = e.type === "pet" || (e.type === "level" && e.level >= 99) || (e.type === "total" && e.totalLevel >= 2000) || !!TL_CAPES[e.itemName]
+  const big = e.type === "pet" || e.type === "greenlog" || (e.type === "level" && e.level >= 99) || (e.type === "total" && e.totalLevel >= 2000) || !!TL_CAPES[e.itemName]
     || (e.type === "rare" && Number(e.value) >= 1e6);
   const time = new Date(e.t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const own = e.type === "wealth";   // a group's, not one player's
   const under = [own ? `${hofAv(e.group)}${esc(e.groupName || e.display)}` : `${hofAv(e.group)}<a data-player="${esc(e.display)}">${esc(e.display)}</a>`,
     own || tl.player || tlScopeGroup() ? "" : esc(e.groupName || ""), esc(tlHow(e)), e.first ? `<span class="first" title="The first on the server">server first</span>` : ""].filter(Boolean).join(" · ");
   return `<div class="tx-c t-${esc(e.type)} ${big ? "big" : ""}"><div class="ic"><img src="${tlIcon(e)}" alt="" data-alt="${esc(tlIconAlt(e))}" onerror="if (this.dataset.alt) { this.src = this.dataset.alt; this.dataset.alt = ''; } else { this.onerror = null; this.src = '${wikiFile("Collection_log")}'; }"></div>
-    <div class="w"><div class="t">${esc(tlTitle(e))}</div><div class="m">${under}</div></div><div class="h"><span class="k">${TL_KINDS[e.type] || ""}</span>${time}</div></div>`;
+    <div class="w"><div class="t">${esc(tlTitle(e))}</div><div class="m">${under}</div></div><div class="h"><span class="k">${tlCapeBoss(e) ? "Boss" : tl.kind === "Collection log" && e.type === "collection" ? "New item" : TL_KINDS[e.type] || ""}</span>${time}</div></div>`;
 }
 // A player's journey: their highscores line on top (total level, rank, group), then their timeline.
 function tlHead() {
@@ -6266,7 +6284,7 @@ async function tlRecent(target, params, n) {
 const TL_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"];
 // Past the 8 palette colours (Everyone draws every player): hues spread by the golden angle.
 const tlColor = i => i < TL_COLORS.length ? TL_COLORS[i] : `hsl(${Math.round((i * 137.508) % 360)} 62% 62%)`;
-const TL_MARK_TYPES = new Set(["quest", "collection", "kc", "clue", "item", "pet", "rare", "wealth"]);
+const TL_MARK_TYPES = new Set(["greenlog", "quest", "collection", "kc", "clue", "item", "pet", "rare", "wealth"]);
 // User-requested 2026-11-20: the graph shows total level or total wealth (each group's, every 10 minutes).
 let tlg = { key: "", full: null, detail: null, loading: false, error: "", view: null, drag: null, at: 0,
   metric: (() => { try { return localStorage.getItem("tlMetric2") || "gain"; } catch (e) { return "gain"; } })(),
@@ -6662,6 +6680,7 @@ function renderTimelineGraph(fast) {
 function tlShort(e) {
   switch (e.type) {
     case "quest": return e.quest;
+    case "greenlog": return e.page + " green log";
     case "collection": case "item": case "pet": case "rare": return e.itemName;
     case "kc": return e.count === 1 ? `${e.activity} (1st)` : `${e.activity} ×${e.count}`;
     case "clue": return e.count === 1 ? `1st ${e.activity.replace("Clue Scrolls (", "").replace(")", "")} clue` : `${e.count} clues`;
@@ -6671,7 +6690,7 @@ function tlShort(e) {
 }
 // Which icons get a label first: server firsts, then notable items by value, quests, wealth, kills, the rest.
 function tlRank(e) {
-  return (e.first ? 0 : 10) + ({ pet: 0.5, rare: 0.7, item: 1, quest: 2, wealth: 3, kc: 4, collection: 5, clue: 6 }[e.type] || 9) - Math.min(0.9, (e.value || 0) / 1e9);
+  return (e.first ? 0 : 10) + ({ greenlog: 0.3, pet: 0.5, rare: 0.7, item: 1, quest: 2, wealth: 3, kc: 4, collection: 5, clue: 6 }[e.type] || 9) - Math.min(0.9, (e.value || 0) / 1e9);
 }
 const TLG_METRICS = [["gain", "Levels gained"], ["level", "Total level"], ["quests", "Quest points"], ["wealth", "Wealth"]];
 // The Line menu lives in the toolbar now (tlBar); these stay for the graph box's layout.
