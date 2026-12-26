@@ -12,6 +12,7 @@ an id that changes when the file does) and what BotScape.exe updates from:
     STOP-ALL.bat              stops the hub, clients and scripts running from this folder
     sdk/, scripts/templates/  the Python SDK and the script template (not our script pack)
     assets/                   icons and artwork
+    fastclient/               the Rust client and the arena's spectator (python rust-client/tools/ship.py builds them)
     runtime/python/           Python (the official embeddable build)
     runtime/jre/              Java 21 (Eclipse Temurin JRE) for the game client
 
@@ -43,6 +44,9 @@ CONTENT = [
     ("launcher/ui", "launcher/ui"),
     ("launcher/fetch_runelite.py", "launcher/fetch_runelite.py"),
     ("launcher/server_bots.py", "launcher/server_bots.py"),
+    ("launcher/fast_client.py", "launcher/fast_client.py"),
+    ("rust-client/dist/osrs-rust.exe", "fastclient/osrs-rust.exe"),
+    ("rust-client/dist/bot-scape-spectator.exe", "fastclient/bot-scape-spectator.exe"),
     ("launcher/hub-window.ps1", "launcher/hub-window.ps1"),
     ("launcher/HubWindow.cs", "launcher/HubWindow.cs"),
     ("launcher/package/Open-RuneLite.bat", "Open-RuneLite.bat"),
@@ -190,6 +194,8 @@ def main():
     stub = ROOT / "launcher/stub/bin/Release/net48/BotScape.exe"
     if not stub.exists():
         sys.exit("Build BotScape.exe first: dotnet build launcher/stub/BotScape.csproj -c Release")
+    if not all((ROOT / src).exists() for src, dst in CONTENT if dst.startswith("fastclient/")):
+        sys.exit("Build the Rust client first: python rust-client/tools/ship.py")
     if DIST.exists():
         shutil.rmtree(DIST)
     DIST.mkdir(parents=True)

@@ -23,6 +23,7 @@ launcher/stub/obj/
 build/
 tools/
 runtime/
+fastclient/
 bots/
 dist/
 .botscape-client/

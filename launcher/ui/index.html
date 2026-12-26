@@ -52,7 +52,7 @@
   .forum-tools button { font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border, #3a4250);
     background: transparent; color: var(--muted); cursor: pointer; font-family: inherit; }
   .forum-tools button:hover { color: var(--text); }
-  .forum-thread { display: grid; gap: 8px; }
+  .forum-thread { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .tlg-spin { width: 30px; height: 30px; margin: 0 auto 10px; border-radius: 50%; border: 3px solid var(--border, #3a4250);
     border-top-color: var(--gold, #e0a83a); animation: tlg-spin .8s linear infinite; }
   @keyframes tlg-spin { to { transform: rotate(360deg); } }
@@ -541,6 +541,22 @@
     background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20400%2018%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23ffffff%22/%3E%3Cstop%20offset%3D%22.7%22%20stop-color%3D%22%23eef8ff%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23c9e4f7%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20fill%3D%22url(%23g)%22%20d%3D%22M0%2018%20L0%2011%20C12%206%2022%205%2034%208%20C46%2011%2054%204%2070%204%20C86%204%2092%209%20108%209%20C124%209%20132%202%20152%203%20C170%204%20176%2010%20194%2010%20C212%2010%20220%205%20238%205%20C256%205%20262%2011%20282%2010%20C300%209%20308%203%20326%204%20C344%205%20352%2010%20368%209%20C382%208%20392%206%20400%209%20L400%2018%20Z%22/%3E%3C/svg%3E")
       center bottom / 100% 100% no-repeat;
     filter: drop-shadow(0 2px 1.5px rgba(80,140,200,.35)) drop-shadow(0 1px 0 rgba(0,0,0,.25)); }
+  /* The forum in winter, easier to read (user-asked 2026-12-26, from a preview): drifts only on the pinned posts and an icy
+     edge on the others, the snow falls behind the posts, brighter and larger text, a calmer Christmas post. */
+  body.winter:has(#view-forum.active) .snowfall { opacity: .55; z-index: 0; }
+  body.winter #view-forum { position: relative; z-index: 1; }
+  body.winter #view-forum .forum-list { gap: 10px; }
+  body.winter #view-forum .forum-row { background: #17243a; border-color: #2d4468; box-shadow: inset 0 2px 0 rgba(201,228,247,.55); }
+  body.winter #view-forum .forum-row:hover { background: #1e2e49; border-color: #5d86b5; }
+  body.winter #view-forum .forum-row.pinged { border-color: rgba(229,83,75,.55); box-shadow: inset 3px 0 0 #e5534b, inset 0 2px 0 rgba(201,228,247,.55); }
+  body.winter #view-forum .forum-row[class*="th-"] { border-color: var(--ta); background: linear-gradient(90deg, var(--tb), transparent 55%), #17243a; }
+  body.winter #view-forum .forum-row.th-christmas { background: linear-gradient(90deg, #4a1c26 0, #2a2236 26%, #17243a 55%); border-color: #b8434c; }
+  body.winter #view-forum .forum-row:not(.pinned)::before { display: none; }
+  body.winter #view-forum .forum-row .t, body.winter #view-forum .forum-row .t .tt { color: #fff; font-size: 16.5px; }
+  body.winter #view-forum .forum-row .p { color: #c6d3e6; font-size: 14px; line-height: 1.5; }
+  body.winter #view-forum .forum-row .m, body.winter #view-forum .forum-post .m { color: #a3b4cc; font-size: 13px; }
+  body.winter #view-forum .forum-row .m b, body.winter #view-forum .forum-post .m b { color: #e9f1fb; }
+  body.winter #view-forum .forum-row .count { background: #0f1a2c; border-color: #2d4468; color: #a3b4cc; }
   @media (prefers-reduced-motion: reduce) { .snowfall { display: none !important; } }
   .grp { padding: 9px 16px 11px; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 600; white-space: nowrap; }
   .grp:hover { color: var(--text); }
@@ -3117,7 +3133,7 @@ function renderTeam() {
   if (ot) ot.onclick = () => { toggleOffline(); renderTeam(); };
   const sm = team.querySelector("#slotMember");
   if (sm) sm.onclick = () => openMemberDialog();
-  team.querySelectorAll("[data-play]").forEach(el => el.onclick = () => post("client", { character: el.dataset.play }));
+  team.querySelectorAll("[data-play]").forEach(el => el.onclick = () => playAs(el.dataset.play, el));
   const charByName = name => (data.characters || []).find(c => c.name === name);
   team.querySelectorAll(".char").forEach(el => el.oncontextmenu = e => {
     e.preventDefault();
@@ -3623,6 +3639,28 @@ function closeMenus(depth = 0) {
   while (menus.length > depth) menus.pop().remove();
   document.querySelectorAll(".more.open").forEach(b => b.classList.remove("open"));
 }
+// Two game clients (user-asked 2026-12-25): Play always asks which one, right under the button, and says which is open
+// already (that one comes to the front). Without the Rust client installed Play opens RuneLite straight away, as before.
+function clientChoices(name) {
+  const c = ((data || {}).characters || []).find(x => x.name === name) || {};
+  const open = c.client ? (c.clientFast ? "fast-client" : "client") : "";
+  // A character is in the game once: the second client gets in when the first is closed.
+  const pick = what => () => {
+    if (open && open !== what) toast(`${shown(c)} is still in the other client: close it and this one logs in`);
+    return post(what, { character: name, only: true });
+  };
+  return [
+    { label: "RuneLite client", icon: `<img src="/open-client-16.png" alt="">`, kbd: open === "client" ? "open now" : "plugins", run: pick("client") },
+    { label: "Rust client (Beta)", icon: `<span style="font-size:13px">⚡</span>`, kbd: open === "fast-client" ? "open now" : "fast", cls: "gold", run: pick("fast-client") },
+  ];
+}
+const twoClients = () => !!((data || {}).fastClient || {}).play;
+function playAs(name, el) {
+  const c = ((data || {}).characters || []).find(x => x.name === name);
+  if (!twoClients()) return post("client", { character: name });
+  const r = el.getBoundingClientRect();
+  openMenu([{ title: `Play ${c ? shown(c) : name} in` }, ...clientChoices(name)], r.left, r.bottom + 6);
+}
 function openMenu(items, x, y, depth = 0, anchor = null) {
   closeMenus(depth);
   const el = document.createElement("div");
@@ -3749,7 +3787,7 @@ function characterMenu(c) {
     { label: "Cancel", icon: `<span style="font-size:13px">✕</span>`, run: () => {} },   // closes the menu (user-requested order)
     { sep: true },
     { label: `Open client as ${shown(c)}`, icon: `<img src="/open-client-16.png" alt="">`, cls: "gold", disabled: !c.unlocked,
-      run: () => post("client", { character: c.name }) },
+      ...(twoClients() ? { sub: () => clientChoices(c.name) } : { run: () => post("client", { character: c.name }) }) },
     { label: "Run script", icon: `<img src="/scripts-16.png" alt="">`, disabled: !c.unlocked, sub: () => scriptMenuItems(c) },
   ];
   const recent = recentScripts(c.name).map(id => (data.scripts || []).find(s => s.id === id)).filter(Boolean);
@@ -6759,7 +6797,7 @@ $("tabs").onclick = e => {
 };
 $("search").oninput = renderScripts;
 renderCats();
-$("clientBtn").onclick = () => post("client", { character: selected || data.main });
+$("clientBtn").onclick = e => playAs(selected || data.main, e.currentTarget);
 $("folderBtn").onclick = () => post("folder");
 async function checkForUpdates() {
   toast("Checking for updates…");

@@ -12,6 +12,7 @@ players' app; running the game server is done with the host tools (SERVER.bat / 
 
 import ast
 import base64
+import importlib.util
 import json
 import os
 import socket
@@ -1929,13 +1930,13 @@ SERVER_GONE = re.compile(r"not reachable|WinError 1006[01]|ConnectionReset|Remot
                          r"|\bis offline\b|Bot is offline|No such bot|is not online", re.I)
 
 
-CLIENTS_OPEN = {"names": set(), "at": 0.0}
+CLIENTS_OPEN = {"names": set(), "fast": set(), "at": 0.0}   # fast: those of them in the Rust client
 
 
 def clients_open():
     """Lower-case names with a game client of this install open, refreshed at most every 5 s in the background
     (the process query takes about a second; the character list asks every refresh)."""
-    # A scan no longer uses WMI (see java_client_cmdlines), so it can be every 5 s again.
+    # A scan no longer uses WMI (see client_windows), so it can be every 5 s again.
     if time.time() - CLIENTS_OPEN["at"] > 5:
         CLIENTS_OPEN["at"] = time.time()
 
@@ -1948,8 +1949,8 @@ def clients_open():
 JAVA_CMDLINES = {}   # (pid, start time) -> command line: a process's command line never changes
 
 
-def java_client_cmdlines():
-    """Command lines of this install's game clients that have a window. No WMI: the process list is a
+def client_windows():
+    """This install's game clients that have a window: (command line, process id, window). No WMI: the process list is a
     Toolhelp snapshot, each new java's command line is read once from the process itself, and windows come
     from EnumWindows. User-reported: WMI Provider Host at 68 % on the server PC from the hubs' and the
     monitor's PowerShell process queries."""
@@ -1957,6 +1958,8 @@ def java_client_cmdlines():
         return []
     import ctypes
     from ctypes import wintypes
+    f = fast_client()
+    fast = [f.PLAY, f.WATCH] if f else []
     k32, user32, ntdll = ctypes.windll.kernel32, ctypes.windll.user32, ctypes.windll.ntdll
     k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
     k32.OpenProcess.restype = wintypes.HANDLE
@@ -1977,7 +1980,7 @@ def java_client_cmdlines():
         entry.dwSize = ctypes.sizeof(entry)
         ok = k32.Process32FirstW(snap, ctypes.byref(entry))
         while ok:
-            if entry.szExeFile.lower() in ("java.exe", "javaw.exe"):
+            if entry.szExeFile.lower() in ("java.exe", "javaw.exe", *fast):
                 pids.append(entry.th32ProcessID)
             ok = k32.Process32NextW(snap, ctypes.byref(entry))
     finally:
@@ -1987,14 +1990,14 @@ def java_client_cmdlines():
         return []
 
     # Only a client with a window counts (Get-Process' MainWindowHandle: a visible, unowned top-level window).
-    windowed = set()
+    windowed = {}
     proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
     def on_window(hwnd, _):
         if user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, 4):   # GW_OWNER
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            windowed.add(pid.value)
+            windowed.setdefault(pid.value, hwnd)
         return True
     user32.EnumWindows(proc(on_window), 0)
 
@@ -2021,21 +2024,63 @@ def java_client_cmdlines():
                 JAVA_CMDLINES[key] = ctypes.wstring_at(us.Buffer, us.Length // 2) if us.Buffer else ""
             seen.add(key)
             if pid in windowed:
-                out.append(JAVA_CMDLINES[key])
+                out.append((JAVA_CMDLINES[key], pid, windowed[pid]))
         finally:
             k32.CloseHandle(handle)
     for key in set(JAVA_CMDLINES) - seen:
         del JAVA_CMDLINES[key]
     # Only this install's clients (the root, exactly: another install's path can start with this one's).
     mine = re.compile(r"botscape\.root=" + re.escape(str(ROOT)) + r"([\s\"]|$)", re.I)
-    return [line for line in out if mine.search(line)]
+    exes = [str(e).lower() for e in (f.find(ROOT, n) for n in fast) if e]
+    return [w for w in out if mine.search(w[0]) or any(w[0].lower().lstrip('"').startswith(e) for e in exes)]
+
+
+def fast_windows(name, who, server):
+    """The Rust client's windows (fast_client.PLAY or WATCH) logged in, or logging in, as [who] on [server]; [who] None:
+    every one the hub opened. (process id, window, its title)."""
+    f = fast_client()
+    exe = f and f.find(ROOT, name)
+    if not exe:
+        return []
+    import ctypes
+    out = []
+    for line, pid, hwnd in client_windows():
+        login = f.character_of(line)
+        if not line.lower().lstrip('"').startswith(str(exe).lower()) or not login or f"--server {server}:" not in line:
+            continue
+        if who is None or login == who.lower():
+            text = ctypes.create_unicode_buffer(200)
+            ctypes.windll.user32.GetWindowTextW(ctypes.c_void_p(hwnd), text, 200)
+            out.append((pid, hwnd, text.value))
+    return out
+
+
+def focus_fast(name, who, server):
+    """The Rust client in the game as [who] comes to the front: True. One left at its login screen (logged out, the
+    fight over) is closed, so a fresh one can log in."""
+    try:
+        for pid, hwnd, title in fast_windows(name, who, server):
+            if fast_client().in_game(title):
+                fast_client().bring_up(hwnd)
+                return True
+            fast_client().close(pid)
+    except Exception:  # noqa: BLE001 - a failed scan: open another
+        pass
+    return False
 
 
 def client_login_names():
-    names = set()
-    for line in java_client_cmdlines():
+    names, fast = set(), set()
+    f = fast_client()
+    for line, _, _ in client_windows():
+        if f and "botscape.root=" not in line:
+            if f.character_of(line):
+                names.add(f.character_of(line))
+                fast.add(f.character_of(line))
+            continue
         m = re.search(r"-Dbotscape\.login=([^\s\"]*)", line)
         names.add(((m.group(1) if m else "") or SETTINGS.get("main", "")).lower())
+    CLIENTS_OPEN["fast"] = fast
     return names
 
 
@@ -2211,7 +2256,7 @@ class World:
                 status = "locked"
             entry = {"name": name, "display": shown.get(name, name), "role": role, "status": status, "unlocked": unlocked,
                      "activity": (activities.get(name) or {}).get("text"), "script": None,
-                     "client": name.lower() in clients_open()}
+                     "client": name.lower() in clients_open(), "clientFast": name.lower() in CLIENTS_OPEN["fast"]}
             if name in running:
                 entry["script"] = running[name]["script"]
                 entry["started"] = running[name]["started"]
@@ -2249,7 +2294,8 @@ class World:
             entry["xp"] = XP.report(name)
             characters.append(entry)
         overview = {
-            "online": True, "ms": ms, "updateComing": update_coming(), "updating": updating_while_online(), **hub_parts(), "main": main, "builtFor": main, "server": server_host(), "host": is_host(),
+            "online": True, "ms": ms, "updateComing": update_coming(), "updating": updating_while_online(), **hub_parts(),
+            "fastClient": fast_client().installed(ROOT) if fast_client() else {}, "main": main, "builtFor": main, "server": server_host(), "host": is_host(),
             "family": family, "familyReady": family_ready, "characters": characters, "autoClone": SETTINGS.get("auto_clone", False),
             "skills": family_state["stats"] if family_state else None,
             "bank": family_state["bank"] if family_state else None,
@@ -2512,7 +2558,10 @@ def shown_name(who):
         return who
 
 
-def open_client(character):
+def open_client(character, only=False):
+    """[only]: RuneLite was picked, so a Rust client open as them doesn't count."""
+    if not only and focus_fast("osrs-rust.exe", character or SETTINGS.get("main", ""), server_host()):
+        return None
     if focus_client(character or SETTINGS.get("main", ""), server_host()):
         return None
     bat = ROOT / CLIENT_BAT
@@ -2535,6 +2584,73 @@ def open_client(character):
     threading.Thread(target=launch, daemon=True).start()
     RUNNER.add(character, "Opening the client" + (f" as {shown_name(character)}" if character else ""), "start")
     return None
+
+
+FAST_CLIENT = {}
+
+
+def fast_client():
+    """launcher/fast_client.py, or None in an install that doesn't have it yet."""
+    if "module" not in FAST_CLIENT:   # once: asked from several threads
+        try:
+            spec = importlib.util.spec_from_file_location("fast_client", ROOT / "launcher" / "fast_client.py")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        except (ImportError, OSError):
+            module = None
+        FAST_CLIENT["module"] = module
+    return FAST_CLIENT["module"]
+
+
+def fast_client_loop():
+    """Keeps the Rust client in fastclient/ the download's newest (fast_client.ensure), at the start and every half hour.
+    Not in a development folder, which builds its own."""
+    f = fast_client()
+    if not f or (ROOT / "SERVER.bat").exists() or os.name != "nt":
+        return
+    while True:
+        wait = 1800
+        try:
+            f.ensure(ROOT, MANIFEST_URL)
+        except Exception:  # noqa: BLE001 - offline or the download is being replaced: again in a few minutes
+            wait = 300
+        time.sleep(wait)
+
+
+def open_fast(character, only=False):
+    """The Rust client, logged in as the character (every member of a group logs in with the group's password). One open
+    as them already comes to the front instead, whichever client it is ([only]: just this one)."""
+    f = fast_client()
+    who = character or SETTINGS["main"]
+    if not f:
+        return "The Rust client isn't installed on this PC."
+    if focus_fast(f.PLAY, who, server_host()) or (not only and focus_client(who, server_host())):
+        return None
+    error = f.start(ROOT, f.PLAY, server_host(), who, read_env().get("PASSWORD") or "")
+    if not error:
+        RUNNER.add(who, f"Opening the Rust client as {shown_name(who)}", "start")
+    return error
+
+
+def arena_open_fast(login, password, watch):
+    """An arena fight in the Rust client (user-asked 2026-12-25: the arena opens it straight away): the spectator to
+    watch, the game to fight yourself. False when it isn't installed (RuneLite opens then)."""
+    f = fast_client()
+    name = f and (f.WATCH if watch else f.PLAY)
+    if not f or not f.find(ROOT, name):
+        return False
+    # The arena moves a character that's in already to the fight: its window just comes to the front.
+    if focus_fast(name, login, server_host()):
+        return True
+    # The same lent character fights and watches, and it stays in after a fight: its other window closes.
+    for pid, _, _ in fast_windows(f.PLAY if watch else f.WATCH, login, server_host()):
+        f.close(pid)
+    if watch:   # one spectator at a time, as with RuneLite's
+        for pid, _, _ in fast_windows(name, None, server_host()):
+            f.close(pid)
+    if any(SPECTATOR_HOME.name in line for line, _, _ in client_windows()):
+        arena_spectator_close()
+    return f.start(ROOT, name, server_host(), login, password, lent=not watch) is None
 
 
 def start_server():
@@ -2764,7 +2880,8 @@ ACTIONS = {
     # (same key) replaced it: logging a member out signed you out of the hub (user-reported 2026-11-11).
     "logout-character": lambda b: (RUNNER.stop(b["character"], quiet=True),
                          gw("POST", f"/bots/{urllib.parse.quote(b['character'])}/logout")) and None,
-    "client": lambda b: open_client(b.get("character")),
+    "client": lambda b: open_client(b.get("character"), bool(b.get("only"))),
+    "fast-client": lambda b: open_fast(b.get("character"), bool(b.get("only"))),
     "clone": lambda b: (lambda r: r.get("error"))(
         gw("POST", f"/families/{urllib.parse.quote(SETTINGS['main'])}/clones", {"name": b["name"].lower()},
            timeout=15) or {}),
@@ -4304,6 +4421,9 @@ def arena_spectator_warm(body=None):
     the last 5 minutes. In the background; never an error on the page."""
     # Off unless asked for (user-asked 2026-12-20: "what is that spectator client that keeps opening"): settings
     # "arena_spectator_ready": true opens it ahead; otherwise Watch opens it (about 7 s, its plugins off).
+    f = fast_client()
+    if f and f.find(ROOT, f.WATCH):   # it opens in seconds: nothing to start ahead
+        return None
     if SETTINGS.get("arena_spectator_ready") is not True or SPECTATOR_WARM["busy"] or time.time() - SPECTATOR_WARM["at"] < 300:
         return None
     SPECTATOR_WARM.update(at=time.time(), busy=True)
@@ -4324,11 +4444,14 @@ def arena_spectator_warm(body=None):
     return None
 
 
-def arena_open_client(login=None, password=None, wait=0, minimized=False):
+def arena_open_client(login=None, password=None, wait=0, minimized=False, watch=False):
     """The client for an arena fight: your main to watch it, or [login] with [password] (your sparring character, to
-    fight it yourself; [wait] seconds first after the server just made it, so its first save is done)."""
+    fight it yourself; [wait] seconds first after the server just made it, so its first save is done). [watch]: [login]
+    is the watch character."""
     if wait:
         time.sleep(wait)
+    if login and not minimized and arena_gateway() != _arena_test_server() and arena_open_fast(login, password, watch):
+        return None
     # A changed plugin is made first, as Open client does (user-reported 2026-12-15: the arena's client kept the old
     # one: this path ran Open-RuneLite.bat without it). If a client has it open it can't go in: opened anyway.
     prepare_client()
@@ -4489,7 +4612,7 @@ def arena_spectate(payload):
     login, password = r.get("login") or "", r.get("password") or ""
     if not login or not password:
         return "The server didn't say which character to watch as."
-    arena_open_client(login, password, wait=5 if r.get("new") else 0)
+    arena_open_client(login, password, wait=5 if r.get("new") else 0, watch=True)
     return r
 
 
@@ -4896,6 +5019,7 @@ def main_embedded():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=stop_orphan_scripts, daemon=True).start()
     threading.Thread(target=WORLD.loop, daemon=True).start()
+    threading.Thread(target=fast_client_loop, daemon=True).start()
     threading.Thread(target=arena_follow_latest, daemon=True).start()   # the active AI bot plays its newest save
     threading.Thread(target=zazuosu_sign_in, daemon=True).start()
     threading.Thread(target=script_sync_loop, daemon=True).start()
@@ -4955,6 +5079,7 @@ def main():
         # Opened from the Zazuosu launcher: sign in as the player's zazuosu account first.
         zazuosu_sign_in()
     threading.Thread(target=WORLD.loop, daemon=True).start()
+    threading.Thread(target=fast_client_loop, daemon=True).start()
     threading.Thread(target=arena_follow_latest, daemon=True).start()   # the active AI bot plays its newest save
     if player_install() or git_clone():
         threading.Thread(target=update_check_loop, daemon=True).start()

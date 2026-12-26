@@ -18,6 +18,7 @@ anyone can read exactly what the player package does.
 | `launcher/build_plugin.py` | Makes the Bot Scape plugin (`client-plugin/`) for the client the first time: built from this source when a Java 21+ JDK is installed (`JAVA_HOME` or `javac`), otherwise the published one is downloaded |
 | `launcher/client-key.txt` | The Bot Scape server's public RSA key, which the patcher puts in the client |
 | `Open-RuneLite.bat` | Starts the patched client |
+| `launcher/fast_client.py` | Opens the Rust client, a separate and faster game client, and gets it (into `fastclient/`) from the Bot Scape download |
 | `Open-HUB.bat` | Opens the hub. In a git clone it first updates from GitHub (`git fetch` + `git reset --hard origin/main`: the tracked files match `main`; your `bots/`, settings and the bundled Python are untracked and kept), and the hub keeps doing that while it runs. Needs Git and Python on PATH; on a PC without Python it downloads `BotScape.exe` from zazuosu.com once to install the bundled one. A copy without `.git` (a ZIP) installs and updates through `BotScape.exe` |
 | `STOP-ALL.bat` | Stops the hub, its window, the game clients and scripts running from this folder (before deleting it, say) |
 | `client-plugin/` | The Bot Scape RuneLite plugin (scripts, group, bank, live map panels) |
