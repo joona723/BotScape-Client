@@ -38,6 +38,9 @@ Whole jobs in one line each (they find the place, walk there, and say why when t
     bot.bank_trip(keep=[re.compile("pickaxe")], take={"Lobster": 10})
     bot.fight("Cow", kills=20, loot=["Cowhide"], eat_at=50)
     bot.talk_to("Cook", ["What's wrong?"])
+    bot.pray_against()                         # the protection prayer against what's attacking it
+    bot.attack_style()                         # how it attacks: "magic", "ranged" or "melee"
+    bot.next_attack()                          # ticks until it can attack again
     bot.places("furnace")                      # all of them, nearest first, to choose yourself
     bot.doing()                                # "idle", "walking", "working", "fighting", "talking" or "dead"
 
@@ -379,6 +382,25 @@ def _loadouts(new=None):
 def xp_at(level):
     """The xp a level starts at (99 is 13,034,431)."""
     return int(sum(int(n + 300 * 2 ** (n / 7)) for n in range(1, level)) / 4)
+
+
+# A monster's attack style: the prayer that stops it and the Prayer level it takes.
+PROTECTION = {"magic": ("Protect from Magic", 37), "ranged": ("Protect from Missiles", 40), "melee": ("Protect from Melee", 43)}
+
+
+def _style_of(foe, praying=None, shield=False):
+    """The attack style to pray against for one monster (from the state's npcs), or None when it isn't known."""
+    styles = foe.get("styles") or []
+    if len(styles) == 1:
+        return styles[0] if styles[0] in PROTECTION else None
+    # A dragon's magic is its fire, which the shield takes: its bite is what's left.
+    if shield and set(styles) == {"magic", "melee"} and re.search(r"dragon|elvarg", foe.get("name") or "", re.I):
+        return "melee"
+    if foe.get("attackStyle") in PROTECTION:
+        return foe["attackStyle"]
+    # No attack seen yet: the prayer that's on already is as good as another, else magic, then ranged (they reach further).
+    able = [s for s in PROTECTION if s in styles]
+    return praying if praying in able else able[0] if able else None
 
 
 class Bot:
@@ -1288,6 +1310,68 @@ class Bot:
         self.act({"type": "prayer", "name": name, "on": on})
         self.wait_ticks(1)
 
+    def pray_against(self, enemy=None):
+        """Turn on the protection prayer against a monster's attacks: one from bot.attackers(), or leave it out for everything
+        attacking the bot. The prayer's name, or None (nothing to pray against, no prayer points, Prayer level too low).
+
+        Call it every tick of a fight: while bot.attackers(): bot.pray_against(); bot.wait_ticks(1). It clicks only when
+        another prayer is needed.
+
+        A monster with one style: that one. One with more: the last attack it was seen making (enemy["attackStyle"], with
+        enemy["attackAge"] ticks since), so Jad's is prayed when he rears up. Nobody can know an attack that hasn't started.
+        Several monsters: the one whose attack comes first (enemy["attackIn"], ticks until it can attack again: 0 is the
+        coming tick, None is not known), the strongest when they come together.
+        enemy["styles"] has every style its kind can use. Some special attacks go through prayer: move away from those."""
+        state = self.state()
+        if enemy is None:
+            indexes = (state.get("activity") or {}).get("attackers")
+            foes = [n for n in state["npcs"] if (n["index"] in indexes if indexes is not None else n.get("fightingMe"))]
+        else:
+            foes = [n for n in state["npcs"] if n["index"] == enemy["index"]] or [enemy]
+        prayer = state.get("prayer") or {"points": 0, "active": []}
+        level = state["stats"].get("prayer", {}).get("base", 1)
+        on = next((s for s, (name, _) in PROTECTION.items() if name in prayer["active"]), None)
+        shield = any("ragonfire" in (i["name"] or "") or "nti-dragon" in (i["name"] or "") for i in state.get("equipment") or [])
+        # Only those about to attack, or whose hit may still be on its way (Jad's is decided 3 ticks after he starts).
+        soon = [n for n in foes if (n.get("attackIn") or 0) <= 1 or (n.get("attackAge") if n.get("attackAge") is not None else 99) <= 3]
+        danger = {}
+        for foe in soon or foes:
+            style = _style_of(foe, on, shield)
+            if style and level >= PROTECTION[style][1]:
+                danger[style] = danger.get(style, 0) + max(1, foe.get("combatLevel") or 1)
+        if not danger or prayer["points"] <= 0:
+            return None
+        # Several at once: the style with the strongest monsters behind it, and no switching when it's a tie.
+        style = max(danger, key=lambda s: (danger[s], s == on))
+        name = PROTECTION[style][0]
+        if style != on:
+            self.pray(name)
+        return name
+
+    def attack_style(self, enemy=None):
+        """How a monster attacks: "magic", "ranged" or "melee", the last one it was seen using. None when not known yet.
+        Leave the monster out for the nearest one attacking the bot.
+
+        if bot.attack_style() == "magic": bot.pray("Protect from Magic")
+        A monster with one style: that one. bot.pray_against() does the whole job in one line."""
+        foe = self._foe(enemy)
+        styles = (foe or {}).get("styles") or []
+        return (foe or {}).get("attackStyle") or (styles[0] if len(styles) == 1 else None)
+
+    def next_attack(self, enemy=None):
+        """Ticks until a monster can attack again: 0 is the coming tick. None when not known (some bosses keep their own time).
+        Leave the monster out for the nearest one attacking the bot.
+
+        if bot.next_attack() == 0: bot.pray_against()
+        It's when it can attack, not that it will: it may be too far away."""
+        return (self._foe(enemy) or {}).get("attackIn")
+
+    def _foe(self, enemy=None):
+        """A monster as it is now: the one given (None when it's gone), or the nearest one attacking the bot."""
+        if enemy is None:
+            return next(iter(self.attackers()), None)
+        return next((n for n in self.state()["npcs"] if n["index"] == enemy["index"]), None)
+
     def prayers_off(self):
         for name in list(self.prayers().get("active", [])):
             self.pray(name, on=False)
@@ -1464,7 +1548,10 @@ class Bot:
         return bool(self.activity()["attackers"])
 
     def attackers(self):
-        """The monsters attacking it, nearest first."""
+        """The monsters attacking it, nearest first.
+
+        Each one has "name", "index", "hp", and how it fights: "styles" (all it can use), "attackStyle" (the last one seen),
+        "attackAge" (ticks since) and "attackIn" (ticks until it can attack again)."""
         state = self.state()
         indexes = (state.get("activity") or {}).get("attackers")
         return [n for n in state["npcs"] if (n["index"] in indexes if indexes is not None else n.get("fightingMe"))]
