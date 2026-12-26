@@ -495,6 +495,7 @@
   .lc { position: absolute; left: -8px; top: -8px; transition: opacity .3s; will-change: transform; }
   .lc > .lc-av { box-sizing: border-box; width: 16px; height: 16px; font-size: 9px; border: 1px solid rgba(255,255,255,.9); box-shadow: 0 3px 10px rgba(0,0,0,.55); }
   .lc > .lc-av .lc-hat { left: -4px; top: -9px; width: 16px; height: 13px; }
+  .lc > .lc-av .lc-hat.party { left: 0; top: -10px; transform: rotate(-6deg); }
   .lc-hats { position: absolute; right: -8px; top: -5px; min-width: 11px; padding: 0 2px; border-radius: 8px; background: #d62f2f; color: #fff;
     border: 1px solid #fff; font: 700 8px/10px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
   .lc-crown { width: 11px !important; height: 11px !important; margin-right: 3px; vertical-align: -1px; image-rendering: pixelated; }
@@ -7443,24 +7444,30 @@ document.addEventListener("click", e => {
 })();
 </script>
 <script>
-// Everyone's profile picture wears a Santa hat over Christmas (user-asked 2026-12-24): the red one, or the kind they (or their
-// group) own most of (user-asked 2026-12-26). A picture says whose it is with data-hat; the styles do the rest. The same block on the website.
+// The holiday hats a picture or a live cursor wears: the Santa hats, and the party hats out of Christmas crackers in their own
+// colour (user-asked 2026-12-26). Which one a player wears: web_portal.py's most_won. The same block in the hub and on the website.
+const SANTA_HATS = { santa_hat: ["#d62f2f", "#fff"], black_santa_hat: ["#1d1d1d", "#fff"], inverted_santa_hat: ["#f4f4f4", "#d62f2f"] };
+const PARTY_HATS = { red_partyhat: "#e0261f", yellow_partyhat: "#f2e01c", blue_partyhat: "#2f6bf0", green_partyhat: "#25b83a", purple_partyhat: "#a53be0",
+  white_partyhat: "#f5f5f5", black_partyhat: "#26262b", rainbow_partyhat: "url(#hatRainbow)" };
+function hatArt(kind, attrs) {   // "" for no hat
+  const santa = SANTA_HATS[kind], party = PARTY_HATS[kind];
+  const art = santa ? `<path d="M3 15 C6 6 12 1 20 3 L17 12 Z" fill="${santa[0]}"/><rect x="1" y="13" width="18" height="5.5" rx="2.7" fill="${santa[1]}"/><circle cx="20.5" cy="3.2" r="2.6" fill="${santa[1]}"/>`
+    : party ? (kind === "rainbow_partyhat" ? `<defs><linearGradient id="hatRainbow"><stop offset="0" stop-color="#e0261f"/><stop offset=".25" stop-color="#f2a01c"/><stop offset=".45" stop-color="#f2e01c"/><stop offset=".65" stop-color="#25b83a"/><stop offset=".85" stop-color="#2f6bf0"/><stop offset="1" stop-color="#a53be0"/></linearGradient></defs>` : "") +
+      `<path d="M3 19 L1 5 L6.5 10 L8.5 2 L12 9 L15.5 2 L17.5 10 L23 5 L21 19 Q12 16.5 3 19 Z" fill="${party}" stroke="${kind === "black_partyhat" ? "#8a8a94" : "rgba(0,0,0,.45)"}" stroke-width="1" stroke-linejoin="round"/>` : "";
+  return art && `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 20" ${attrs || ""}>${art}</svg>`;
+}
+// Over Christmas a profile picture wears the Santa or party hat its player (or group) owns; who owns none
+// has no hat (user-asked 2026-12-26). A picture says whose it is with data-hat; the styles do the rest. The same block on the website.
 (function profileHats() {
   const style = document.head.appendChild(document.createElement("style"));
-  const colors = { santa_hat: ["#d62f2f", "#fff"], black_santa_hat: ["#1d1d1d", "#fff"], inverted_santa_hat: ["#f4f4f4", "#d62f2f"] };
-  const hat = kind => {
-    const [cloth, fur] = colors[kind] || colors.santa_hat;
-    return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 20"><path d="M3 15 C6 6 12 1 20 3 L17 12 Z" fill="${cloth}"/>` +
-      `<rect x="1" y="13" width="18" height="5.5" rx="2.7" fill="${fur}"/><circle cx="20.5" cy="3.2" r="2.6" fill="${fur}"/></svg>`)}")`;
-  };
+  const hat = kind => `url("data:image/svg+xml,${encodeURIComponent(hatArt(kind))}")`;
   async function load() {
     try {
       const r = await fetch(/^(127\.0\.0\.1|localhost)(:|$)/.test(location.host) ? "/api/hats" : "api/hats", { cache: "no-store" });
       if (!r.ok) return;
       const d = await r.json();
-      const css = !d.on ? "" : `[data-hat]::after { content: ""; background-image: ${hat("santa_hat")}; }` +
-        Object.entries(d.hats || {}).filter(([, kind]) => kind !== "santa_hat" && colors[kind])
-          .map(([name, kind]) => `[data-hat="${CSS.escape(name)}"]::after { background-image: ${hat(kind)}; }`).join("");
+      const css = !d.on ? "" : Object.entries(d.hats || {}).filter(([, kind]) => hatArt(kind))
+          .map(([name, kind]) => `[data-hat="${CSS.escape(name)}"]::after { content: ""; background-image: ${hat(kind)};${PARTY_HATS[kind] ? " transform: translateX(32%) rotate(-6deg);" : ""} }`).join("");
       if (style.textContent !== css) style.textContent = css;
     } catch (e) { /* offline: as it was */ }
   }
@@ -7487,11 +7494,7 @@ document.addEventListener("click", e => {
   function lcCrown() {   // admins: OSRS's own admin crown before the name (the forum's ADMIN_CROWN)
   return (typeof ADMIN_CROWN === "string" ? ADMIN_CROWN : "♛").replace("<img ", '<img class="lc-crown" ');
 }
-function lcHat(h) {   // the holiday hat a player won, drawn over their picture
-  const c = { santa_hat: ["#d62f2f", "#fff"], black_santa_hat: ["#1d1d1d", "#fff"], inverted_santa_hat: ["#f4f4f4", "#d62f2f"] }[h];
-  return c ? `<svg class="lc-hat" viewBox="0 0 24 20" aria-hidden="true"><path d="M3 15 C6 6 12 1 20 3 L17 12 Z" fill="${c[0]}"/>` +
-    `<rect x="1" y="13" width="18" height="5.5" rx="2.7" fill="${c[1]}"/><circle cx="20.5" cy="3.2" r="2.6" fill="${c[1]}"/></svg>` : "";
-}
+const lcHat = h => hatArt(h, `class="lc-hat${PARTY_HATS[h] ? " party" : ""}" aria-hidden="true"`);   // over a live cursor's picture
   const esc2 = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const col = n => (typeof colorFor === "function" ? colorFor(String(n).toLowerCase()) : "#5fb3f0");
   // The button and its menu.
