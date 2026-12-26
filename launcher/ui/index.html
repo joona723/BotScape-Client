@@ -1036,7 +1036,6 @@
   .tx-c .m .hof-av { width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 4px; object-fit: cover; }
   .tx-c .h { flex: none; text-align: right; font-size: 12px; color: #8896a0; font-variant-numeric: tabular-nums; }
   .tx-c .k { display: block; color: rgb(var(--c)); font-weight: 700; margin-bottom: 3px; }
-  .tx-c .first { color: #f0c46a; font-weight: 600; }
   .tx-c.t-level, .tx-c.t-total, .tx-c.t-combat, .tx-c.t-wealth { --c: 240,196,106; } .tx-c.t-kc { --c: 240,130,110; } .tx-c.t-pet { --c: 255,150,205; }
   .tx-c.t-rare, .tx-c.t-item { --c: 200,150,255; } .tx-c.t-quest { --c: 110,185,255; } .tx-c.t-collection { --c: 255,150,70; } .tx-c.t-clue { --c: 120,215,150; }
   /* A finished page of the collection log: green like in the log, the player's name too (user-asked 2026-12-26). */
@@ -4739,14 +4738,14 @@ function tlDay(t) {
   const diff = Math.round((today - day) / 86400000);
   return diff === 0 ? "Today" : diff === 1 ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 }
-// One line: who (a link to their journey, unless it's theirs), what, when; "first" for server firsts.
+// One line: who (a link to their journey, unless it's theirs), what, when. No "server first" marks in the Timeline (user-asked 2026-12-26: a Black santa hat's was wrong).
 function tlRow(e) {
   const time = new Date(e.t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const who = tl.player ? "" : `<a class="tl-who" data-player="${esc(e.display)}">${esc(e.display)}</a> `;
   const group = tl.player || tlScopeGroup() ? "" : `<span class="hint tl-group">${esc(e.groupName || "")}</span>`;
-  const big = (e.type === "level" && e.level >= 90) || e.type === "quest" || (e.type === "pet" && !e.duplicate) || e.type === "rare" || e.first;
+  const big = (e.type === "level" && e.level >= 90) || e.type === "quest" || (e.type === "pet" && !e.duplicate) || e.type === "rare";
   return `<div class="tl-row ${big ? "big" : ""} t-${esc(e.type)}"><img class="tl-ic" src="${tlIcon(e)}" alt="" data-alt="${esc(tlIconAlt(e))}" onerror="if (this.dataset.alt) { this.src = this.dataset.alt; this.dataset.alt = ''; } else { this.onerror = null; this.src = '${wikiFile("Collection_log")}'; }">
-    <div class="tl-text">${who}${esc(e.text)}${e.first ? ` <span class="chip main" title="The first on the server">server first</span>` : ""}${group}</div>
+    <div class="tl-text">${who}${esc(e.text)}${group}</div>
     <span class="tl-time">${time}</span></div>`;
 }
 // A great moment on the trail: what in big, who and how under it, its kind and time on the right.
@@ -4776,7 +4775,7 @@ function tlMoment(e) {
   const time = new Date(e.t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const own = e.type === "wealth";   // a group's, not one player's
   const under = [own ? `${hofAv(e.group)}${esc(e.groupName || e.display)}` : `${hofAv(e.group)}<a data-player="${esc(e.display)}">${esc(e.display)}</a>`,
-    own || tl.player || tlScopeGroup() ? "" : esc(e.groupName || ""), esc(tlHow(e)), e.first ? `<span class="first" title="The first on the server">server first</span>` : ""].filter(Boolean).join(" · ");
+    own || tl.player || tlScopeGroup() ? "" : esc(e.groupName || ""), esc(tlHow(e))].filter(Boolean).join(" · ");
   return `<div class="tx-c t-${esc(e.type)} ${big ? "big" : ""}"><div class="ic"><img src="${tlIcon(e)}" alt="" data-alt="${esc(tlIconAlt(e))}" onerror="if (this.dataset.alt) { this.src = this.dataset.alt; this.dataset.alt = ''; } else { this.onerror = null; this.src = '${wikiFile("Collection_log")}'; }"></div>
     <div class="w"><div class="t">${esc(tlTitle(e))}</div><div class="m">${under}</div></div><div class="h"><span class="k">${tlCapeBoss(e) ? "Boss" : tl.kind === "Collection log" && e.type === "collection" ? "New item" : TL_KINDS[e.type] || ""}</span>${time}</div></div>`;
 }
@@ -6667,7 +6666,7 @@ function renderTimelineGraph(fast) {
     const at = e => new Date(e.t * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     tip.innerHTML = best
       ? `<div class="tlg-tip-head"><i style="background:${best.s.quiet ? "#8b95a3" : best.s.color}"></i>${esc(best.s.display)}${best.all.length === 1 ? " · " + esc(at(best.all[0])) : ` · ${best.all.length} moments, click to zoom in`}</div>`
-        + best.all.slice().sort((a, b) => tlRank(a) - tlRank(b)).slice(0, 6).map(e => `<div class="tlg-tr"><img src="${tlIcon(e)}" alt="" onerror="this.onerror=null;this.src='${tlIconAlt(e).replace(/'/g, "%27")}'"><span><b>${esc(e.display)}</b> ${esc(e.text)}${e.first ? " · server first" : ""}</span></div>`).join("")
+        + best.all.slice().sort((a, b) => tlRank(a) - tlRank(b)).slice(0, 6).map(e => `<div class="tlg-tr"><img src="${tlIcon(e)}" alt="" onerror="this.onerror=null;this.src='${tlIconAlt(e).replace(/'/g, "%27")}'"><span><b>${esc(e.display)}</b> ${esc(e.text)}</span></div>`).join("")
         + (best.all.length > 6 ? `<div class="hint">and ${best.all.length - 6} more</div>` : "")
       : `<div class="tlg-tip-head">${esc(when)}</div>` + series.filter(s => !s.quiet).map(s => [s, valueAt(s, t)]).filter(([, v]) => v != null).sort((a, b) => pv(b[0], b[1]) - pv(a[0], a[1])).slice(0, 10)
           .map(([s, v]) => `<div><i style="background:${s.color}"></i>${esc(s.display)} <b>${esc(gain ? `+${(v - s.base).toLocaleString()}` : fmtV(v))}</b></div>`).join("");
@@ -6689,9 +6688,9 @@ function tlShort(e) {
     default: return "";
   }
 }
-// Which icons get a label first: server firsts, then notable items by value, quests, wealth, kills, the rest.
+// Which icons get a label first: notable items by value, quests, wealth, kills, the rest.
 function tlRank(e) {
-  return (e.first ? 0 : 10) + ({ greenlog: 0.3, pet: 0.5, rare: 0.7, item: 1, quest: 2, wealth: 3, kc: 4, collection: 5, clue: 6 }[e.type] || 9) - Math.min(0.9, (e.value || 0) / 1e9);
+  return 10 + ({ greenlog: 0.3, pet: 0.5, rare: 0.7, item: 1, quest: 2, wealth: 3, kc: 4, collection: 5, clue: 6 }[e.type] || 9) - Math.min(0.9, (e.value || 0) / 1e9);
 }
 const TLG_METRICS = [["gain", "Levels gained"], ["level", "Total level"], ["quests", "Quest points"], ["wealth", "Wealth"]];
 // The Line menu lives in the toolbar now (tlBar); these stay for the graph box's layout.
