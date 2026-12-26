@@ -411,6 +411,9 @@
     border: 2px solid var(--card); background: var(--faint); }
   .avatar .status.online { background: var(--green); }
   .avatar .status.error { background: var(--red); }
+  .avatar .status.logging { background: var(--gold); animation: st-blink 1.2s ease-in-out infinite; }
+  @keyframes st-blink { 50% { opacity: .35; } }
+  .char .meta.logging { color: var(--gold); }
   .char .name { font-weight: 600; font-size: 15px; }
   .chip { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #262c36; color: var(--muted); }
   .chip.main { background: #3a2c12; color: var(--gold); }
@@ -816,6 +819,9 @@
   /* The quest list's sort order (user-asked 2026-12-06: "like in osrs, a clean dropdown ... only what order we show the
      quests"): one drop-down in the game's brown and orange. The same in the map, the hub and the website. */
   .ql-bar { position: relative; padding: 3px 4px 6px; }
+  .hs-find { position: relative; width: 280px; max-width: 100%; margin-top: 10px; }
+  .hs-find input { width: 100%; box-sizing: border-box; background: var(--card); color: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 13px; }
+  .hs-find input:focus { outline: none; border-color: var(--gold-dim); }
   .ql-drop { display: inline-flex; align-items: center; gap: 5px; background: #3e3529; color: #ff981f; border: 1px solid #5a4d3c;
     border-radius: 4px; padding: 2px 8px; font: 12px system-ui, sans-serif; cursor: pointer; text-shadow: 1px 1px 0 #000;
     box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
@@ -933,7 +939,6 @@
   .tl-grp { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border: 1px solid var(--border);
     border-radius: 12px; background: var(--panel); flex-wrap: wrap; }
   .tl-lab { color: var(--muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; }
-  .tlg-hint { margin: 0 0 8px; font-size: 12px; }
   .tl-scope, .tl-types { display: flex; flex-wrap: wrap; gap: 4px; }
   .tl-scope button, .tl-types button { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card);
     color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
@@ -973,29 +978,85 @@
   .tl-pill { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
   .tl-pill img { width: 16px; height: 16px; object-fit: contain; image-rendering: pixelated; }
   .tl-all { margin-left: auto; color: var(--gold); cursor: pointer; }
+  /* The Timeline's look (user-picked 2026-12-26, "the trail looks good"): Isafdar under the northern lights (drawn by the
+     Rust client) behind it, the great moments on both sides of a line, big cards for the biggest. The website uses this too. */
+  #view-timeline { background: linear-gradient(180deg, rgba(12,13,17,.45) 0%, rgba(12,13,17,.7) 40%, rgba(12,13,17,.9) 100%),
+    url(hof/backdrop.jpg) center top / cover fixed, var(--page, #0f1115); }
+  body.winter #view-timeline { background: linear-gradient(180deg, rgba(5,10,16,.1) 0%, rgba(5,10,16,.34) 34%, rgba(5,10,16,.72) 75%, rgba(5,10,16,.86) 100%),
+    url(hof/timeline-winter.jpg) center top / cover fixed, url(hof/backdrop-winter.jpg) center top / cover fixed, var(--page, #0f1115); }
+  .tx { max-width: 1080px; margin: 0 auto; padding: 8px 2px 30px; }
+  .tx.graph { max-width: none; }
+  .tx-top { display: flex; align-items: flex-end; gap: 20px; margin-bottom: 16px; }
+  .tx-top h2 { margin: 0; font-size: 32px; font-weight: 800; color: #f4fbf8; text-shadow: 0 2px 18px rgba(0,0,0,.65); }
+  .tx-top p { margin: 3px 0 0; color: #c9d8d5; text-shadow: 0 1px 8px rgba(0,0,0,.85); }
+  .tx-seg { margin-left: auto; display: flex; flex: none; padding: 3px; border-radius: 10px; background: rgba(8,14,22,.8); border: 1px solid rgba(255,255,255,.14); }
+  .tx-seg button { border: 0; background: none; color: #a9bab8; padding: 7px 16px; border-radius: 7px; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
+  .tx-seg button:hover { color: #fff; }
+  .tx-seg button.on { background: #1f7a62; color: #fff; }
+  .tx-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+  .tx-chips { display: flex; gap: 7px; flex-wrap: wrap; }
+  .tx-chips button, .tx .tl-sel, .tx .tl-show summary { display: inline-flex; align-items: center; gap: 7px; height: 34px; box-sizing: border-box; padding: 0 12px;
+    border-radius: 9px; background: rgba(8,14,22,.8); border: 1px solid rgba(255,255,255,.12); color: #d3dcdf; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .tx .tl-sel { max-width: 190px; } .tx .tl-sel:disabled { opacity: .5; cursor: default; }
+  .tx-chips button:hover, .tx .tl-sel:hover:not(:disabled), .tx .tl-show summary:hover { border-color: rgba(120,230,195,.5); }
+  .tx-chips button.on { border-color: #4fd6ae; color: #eafff8; background: rgba(24,92,74,.85); }
+  .tx-chips img { width: 17px; height: 17px; object-fit: contain; }
+  .tx-right { margin-left: auto; display: flex; gap: 7px; flex-wrap: wrap; } .tx-right > div { display: flex; gap: 7px; }
+  .tx .tl-head { padding: 10px 12px; border-radius: 12px; background: rgba(11,17,26,.86); margin-bottom: 14px; }
+  .tx .empty { border-radius: 12px; background: rgba(11,17,26,.86); padding: 30px 20px; }
+  .tx-panel { background: rgba(11,17,26,.9); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 14px 16px; }
+  .tx-panel > .tl-day:first-child { margin-top: 0; } .tx-panel .tl-list { max-width: none; }
+  /* The graph has no box: it lies in the scene on a soft shade that fades out on every side (user-asked 2026-12-26). */
+  body.winter #view-timeline:has(.tx.graph) { background: linear-gradient(180deg, rgba(5,10,16,0) 0%, rgba(5,10,16,.18) 35%, rgba(4,12,18,.55) 62%, rgba(4,10,16,.8) 100%),
+    url(hof/timeline-winter.jpg) center top / cover fixed, url(hof/backdrop-winter.jpg) center top / cover fixed, var(--page, #0f1115); }
+  .tx.graph #timeline { position: relative; padding: 6px 0 0; }
+  .tx.graph #timeline::before { content: ""; position: absolute; inset: -34px -20px -30px; pointer-events: none; background: linear-gradient(180deg, rgba(4,14,20,.5), rgba(4,12,18,.72) 45%, rgba(4,11,17,.78));
+    -webkit-mask: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent), linear-gradient(180deg, transparent, #000 16%, #000 88%, transparent);
+    -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent) intersect, linear-gradient(180deg, transparent, #000 16%, #000 88%, transparent); }
+  .tx.graph #timeline > * { position: relative; }
+  .tx.graph .tl-head, .tx.graph .empty { background: none; padding-left: 0; padding-right: 0; }
+  .tx-trail { position: relative; }
+  .tx-trail::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px; border-radius: 4px;
+    background: linear-gradient(#5ff0c0, #2fa7a0 45%, rgba(47,167,160,.15)); box-shadow: 0 0 18px rgba(80,240,190,.55); }
+  .tx-day { position: relative; width: max-content; margin: 18px auto 14px; padding: 6px 16px; border-radius: 99px; background: #0d2a26; border: 1px solid #3fc79d;
+    color: #dffcf2; font-size: 13px; font-weight: 700; }
+  .tx-day:first-child { margin-top: 0; }
+  .tx-s { position: relative; width: calc(50% - 30px); margin-bottom: -14px; } .tx-s.r { margin-left: auto; } .tx-s.last { margin-bottom: 0; }
+  .tx-s::after { content: ""; position: absolute; top: 50%; right: -39px; width: 12px; height: 12px; margin-top: -9px; border-radius: 50%; background: #0d2a26;
+    border: 3px solid #6ff5cb; box-sizing: content-box; }
+  .tx-s.r::after { right: auto; left: -39px; }
+  .tx-c { --c: 150,175,195; display: flex; align-items: center; gap: 14px; padding: 11px 15px 11px 11px; border-radius: 12px; background: rgba(11,17,26,.88);
+    border: 1px solid rgba(255,255,255,.09); }
+  .tx-c .ic { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 10px; background: rgba(var(--c),.16); }
+  .tx-c .ic img { width: 32px; height: 32px; object-fit: contain; }
+  .tx-c .w { flex: 1; min-width: 0; } .tx-c .t { font-weight: 700; font-size: 14.5px; color: #f0f4f5; overflow-wrap: anywhere; }
+  .tx-c .m { font-size: 12.5px; color: #9aa8af; margin-top: 2px; } .tx-c .m a { color: #dbe3e6; font-weight: 600; cursor: pointer; }
+  .tx-c .m a:hover { text-decoration: underline; }
+  .tx-c .m .hof-av { width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 4px; object-fit: cover; }
+  .tx-c .h { flex: none; text-align: right; font-size: 12px; color: #8896a0; font-variant-numeric: tabular-nums; }
+  .tx-c .k { display: block; color: rgb(var(--c)); font-weight: 700; margin-bottom: 3px; }
+  .tx-c .first { color: #f0c46a; font-weight: 600; }
+  .tx-c.t-level, .tx-c.t-total, .tx-c.t-combat, .tx-c.t-wealth { --c: 240,196,106; } .tx-c.t-kc { --c: 240,130,110; } .tx-c.t-pet { --c: 255,150,205; }
+  .tx-c.t-rare, .tx-c.t-item { --c: 200,150,255; } .tx-c.t-quest { --c: 110,185,255; } .tx-c.t-collection { --c: 255,150,70; } .tx-c.t-clue { --c: 120,215,150; }
+  .tx-c.big { padding: 16px 18px 16px 16px; gap: 18px; border-color: rgba(var(--c),.5); background: linear-gradient(90deg, rgba(var(--c),.26), transparent 60%), rgba(11,17,26,.9); }
+  .tx-c.big .ic { width: 72px; height: 72px; border-radius: 12px; } .tx-c.big .ic img { width: 54px; height: 54px; image-rendering: pixelated; }
+  .tx-c.big .t { font-size: 19px; font-weight: 800; } .tx-c.big .m { font-size: 13.5px; margin-top: 4px; }
+  /* Narrow (a phone, a small hub window): one column, the line on the left. */
+  @media (max-width: 1000px) {
+    .tx-trail::before { left: 7px; } .tx-day { margin-left: 0; margin-right: 0; }
+    .tx-s, .tx-s.r { width: auto; margin: 0 0 9px 28px; } .tx-s::after, .tx-s.r::after { left: -30px; right: auto; }
+  }
+  @media (max-width: 600px) {
+    .tx-top { align-items: center; } .tx-top h2 { font-size: 24px; } .tx-top p { font-size: 12.5px; } .tx-seg button { padding: 7px 11px; } .tx-right { margin-left: 0; }
+    .tx.graph #timeline::before { left: -10px; right: -10px; }
+    .tx-c { gap: 10px; } .tx-c.big { padding: 12px; gap: 12px; } .tx-c.big .ic { width: 54px; height: 54px; } .tx-c.big .ic img { width: 42px; height: 42px; } .tx-c.big .t { font-size: 16px; }
+  }
   /* timeline graph */
   .tlg-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 2px 0 8px; }
   .tlg-zoom { margin-left: auto; display: flex; gap: 4px; }
-  .tlg-metric { display: flex; gap: 4px; }
-  .tlg-metric button { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--muted);
-    font: inherit; font-size: 12.5px; cursor: pointer; }
-  .tlg-metric button.on { background: #221a0c; border-color: var(--gold-dim); color: var(--gold); }
-  .tlg-legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
   .tlg-zoom button { min-width: 30px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
   .tlg-zoom button:hover { background: var(--card-hover); }
-  .tlg-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 8px; font-size: 12.5px; }
-  .tlg-legend a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
-  .tlg-legend a:hover { color: var(--gold); }
-  .tlg-legend i, .tlg-tip i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
-  /* The legend as chips, the busiest lines only (user-reported 2026-11-27: too many coloured dots) */
-  .tlg-legend { gap: 6px 8px; }
-  .tlg-legend .tlg-chip { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px; border: 1px solid var(--border);
-    border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; line-height: 1.4; }
-  .tlg-legend .tlg-chip i { margin: 0; width: 8px; height: 8px; }
-  .tlg-legend .tlg-chip b { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .tlg-legend a.tlg-chip:hover { border-color: var(--gold-dim); color: var(--gold); }
-  .tlg-legend .tlg-more { cursor: pointer; color: var(--muted); border-style: dashed; background: transparent; }
-  .tlg-legend .tlg-more:hover { color: var(--gold); border-color: var(--gold-dim); }
+  .tlg-tip i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
   .tlg-wrap { position: relative; width: 100%; box-sizing: border-box; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px 4px 0; }
   .tlg-wrap svg { display: block; width: 100%; height: auto; cursor: grab; user-select: none; touch-action: none; }
   .tlg-wrap svg:active { cursor: grabbing; }
@@ -1008,18 +1069,44 @@
   .tlg-ov-ax { font-size: 10px; opacity: .7; pointer-events: none; }
   .tlg-grid { stroke: #232831; stroke-width: 1; } .tlg-base { stroke: var(--border); stroke-width: 1; }
   .tlg-ax { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .tlg-label { fill: var(--text); font-size: 11.5px; font-variant-numeric: tabular-nums; }
   .tlg-cross { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
   .tlg-mark image { pointer-events: none; image-rendering: pixelated; }
   .tlg-mlabel { fill: var(--text); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 3px;
     stroke-linejoin: round; pointer-events: none; }
-  .tlg-endv { fill: var(--muted); font-weight: 400; }
-  .tlg-end { cursor: default; }
-  #tlgSvg.focus .tlg-line:not(.hl), #tlgSvg.focus .tlg-mark:not(.hl), #tlgSvg.focus .tlg-mlabel:not(.hl), #tlgSvg.focus .tlg-end:not(.hl) { opacity: .15; }
-  #tlgSvg .tlg-line, #tlgSvg .tlg-mark, #tlgSvg .tlg-mlabel, #tlgSvg .tlg-end { transition: opacity .15s; }
+  #tlgSvg.focus .tlg-line:not(.hl), #tlgSvg.focus .tlg-mark:not(.hl), #tlgSvg.focus .tlg-mlabel:not(.hl) { opacity: .15; }
+  #tlgSvg .tlg-line, #tlgSvg .tlg-mark, #tlgSvg .tlg-mlabel { transition: opacity .15s; }
   .tlg-tip { display: none; position: absolute; pointer-events: none; z-index: 5; min-width: 160px; max-width: 320px; padding: 8px 10px;
     background: var(--card); border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px; line-height: 1.6; box-shadow: 0 6px 18px #0008; }
   .tlg-tip-head { color: var(--muted); font-size: 11.5px; margin-bottom: 2px; }
+  /* The graph, reworked (user-asked 2026-12-26): one panel, the lines ranked in a list beside it (a click colours one),
+     moments close together as one icon with their number, the grey lines' as small dots. */
+  .tlg-tools { margin: 0 0 10px; } .tlg-body .tlg-ax { fill: #b9c8cb; paint-order: stroke; stroke: rgba(4,12,18,.7); stroke-width: 3px; }
+  .tlg-title { text-shadow: 0 1px 8px rgba(0,0,0,.8); font-size: 16px; font-weight: 700; color: #f0f4f5; } .tlg-title span { color: #c0cdd0; font-weight: 500; font-size: 13px; margin-left: 8px; }
+  .tlg-zoom button { background: rgba(8,14,22,.72); border-color: rgba(255,255,255,.1); font-size: 13px; }
+  .tlg-zoom button.on { border-color: #4fd6ae; color: #eafff8; background: rgba(24,92,74,.85); }
+  .tlg-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 10px; align-items: start; } .tlg-body.solo { grid-template-columns: minmax(0, 1fr); }
+  .tlg-body .tlg-wrap { background: none; border: 0; padding: 0; border-radius: 0; }
+  .tlg-body .tlg-grid { stroke: rgba(255,255,255,.07); } .tlg-body .tlg-base { stroke: rgba(255,255,255,.16); }
+  .tlg-area { opacity: 0; transition: opacity .15s; pointer-events: none; } .tlg-area.hl, .tlg-area.solo { opacity: 1; }
+  .tlg-num { fill: #0b1119; font-size: 10px; font-weight: 800; pointer-events: none; }
+  #tlgSvg .tlg-mark { cursor: pointer; } #tlgSvg .tlg-mlabel { stroke: #0b1119; stroke-width: 4px; }
+  #tlgSvg.focus .tlg-dot:not(.hl), #tlgSvg.focus .tlg-tail:not(.hl) { opacity: .15; }
+  .tlg-ov-win { fill: #4fd6ae; stroke: #4fd6ae; } .tlg-ov-grip { fill: #4fd6ae; } .tlg-ov-bg { fill: rgba(4,12,18,.45); stroke: none; }
+  .tlg-list { overflow-y: auto; padding-left: 6px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent;
+    -webkit-mask: linear-gradient(180deg, #000 calc(100% - 46px), transparent); mask: linear-gradient(180deg, #000 calc(100% - 46px), transparent); padding-bottom: 40px; box-sizing: border-box; }
+  .tlg-li { position: relative; display: flex; align-items: center; border-radius: 8px; }
+  .tlg-li:hover { background: rgba(255,255,255,.06); }
+  .tlg-li button { border: 0; background: none; color: #b3c1c6; font: inherit; font-size: 13px; cursor: pointer; }
+  .tlg-li .p { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 7px 8px; text-align: left; }
+  .tlg-li .n { width: 18px; flex: none; text-align: right; font-size: 12px; color: #7f8d94; font-variant-numeric: tabular-nums; }
+  .tlg-li i { width: 10px; height: 10px; flex: none; border-radius: 50%; border: 2px solid #66727c; box-sizing: border-box; }
+  .tlg-li .d { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tlg-li b { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .tlg-li.on button.p { color: #f0f4f5; } .tlg-li.on .d { font-weight: 600; }
+  .tlg-li .go { position: absolute; right: 0; top: 0; bottom: 0; padding: 0 10px; border-radius: 8px; background: #1a2430; opacity: 0; } .tlg-li:hover .go, .tlg-li .go:focus-visible { opacity: 1; } .tlg-li .go:hover { color: #6ff5cb; }
+  .tlg-tip .tlg-tr { display: flex; align-items: center; gap: 7px; } .tlg-tip .tlg-tr img { width: 18px; height: 18px; object-fit: contain; image-rendering: pixelated; flex: none; }
+  @media (max-width: 1000px) { .tlg-body { grid-template-columns: minmax(0, 1fr); } .tlg-list { padding: 8px 0 0; border-left: 0; max-height: 260px !important; }
+    .tlg-li .go { position: static; align-self: stretch; background: none; opacity: 1; } }
   @media (max-width: 600px) { .tl-group { display: none; } .tl-row { align-items: flex-start; } }
   iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
 
@@ -2207,14 +2294,19 @@
         <div class="toolbar"><div>
           <div class="skill-picker" id="hsSkills"></div>
           <div class="hs-activities skill-picker" id="hsActivities"></div>
+          <div class="hs-find"><input id="hsFind" type="search" placeholder="Search a player or group…" autocomplete="off" spellcheck="false" maxlength="30"></div>
         </div></div>
         <div id="hiscores"></div>
       </section>
       <section class="view" id="view-halloffame"><div id="halloffame"></div></section>
       <section class="view" id="view-arena"><div id="arena"></div></section>
       <section class="view" id="view-timeline">
-        <div class="toolbar tl-bar"><div class="tl-grp"><span class="tl-lab">View</span><div class="tl-scope" id="tlMode"></div></div><div class="tl-grp"><span class="tl-lab">Who</span><div class="tl-scope" id="tlScope"></div></div><div class="tl-grp" id="tlLineGrp"><span class="tl-lab">Line</span><div class="tl-scope" id="tlLine"></div></div><div class="tl-grp" id="tlByGrp"><span class="tl-lab">Lines</span><div class="tl-scope" id="tlBy"></div></div><div class="tl-grp"><span class="tl-lab">Show</span><div class="tl-types" id="tlTypes"></div></div></div>
+        <div class="tx" id="tx">
+          <div class="tx-top"><div><h2>Timeline</h2><p id="tlSub"></p></div><div class="tx-seg" id="tlMode"></div></div>
+          <div class="tx-bar"><div class="tx-chips" id="tlGreat"></div><div class="tl-types" id="tlTypes"></div>
+            <div class="tx-right"><div id="tlLineGrp"><div id="tlLine"></div></div><div id="tlByGrp"><div id="tlBy"></div></div><div id="tlScope"></div></div></div>
         <div id="timeline"></div>
+        </div>
       </section>
     </main>
   </div>
@@ -3029,6 +3121,8 @@ function toggleOffline() {
   offlineOpen = !offlineOpen;
   try { localStorage.setItem("team.offlineOpen", offlineOpen ? "1" : "0"); } catch (e) {}
 }
+// User-asked 2026-12-26: after a server update the characters come back one by one; the card says so, not "offline".
+function loggingText(c) { return c.afterUpdate ? "Logging back in after the server update…" : "Logging in…"; }
 function splitTeam(members, isActive, cardOf, extra = "") {
   const active = members.filter(isActive), offline = members.filter(c => !isActive(c));
   if (!offline.length) return active.map(cardOf).join("") + extra;
@@ -3092,7 +3186,7 @@ function renderTeam() {
   };
   const cardOf = c => {
     const hpPct = c.maxHp ? Math.round(100 * c.hp / c.maxHp) : 0;
-    const status = c.status === "logging_in" ? "online" : c.status;
+    const status = c.status === "logging_in" ? "logging" : c.status;
     return `<div class="char ${c.name === selected ? "selected" : ""} ${c.unlocked ? "" : "locked"}" data-name="${esc(c.name)}">
       <div class="top">
         <div class="avatar" data-hat="${esc(c.name.toLowerCase())}" style="background:${colorFor(c.name)}">${esc(shown(c)[0].toUpperCase())}
@@ -3100,7 +3194,7 @@ function renderTeam() {
         <div style="min-width:0;flex:1">
           <div style="display:flex;align-items:center;gap:6px"><span class="name">${esc(shown(c))}</span>
             <span class="chip ${c.role === "main" ? "main" : ""}">${c.role === "main" ? "leader" : "member"}</span></div>
-          <div class="meta">${c.unlocked ? esc(c.status === "online" ? (c.x ? `${c.x}, ${c.z}` : "online") : c.status) : "locked"}</div>
+          <div class="meta ${c.status === "logging_in" ? "logging" : ""}">${c.unlocked ? esc(c.status === "online" ? (c.x ? `${c.x}, ${c.z}` : "online") : c.status === "logging_in" ? loggingText(c) : c.status) : "locked"}</div>
         </div>
         <button class="icon-btn more" data-more="${esc(c.name)}" title="More (or right-click the card)"><span class="more-dots">⋯</span></button>
         ${c.unlocked ? `<button class="icon-btn" data-play="${esc(c.name)}" title="${c.client ? `${esc(shown(c))}'s game client is open` : `Play ${esc(shown(c))} in the client`}"><img src="${c.client ? "/open-client-lime-24.png" : "/open-client-24.png"}" alt=""></button>` : ""}
@@ -3613,7 +3707,7 @@ function scriptIcon(s) {
     : `<img src="/scripts-16.png" alt="">`;
 }
 function avatarHtml(c) {
-  const status = c.status === "logging_in" ? "online" : c.status;
+  const status = c.status === "logging_in" ? "logging" : c.status;
   return `<div class="avatar" data-hat="${esc(c.name.toLowerCase())}" style="background:${colorFor(c.name)}">${esc(shown(c)[0].toUpperCase())}<span class="status ${esc(status)}"></span></div>`;
 }
 // Scripts a character ran lately (this computer only), newest first.
@@ -3774,9 +3868,8 @@ function scriptMenuItems(c) {
 // A hub reports itself as "<computer name>:<process id>".
 const pcName = pc => String(pc || "").replace(/:\d+$/, "") || "another PC";
 function characterMenu(c) {
-  const online = c.status === "online" || c.status === "logging_in";
-  const statusText = c.unlocked ? (c.script ? `${online ? "Online" : c.status} · running ${c.script}`
-    : c.remote ? `${online ? "Online" : c.status} · ${c.remote.script} on another PC` : (online ? "Online" : c.status)) : "Locked";
+  const online = c.status === "online", is = online ? "Online" : c.status === "logging_in" ? "Logging in" : c.status;
+  const statusText = c.unlocked ? (c.script ? `${is} · running ${c.script}` : c.remote ? `${is} · ${c.remote.script} on another PC` : is) : "Locked";
   const items = [
     { html: `<div class="ctx-head">${avatarHtml(c)}<div><b>${esc(shown(c))}</b><span>${esc(c.role)} · ${esc(statusText)}</span></div></div>` },
     // User-requested 2026-11-26: first Inspect (the live map's panel: backpack, gear, skills), Follow (the map keeps them
@@ -4363,15 +4456,31 @@ async function pollOutput() {
 
 // --- highscores ---------------------------------------------------------------------------------
 let hsData = null, hsSkill = null, hsLoaded = 0, hsGroup = null, hsPage = 0;
-// User-requested: the highscores' lists in pages of 25 (the server sends up to 100 rows); ranks stay the whole list's.
+// What the search bar says, and whether a row is it: a player by its own name or its group's, a group by its name or a member's.
+const hsQuery = () => $("hsFind").value.trim().toLowerCase();
+let hsFamilies = { of: null, byName: new Map(), byKey: new Map() };
+function hsMatch(r) {
+  const q = hsQuery(); if (!q) return true;
+  if (hsFamilies.of !== hsData) {
+    hsFamilies = { of: hsData, byName: new Map(), byKey: new Map() };
+    for (const g of hsData.groups || []) { hsFamilies.byKey.set(g.key, g); for (const m of g.players) hsFamilies.byName.set(m.name.toLowerCase(), g); }
+  }
+  const name = (r.name || "").toLowerCase(), g = r.key !== undefined ? hsFamilies.byKey.get(r.key) : null;
+  return name.includes(q) || (g ? g.players.some(m => m.name.toLowerCase().includes(q)) : (hsFamilies.byName.get(name)?.name || "").toLowerCase().includes(q));
+}
+// User-requested: the highscores' lists in pages of 25; ranks stay the whole list's, also of a search.
 const HS_PER_PAGE = 25;
-function hsPaged(all) {
+let hsNone = false;
+function hsPaged(list) {
+  const all = list.map((r, i) => ({ ...r, place: i + 1 })).filter(hsMatch);
+  hsNone = !all.length && list.length > 0;
   const pages = Math.max(1, Math.ceil(all.length / HS_PER_PAGE));
   hsPage = Math.min(Math.max(0, hsPage), pages - 1);
   const start = hsPage * HS_PER_PAGE;
-  return { rows: all.slice(start, start + HS_PER_PAGE), start, pages };
+  return { rows: all.slice(start, start + HS_PER_PAGE), pages };
 }
 function hsPager(pages) {
+  if (hsNone) return `<div class="empty"><h3>No “${esc($("hsFind").value.trim())}” in this list</h3></div>`;
   if (pages <= 1) return "";
   let nums = "", last = -1;
   for (let p = 0; p < pages; p++) {
@@ -4410,6 +4519,26 @@ function hsLeaderOf(name) {
   }
   return hsGroupOf.get(name);
 }
+// Fastest times (user-asked 2026-12-26): every challenge with its fastest player; a click opens that challenge's own list.
+let hsTime = null;
+function hsClock(ticks) {   // a game tick is 0.6 s
+  const t = Math.floor(ticks * 0.6), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, two = n => String(n).padStart(2, "0");
+  return (h ? h + ":" + two(m) : m) + ":" + two(t % 60);
+}
+function hsTimes(list, me) {
+  const pic = c => `<img src="${wikiFile(c.icon)}" alt="" style="width:26px;height:26px;object-fit:contain;vertical-align:middle;margin-right:10px" onerror="this.style.visibility='hidden'">`;
+  list = list.map(c => ({ ...c, some: c.rows.length > 0, rows: c.rows.map((r, i) => ({ ...r, place: i + 1 })).filter(hsMatch) }));
+  const one = list.find(c => c.name === hsTime), q = hsQuery();
+  if (one) return `<div style="display:flex;align-items:center;gap:14px;margin-bottom:8px"><button class="btn" id="hsBack">← Fastest times</button><b>${pic(one)}${esc(one.name)}</b></div>
+    <table class="hs"><tr><th>Rank</th><th>Player</th><th class="num">Date</th><th class="num">Time</th></tr>
+    ${one.rows.map((r, i) => `<tr class="${r.name.toLowerCase() === me ? "me" : ""}"><td class="rank">${r.place}</td><td>${hsName(r)}</td>
+      <td class="num hint">${r.at ? new Date(r.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–"}</td><td class="num">${hsClock(r.ticks)}</td></tr>`).join("")
+      || `<tr><td colspan="4" class="hint">${one.some ? "No one by that name here" : "Nobody yet: be the first!"}</td></tr>`}</table>`;
+  return `<table class="hs"><tr><th>Challenge</th><th>${q ? "Player" : "Fastest"}</th><th class="num">Time</th></tr>
+    ${list.map(c => `<tr data-time="${esc(c.name)}" style="cursor:pointer"><td>${pic(c)}${esc(c.name)}</td>
+      <td>${c.rows[0] ? hsName(c.rows[0]) + (q ? ` <span class="hint">· rank ${c.rows[0].place}</span>` : "") : `<span class="hint">${c.some ? "–" : "Nobody yet"}</span>`}</td><td class="num">${c.rows[0] ? hsClock(c.rows[0].ticks) : `<span class="hint">–</span>`}</td></tr>`).join("")
+      || `<tr><td colspan="3" class="hint">No times yet.</td></tr>`}</table>`;
+}
 function hsName(r) {
   const key = (r.name || "").toLowerCase();
   // A row that says its group: that group's leader; else the member lists; else the name itself if it leads a group.
@@ -4433,11 +4562,12 @@ function renderHiscores() {
     + `<button class="${hsSkill === "@wealth" ? "on" : ""}" data-s="@wealth" title="Wealthiest groups"><img src="${wikiFile("Coins_10000")}" alt=""></button>`
     + `<button class="${hsSkill === "@log" ? "on" : ""}" data-s="@log" title="Collection Log"><img src="${wikiFile("Collection_log")}" alt=""></button>`
     + `<button class="${hsSkill === "@quests" ? "on" : ""}" data-s="@quests" title="Quest points"><img src="${wikiFile("Quest_point_icon")}" alt=""></button>`
+    + `<button class="${hsSkill === "@times" ? "on" : ""}" data-s="@times" title="Fastest times"><img src="${wikiFile("Watch")}" alt=""></button>`
     + `<select id="hsActivity" class="${isAct ? "on" : ""}"><option value="">Boss kills &amp; clue scrolls…</option>`
     + (clues.length ? `<optgroup label="Clue scrolls">${clues.map(opt).join("")}</optgroup>` : "")
     + (bosses.length ? `<optgroup label="Bosses &amp; activities">${bosses.map(opt).join("")}</optgroup>` : "")
     + `</select>`);
-  document.querySelectorAll("#hsSkills [data-s], #hsActivities [data-s]").forEach(b => b.onclick = () => { hsPlayer = null; hsSkill = b.dataset.s || null; hsGroup = null; hsPage = 0; renderHiscores(); });
+  document.querySelectorAll("#hsSkills [data-s], #hsActivities [data-s]").forEach(b => b.onclick = () => { hsPlayer = null; hsSkill = b.dataset.s || null; hsGroup = null; hsTime = null; hsPage = 0; renderHiscores(); });
   $("hsActivity").onchange = e => { hsPlayer = null; hsSkill = e.target.value || null; hsPage = 0; renderHiscores(); };
   if (!hsData || hsData.error) {
     $("hiscores").innerHTML = `<div class="empty"><img src="/ui/empty-offline.svg" onerror="this.remove()" alt=""><h3>Highscores unavailable</h3><div>${esc(hsData?.error || "")}</div></div>`;
@@ -4445,15 +4575,14 @@ function renderHiscores() {
   }
   const me = (data?.main || "").toLowerCase();
   if (hsPlayer) { renderHsPlayer(); return; }
-  const medal = i => i + 1;   // user-requested: plain rank numbers, no medals
-  const counted = (all, head, empty) => { const { rows, start, pages } = hsPaged(all); return `<table class="hs"><tr><th>Rank</th><th>Player</th><th class="num">${head}</th></tr>`
-    + rows.map((r, i) => `<tr class="${r.name.toLowerCase() === me ? "me" : ""}"><td class="rank">${medal(start + i)}</td><td>${hsName(r)}</td>
+  const counted = (all, head, empty) => { const { rows, pages } = hsPaged(all); return `<table class="hs"><tr><th>Rank</th><th>Player</th><th class="num">${head}</th></tr>`
+    + rows.map((r, i) => `<tr class="${r.name.toLowerCase() === me ? "me" : ""}"><td class="rank">${r.place}</td><td>${hsName(r)}</td>
       <td class="num">${r.count.toLocaleString()}</td></tr>`).join("")
     + `</table>` + hsPager(pages) + (all.length ? "" : `<div class="empty"><h3>${empty}</h3></div>`); };
   if (!hsSkill) {
-    const all = hsData.overall || [], { rows, start, pages } = hsPaged(all);
+    const all = hsData.overall || [], { rows, pages } = hsPaged(all);
     $("hiscores").innerHTML = `<table class="hs"><tr><th>Rank</th><th>Player</th><th>Group</th><th class="num">Total level</th><th class="num">Total XP</th></tr>`
-      + rows.map((r, i) => `<tr class="${r.name.toLowerCase() === me ? "me" : ""}"><td class="rank">${medal(start + i)}</td><td>${hsName(r)}</td>
+      + rows.map((r, i) => `<tr class="${r.name.toLowerCase() === me ? "me" : ""}"><td class="rank">${r.place}</td><td>${hsName(r)}</td>
         <td>${r.groupName ? esc(r.groupName) : `<span class="hint">${esc(capName(r.group || r.name))}'s group</span>`}</td><td class="num">${r.totalLevel.toLocaleString()}</td><td class="num">${r.totalXp.toLocaleString()}</td></tr>`).join("")
       + `</table>` + hsPager(pages) + (all.length ? "" : `<div class="empty"><h3>No players yet</h3></div>`);
   } else if (hsSkill === "@groups") {
@@ -4462,13 +4591,17 @@ function renderHiscores() {
     const back = $("hsBack"); if (back) back.onclick = () => { hsGroup = null; renderHiscores(); };
   } else if (hsSkill === "@wealth") {
     // User-requested (like the web page): the wealthiest groups (everything they own at GE guide prices, the group bank too).
-    const all = hsData.wealth || [], { rows, start, pages } = hsPaged(all);
+    const all = hsData.wealth || [], { rows, pages } = hsPaged(all);
     const mine = ((hsData.overall || []).find(r => r.name.toLowerCase() === me)?.group || me).toLowerCase();
     $("hiscores").innerHTML = `<table class="hs"><tr><th>Rank</th><th>Group</th><th class="num">Members</th><th class="num">Wealth</th></tr>`
-      + rows.map((g, i) => `<tr class="${g.key === mine ? "me" : ""}"><td class="rank">${start + i + 1}</td><td>${esc(g.name)}</td>
+      + rows.map((g, i) => `<tr class="${g.key === mine ? "me" : ""}"><td class="rank">${g.place}</td><td>${esc(g.name)}</td>
         <td class="num">${g.members}</td><td class="num" title="${g.value.toLocaleString()} gp">${gpShort(g.value)}</td></tr>`).join("")
       + `</table>` + hsPager(pages) + (all.length ? `<div class="hint" style="margin-top:8px">Everything the group owns: backpacks, gear and banks.</div>`
         : `<div class="empty"><h3>${hsData.wealth ? "No wealth yet" : "The server doesn't rank wealth yet"}</h3></div>`);
+  } else if (hsSkill === "@times") {
+    $("hiscores").innerHTML = hsTimes(hsData.times || [], me);
+    document.querySelectorAll("#hiscores [data-time]").forEach(r => r.onclick = () => { hsTime = r.dataset.time; renderHiscores(); });
+    if ($("hsBack")) $("hsBack").onclick = () => { hsTime = null; renderHiscores(); };
   } else if (hsSkill === "@quests") {
     // User-asked 2026-12-13: quest points (each character's saved total, offline ones too).
     $("hiscores").innerHTML = counted(hsData.quests || [], "Quest points", hsData.quests ? "No one has quest points yet" : "The server doesn't rank quest points yet");
@@ -4478,9 +4611,9 @@ function renderHiscores() {
     const act = hsSkill.slice(1);
     $("hiscores").innerHTML = counted((hsData.activities || {})[act] || [], act.startsWith("Clue Scrolls") ? "Completed" : "Kill count", `No scores for ${esc(act)} yet`);
   } else {
-    const all = (hsData.skills || {})[hsSkill] || [], { rows, start, pages } = hsPaged(all);
+    const all = (hsData.skills || {})[hsSkill] || [], { rows, pages } = hsPaged(all);
     $("hiscores").innerHTML = `<table class="hs"><tr><th>Rank</th><th>Player</th><th class="num">Level</th><th class="num">XP</th></tr>`
-      + rows.map((r, i) => `<tr class="${r.name.toLowerCase() === me ? "me" : ""}"><td class="rank">${medal(start + i)}</td><td>${hsName(r)}</td>
+      + rows.map((r, i) => `<tr class="${r.name.toLowerCase() === me ? "me" : ""}"><td class="rank">${r.place}</td><td>${hsName(r)}</td>
         <td class="num">${r.level}</td><td class="num">${r.xp.toLocaleString()}</td></tr>`).join("")
       + `</table>` + hsPager(pages) + (all.length ? "" : `<div class="empty"><h3>No one has trained ${esc(hsSkill)} yet</h3></div>`);
   }
@@ -4496,13 +4629,20 @@ function renderHiscores() {
 // whole server's or one group's or one player's, newest first. The same on the web page and in the hub.
 const TL_TYPES = [["level", "Levels", "level,total,combat"], ["quest", "Quests", "quest"], ["collection", "Collection log", "collection,pet"],
   ["kc", "Bosses", "kc"], ["clue", "Clues", "clue"], ["rare", "Rare items", "rare"], ["item", "Notable items", "item"], ["wealth", "Wealth", "wealth"]];
-let tl = { scope: "all", player: null, types: new Set(), events: [], more: false, loading: false, error: "", at: 0, key: "",
-  mode: (() => { try { return localStorage.getItem("tlMode") || "graph"; } catch (e) { return "graph"; } })() };
+// User-asked 2026-12-26: the great achievements only (a fire cape, a 99, a pet; TimelineGreat.kt), or everything.
+let tl = { great: (() => { try { return localStorage.getItem("tlGreat") !== "0"; } catch (e) { return true; } })(),
+  scope: "all", player: null, types: new Set(), events: [], more: false, loading: false, error: "", at: 0, key: "",
+  kind: "",   // the chip picked among the great moments: one of TL_MOMENTS, "" for all
+  mode: (() => { try { return localStorage.getItem("tlMode2") || "list"; } catch (e) { return "list"; } })() };
+// The trail's chips (user-picked 2026-12-26): label, the server's row types, the chip's picture.
+const TL_MOMENTS = [["99s", "level,total,combat", () => wikiFile("Stats_icon")], ["Bosses", "kc,collection", () => skillIcon("slayer")], ["Pets", "pet", () => OWN_ICON(20663, 1)],
+  ["Drops", "rare,item", () => OWN_ICON(21028, 1)], ["Quests", "quest", () => wikiFile("Quest_point_icon")]];
 function tlParams(before) {
   const p = new URLSearchParams({ limit: "60" });
   if (tl.player) p.set("player", tl.player);
   else if (tlScopeGroup()) p.set("group", tlScopeGroup());
-  if (tl.types.size) p.set("types", [...tl.types].map(t => TL_TYPES.find(x => x[0] === t)[2]).join(",") + ",journey");
+  if (tl.great) { p.set("great", "1"); const m = TL_MOMENTS.find(x => x[0] === tl.kind); if (m) p.set("types", m[1]); }
+  else if (tl.types.size) p.set("types", [...tl.types].map(t => TL_TYPES.find(x => x[0] === t)[2]).join(",") + ",journey");
   if (before) p.set("before", String(before));
   return p.toString();
 }
@@ -4597,6 +4737,30 @@ function tlRow(e) {
     <div class="tl-text">${who}${esc(e.text)}${e.first ? ` <span class="chip main" title="The first on the server">server first</span>` : ""}${group}</div>
     <span class="tl-time">${time}</span></div>`;
 }
+// A great moment on the trail: what in big, who and how under it, its kind and time on the right.
+const TL_KINDS = { level: "Level", total: "Total level", combat: "Combat level", quest: "Quest", collection: "Earned", kc: "Boss", clue: "Clue", item: "Item", pet: "Pet", rare: "Rare drop", wealth: "Wealth" };
+const TL_CAPES = { "Fire cape": "beat TzTok-Jad", "Infernal cape": "beat TzKal-Zuk", "Dizana's quiver": "beat Sol Heredit" };
+function tlTitle(e) {
+  if (e.type === "level") return `${e.level} ${capName(e.skill || "")}`;
+  if (e.type === "kc" && e.activity) return Number(e.count) > 1 ? `${Number(e.count).toLocaleString()} ${e.activity}` : e.activity;
+  if (["collection", "item", "pet", "rare"].includes(e.type) && e.itemName) return e.itemName;
+  return capName((e.text || "").replace(/^(completed|reached|received|earned) (their |the )?/, ""));
+}
+function tlHow(e) {
+  if (e.type === "kc") return Number(e.count) > 1 ? "kills" : "first kill";
+  if (e.type === "rare") return [(e.npc || "").replace(/^the /, ""), e.odds ? "1/" + Number(e.odds).toLocaleString() : ""].filter(Boolean).join(" · ");
+  return TL_CAPES[e.itemName] || "";
+}
+function tlMoment(e) {
+  const big = e.type === "pet" || (e.type === "level" && e.level >= 99) || (e.type === "total" && e.totalLevel >= 2000) || !!TL_CAPES[e.itemName]
+    || (e.type === "rare" && Number(e.value) >= 1e6);
+  const time = new Date(e.t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const own = e.type === "wealth";   // a group's, not one player's
+  const under = [own ? `${hofAv(e.group)}${esc(e.groupName || e.display)}` : `${hofAv(e.group)}<a data-player="${esc(e.display)}">${esc(e.display)}</a>`,
+    own || tl.player || tlScopeGroup() ? "" : esc(e.groupName || ""), esc(tlHow(e)), e.first ? `<span class="first" title="The first on the server">server first</span>` : ""].filter(Boolean).join(" · ");
+  return `<div class="tx-c t-${esc(e.type)} ${big ? "big" : ""}"><div class="ic"><img src="${tlIcon(e)}" alt="" data-alt="${esc(tlIconAlt(e))}" onerror="if (this.dataset.alt) { this.src = this.dataset.alt; this.dataset.alt = ''; } else { this.onerror = null; this.src = '${wikiFile("Collection_log")}'; }"></div>
+    <div class="w"><div class="t">${esc(tlTitle(e))}</div><div class="m">${under}</div></div><div class="h"><span class="k">${TL_KINDS[e.type] || ""}</span>${time}</div></div>`;
+}
 // A player's journey: their highscores line on top (total level, rank, group), then their timeline.
 function tlHead() {
   if (!tl.player) return "";
@@ -4610,7 +4774,7 @@ function tlHead() {
 function tlBar() {
   const scope = $("tlScope"), types = $("tlTypes"), mode = $("tlMode");
   const setHtml = (el, html) => { if (el && el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
-  setHtml(mode, [["graph", "Graph"], ["list", "List"]].map(([k, label]) => `<button class="${tl.mode === k ? "on" : ""}" data-mode="${k}">${label}</button>`).join(""));
+  setHtml(mode, [["list", "Moments"], ["graph", "Graph"]].map(([k, label]) => `<button class="${tl.mode === k ? "on" : ""}" data-mode="${k}">${label}</button>`).join(""));
   // Who: the group in view (Everyone, My group, any group) and the player in it (the whole group, or one member's
   // journey). User-requested 2026-11-29.
   const groups = tlGroups(), players = tlPlayers();
@@ -4633,7 +4797,17 @@ function tlBar() {
   setHtml($("tlBy"), `<select class="tl-sel" id="tlBySel" ${byOff ? `disabled title="${byOff}"` : 'title="One line per group, or one per player"'}>${[["group", "Groups"], ["player", "Players"]].map(([k, l]) =>
     `<option value="${k}" ${(tlg.metric === "wealth" ? "group" : tlg.by) === k ? "selected" : ""}>${l}</option>`).join("")}</select>`);
   setHtml($("tlLine"), `<select class="tl-sel" id="tlLineSel">${TLG_METRICS.map(([k, l]) => `<option value="${k}" ${tlg.metric === k ? "selected" : ""}>${l}</option>`).join("")}</select>`);
-  // Show: one dropdown of checkboxes; none ticked = everything.
+  const great = $("tlGreat");
+  const graph = tl.mode === "graph";
+  $("tx").classList.toggle("graph", graph);
+  $("tlSub").textContent = graph ? "Everyone's climb, with the moments on the way." : tl.great ? "The big moments, as they happen." : "Everything, as it happens.";
+  // The graph's icons are the great ones or all; the trail's can also be one kind.
+  const chips = [["1", "", graph ? "Great moments" : "All", null], ...(graph ? [] : TL_MOMENTS.map(m => ["1", m[0], m[0], m[2]])), ["0", "", "Everything", null]];
+  setHtml(great, chips.map(([k, kind, label, pic]) => `<button class="${tl.great === (k === "1") && (graph || !tl.great || tl.kind === kind) ? "on" : ""}" data-great="${k}" data-kind="${kind}">${
+    pic ? `<img src="${pic()}" alt="" onerror="this.remove()">` : ""}${label}</button>`).join(""));
+  if (great) great.querySelectorAll("[data-great]").forEach(b => b.onclick = () => { if (!graph) tl.kind = b.dataset.kind; tlSetGreat(b.dataset.great === "1"); });
+  types.style.display = tl.great ? "none" : "";
+  // The kinds, for Everything: one dropdown of checkboxes; none ticked = everything.
   const shown = TL_TYPES.filter(([k]) => tl.types.has(k));
   const showLabel = !shown.length || shown.length === TL_TYPES.length ? "All" : shown.length === 1 ? shown[0][1] : `${shown.length} kinds`;
   // Built once, then only its label and ticks change (user-reported 2026-12-04: "the Show panel ... isn't responsive
@@ -4646,7 +4820,7 @@ function tlBar() {
   types.querySelector("summary").textContent = showLabel;
   types.querySelectorAll("[data-type]").forEach(b => { b.checked = !tl.types.size || tl.types.has(b.dataset.type); });
   mode.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
-    tl.mode = b.dataset.mode; try { localStorage.setItem("tlMode", tl.mode); } catch (e) { /* just this time */ }
+    tl.mode = b.dataset.mode; try { localStorage.setItem("tlMode2", tl.mode); } catch (e) { /* just this time */ }
     if (tl.mode === "list") tl.key = "";
     loadTimeline();
   });
@@ -4668,6 +4842,10 @@ function tlBar() {
     if (tl.mode === "graph") { tlBar(); tlgRedraw(); } else loadTimeline();
   });
 }
+function tlSetGreat(on) {
+  tl.great = on; try { localStorage.setItem("tlGreat", on ? "1" : "0"); } catch (e) { /* just this time */ }
+  loadTimeline();
+}
 function renderTimeline() {
   if (tl.mode === "graph") return;
   tlBar();
@@ -4676,19 +4854,22 @@ function renderTimeline() {
     box.innerHTML = tlHead() + `<div class="empty"><h3>Timeline unavailable</h3><div>${esc(tl.error)}</div></div>`;
   } else if (!tl.events.length) {
     box.innerHTML = tlHead() + (tl.loading ? `<div class="empty"><h3>Loading…</h3></div>`
+      : tl.great ? `<div class="empty"><h3>${tl.kind ? `No ${tl.kind === "99s" ? "99s" : tl.kind.toLowerCase()} yet` : "No great moments yet"}</h3><div>A 99, a pet, a fire cape, a hard quest, a boss's first kill or a drop worth a million shows up here.</div><button class="btn" id="tlAllRows" style="margin-top:12px">Show everything</button></div>`
       : `<div class="empty"><h3>Nothing yet</h3><div>Achievements show up here as they happen: every level, quests, collection log items, boss kills and clue scrolls.</div></div>`);
   } else {
-    let html = tlHead(), day = "";
-    for (const e of tl.events) {
-      const d = tlDay(e.t);
-      if (d !== day) { html += `${day ? "</div>" : ""}<h4 class="tl-day">${esc(d)}</h4><div class="tl-list">`; day = d; }
-      html += tlRow(e);
-    }
-    html += "</div>" + (tl.more ? `<div style="text-align:center;margin:14px 0"><button class="btn" id="tlMore">${tl.loading ? "Loading…" : "Show older"}</button></div>` : "");
+    let html = tlHead() + `<div class="${tl.great ? "tx-trail" : "tx-panel"}">`, day = "";
+    tl.events.forEach((e, i) => {
+      const d = tlDay(e.t), next = tl.events[i + 1], last = !next || tlDay(next.t) !== d;
+      if (d !== day) html += tl.great ? `<div class="tx-day">${esc(d)}</div>` : `<h4 class="tl-day">${esc(d)}</h4><div class="tl-list">`;
+      day = d;
+      html += tl.great ? `<div class="tx-s ${i % 2 ? "r" : ""} ${last ? "last" : ""}">${tlMoment(e)}</div>` : tlRow(e) + (last ? "</div>" : "");
+    });
+    html += "</div>" + (tl.more ? `<div style="text-align:center;margin:18px 0"><button class="btn" id="tlMore">${tl.loading ? "Loading…" : "Show older"}</button></div>` : "");
     box.innerHTML = html;
   }
   box.querySelectorAll("[data-player]").forEach(a => a.onclick = () => openJourney(a.dataset.player));
   const back = $("tlBack"); if (back) back.onclick = () => { tl.player = null; loadTimeline(); };
+  const allRows = $("tlAllRows"); if (allRows) allRows.onclick = () => tlSetGreat(false);
   const more = $("tlMore"); if (more) more.onclick = () => loadTimeline(true);
 }
 // From anywhere (a highscores row, a group card): that player's journey on the Timeline tab.
@@ -6099,7 +6280,8 @@ function tlgParams() {
   const p = new URLSearchParams({ metric: tlg.metric === "quests" ? "quests" : tlg.metric === "wealth" ? "wealth" : "level",
     by: tlg.by, points: "800", marks: "300" });
   if (tl.player) p.set("player", tl.player); else if (tlScopeGroup()) p.set("group", tlScopeGroup());
-  if (tl.types.size) p.set("types", [...tl.types].map(t => TL_TYPES.find(x => x[0] === t)[2]).join(","));
+  if (tl.great) p.set("great", "1");
+  else if (tl.types.size) p.set("types", [...tl.types].map(t => TL_TYPES.find(x => x[0] === t)[2]).join(","));
   return p;
 }
 // The wealth lines: the player's group, else My group's (or the picked one), else the 20 wealthiest.
@@ -6156,28 +6338,28 @@ function tlSeries() {
   const pts = arr => (arr || []).map(([t, v]) => ({ t, v }));
   const merge = (full, det) => d && det ? full.filter(p => p.t < d.from).concat(det, full.filter(p => p.t > d.to)) : full;
   const marks = (d ? f.marks.filter(e => e.t < d.from || e.t > d.to).concat(d.marks) : f.marks)
-    .filter(e => !tl.types.size || tl.types.has(e.type)).sort((a, b) => a.t - b.t);
+    .filter(e => tl.great || !tl.types.size || tl.types.has(e.type)).sort((a, b) => a.t - b.t);
   let series;
   if (tlg.metric === "wealth") {
     const dw = new Map(((d && d.wealth) || []).map(g => [g.key, g]));
     series = f.wealth.filter(g => (g.points || []).length).map(g => ({ name: g.key, display: g.name, group: true,
       pts: merge(pts(g.points), dw.has(g.key) ? pts(dw.get(g.key).points) : null), marks: marks.filter(e => e.group === g.key), count: g.points.length }));
-    series = series.sort((a, b) => a.display.localeCompare(b.display));
-    series.forEach((s, i) => s.color = tlColor(i));
-    return { series, more: 0 };
+    return { series: tlgColored(series) };
   }
   const ds = new Map(((d && d.series) || []).map(s => [s.name, s]));
   series = f.series.map(s => ({ name: s.name, display: s.display, group: s.group, members: s.members, count: s.count,
     pts: merge(pts(s.pts), ds.has(s.name) ? pts(ds.get(s.name).pts) : null),
-    marks: marks.filter(e => s.group ? e.group === s.groupKey : e.name === s.name) })).filter(s => s.pts.length);
-  // Everyone (user-requested 2026-11-21: it showed only the 8 most active); the 8 most active keep the palette's
-  // colours, by name order among them, the rest get spread hues.
-  const top = new Set(series.slice().sort((a, b) => b.count - a.count).slice(0, TL_COLORS.length));
-  const byNameOrder = list => list.sort((a, b) => a.display.localeCompare(b.display));
-  series = byNameOrder(series.filter(s => top.has(s))).concat(byNameOrder(series.filter(s => !top.has(s))));
+    groupKey: s.groupKey, marks: marks.filter(e => s.group ? e.group === s.groupKey : e.name === s.name) })).filter(s => s.pts.length);
+  return { series: tlgColored(series) };
+}
+// The lines with the most to show (climbed the most, or the highest total) first: they keep the palette's colours, the rest
+// get spread hues. Worked out from the whole history, so zooming never changes a line's colour.
+function tlgColored(series) {
+  const first = s => s.pts[0].v, last = s => s.pts[s.pts.length - 1].v, gained = tlg.metric === "gain" || tlg.metric === "quests";
+  series.forEach(s => s.top = gained ? last(s) - first(s) : last(s));
+  series.sort((a, b) => b.top - a.top || a.display.localeCompare(b.display));
   series.forEach((s, i) => s.color = tlColor(i));
-  series = byNameOrder(series);
-  return { series, more: 0 };
+  return series;
 }
 function tlFmtTime(t, span) {
   const d = new Date(t * 1000);
@@ -6186,7 +6368,7 @@ function tlFmtTime(t, span) {
 }
 function tlTicks(a, b, n) {
   const span = b - a, raw = span / n;
-  const steps = [60, 300, 900, 1800, 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 2 * 86400, 7 * 86400, 30 * 86400];
+  const steps = [60, 300, 900, 1800, 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 2 * 86400, 7 * 86400, 14 * 86400, 30 * 86400, 91 * 86400];
   const step = steps.find(s => s >= raw) || steps[steps.length - 1];
   const out = []; const off = new Date().getTimezoneOffset() * 60;
   for (let t = Math.ceil((a - off) / step) * step + off; t <= b; t += step) out.push(t);
@@ -6204,39 +6386,35 @@ function renderTimelineGraph(fast) {
   fast = !!fast && !!$("tlgSvg");
   if (!fast) tlBar();
   if (!fast && tlg.error && !tlg.full) { box.innerHTML = tlHead() + `<div class="empty"><h3>Timeline unavailable</h3><div>${esc(tlg.error)}</div></div>`; return tlBindHead(box); }
-  const { series, more } = tlSeries();
+  const { series } = tlSeries();
   if (!series.length && fast) return renderTimelineGraph();
   if (!series.length) {
     // The metric switch stays, so an empty level graph can still go to the wealth one (and back).
-    box.innerHTML = tlHead() + `<div class="tlg-tools">${tlgMetricBar()}</div><div class="empty">${tlg.loading ? `<div class="tlg-spin"></div>` : ""}<h3>${tlg.loading ? "Loading the timeline…" : "Nothing to draw yet"}</h3>${tlg.loading ? "<div>Reading everyone's levels, quests and kills.</div>"
+    box.innerHTML = tlHead() + `<div class="empty">${tlg.loading ? `<div class="tlg-spin"></div>` : ""}<h3>${tlg.loading ? "Loading the timeline…" : "Nothing to draw yet"}</h3>${tlg.loading ? "<div>Reading everyone's levels, quests and kills.</div>"
       : tlg.metric === "wealth" ? "<div>Each group's total wealth is recorded every 10 minutes.</div>" : tlg.metric === "quests" ? "<div>Quests show up here as players complete them.</div>" : "<div>Levels, quests and kills show up here as they happen.</div>"}</div>`;
     tlgBindMetric(box);
     return tlBindHead(box);
   }
-  // User-reported 2026-11-27 ("the top part that shows lot of users... not great.. the color dots"): with more than 8
-  // lines only the 6 busiest are in colour, named and with icons; the rest are faint grey lines ("+N more" shows all).
-  const busy = series.length > 8 && !tlg.all ? new Set(series.slice().sort((a, b) => b.count - a.count).slice(0, 6)) : null;
-  series.forEach(s => s.quiet = !!busy && !busy.has(s));
-  const quietN = series.filter(s => s.quiet).length;
+  // With more than 8 lines the 6 that climbed the most are in colour, the rest faint grey; a click in the list
+  // colours any line, or takes its colour off (tlg.pick).
+  const pick = tlg.pick || (tlg.pick = new Map());
+  series.forEach((s, i) => s.quiet = !(pick.has(s.name) ? pick.get(s.name) : series.length <= 8 || i < 6));
   const now = Date.now() / 1000;
   const tMin = Math.min(...series.map(s => s.pts[0].t)), tMax = Math.max(now, ...series.map(s => s.pts[s.pts.length - 1].t));
   const full = [tMin - Math.max(60, (tMax - tMin) * 0.02), tMax];
   const [x0, x1] = tlg.view || full;
   tlgWantDetail(x0, x1);
   const fmtV = v => tlg.metric === "wealth" ? gpShort(v) : v.toLocaleString();
-  const legend = series.length > 1 ? `<div class="tlg-legend" id="tlgLegend"></div>` : "";
-  if (!fast) box.innerHTML = tlHead() + `<div class="tlg-tools">${tlgMetricBar()}
-      <span class="tlg-zoom"><button data-z="86400" title="The last 24 hours">Day</button><button data-z="604800" title="The last 7 days">Week</button><button data-z="2592000" title="The last 30 days">Month</button><button data-z="all" title="Everything">All</button><button data-z="in" title="Zoom in">+</button><button data-z="out" title="Zoom out">−</button></span></div>
-    <div class="hint tlg-hint">${tlg.metric === "wealth" ? "Each group's total wealth (everything owned, at GE prices) · dots: notable items, wealth milestones"
-        : tlg.metric === "gain" ? `Levels gained since the left edge (everyone starts at 0)${tlg.by === "group" && !tl.player ? ", each group's members added up" : ""} · icons: quests, items, kills, clues`
-        : tlg.metric === "quests" ? "Quest points gained since the left edge (everyone starts at 0) · icons: quests"
-        : "Total level over time · icons: quests, items, kills, clues"} · scroll to zoom, drag to move; the strip below shows everything: drag its box</div>`
-    + legend + `<div class="tlg-wrap" id="tlgWrap"><svg id="tlgSvg"></svg><div class="tlg-tip" id="tlgTip"></div></div><div class="tlg-ov"><svg id="tlgOvSvg"></svg></div>`;
+  const solo = series.length === 1;
+  if (!fast) box.innerHTML = tlHead() + `<div class="tlg-tools"><div class="tlg-title" id="tlgTitle"></div>
+      <span class="tlg-zoom"><button data-z="86400" title="The last 24 hours">Day</button><button data-z="604800" title="The last 7 days">Week</button><button data-z="2592000" title="The last 30 days">Month</button><button data-z="all" title="The whole history">All</button><button data-z="in" title="Zoom in (or scroll)">+</button><button data-z="out" title="Zoom out (or scroll)">−</button></span></div>
+    <div class="tlg-body ${solo ? "solo" : ""}"><div><div class="tlg-wrap" id="tlgWrap"><svg id="tlgSvg"></svg><div class="tlg-tip" id="tlgTip"></div></div><div class="tlg-ov"><svg id="tlgOvSvg"></svg></div></div>
+    ${solo ? "" : `<div class="tlg-list" id="tlgList"></div>`}</div>`;
   if (!fast) tlBindHead(box);
   const wrap = $("tlgWrap"), svg = $("tlgSvg"), tip = $("tlgTip");
   // Full width and as tall as the window allows (user-requested 2026-11-20: responsive, full width of the client/site).
-  const W = wrap.clientWidth || 800, L = 52, R = 132, T = 26, B = 28;
-  const H = Math.round(Math.max(300, Math.min(W * 0.6, window.innerHeight - wrap.getBoundingClientRect().top - 100)));
+  const W = wrap.clientWidth || 800, L = 52, R = 24, T = 26, B = 28;
+  const H = Math.round(Math.max(300, Math.min(W * 0.6, window.innerHeight - wrap.getBoundingClientRect().top - 110)));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
   // y fits what's visible (so zooming in on a week shows that week's climb).
   const valueAt = (s, t) => { let v = null; for (const p of s.pts) { if (p.t <= t) v = p.v; else break; } return v; };
@@ -6249,6 +6427,10 @@ function renderTimelineGraph(fast) {
   const bt = tlg.baseT != null ? tlg.baseT : x0;
   for (const s of series) { const b = valueAt(s, bt); s.base = gain ? (b != null ? b : (s.pts.find(p => p.t >= bt) || s.pts[0]).v) : 0; }
   const pv = (s, v) => v - s.base;
+  const since = new Date(bt * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  $("tlgTitle").innerHTML = `${{ gain: "Levels gained", level: "Total level", quests: "Quest points gained", wealth: "Wealth" }[tlg.metric]}<span>${gain ? `since ${esc(since)}, everyone from 0` : ""}</span>`;
+  box.querySelectorAll(".tlg-zoom [data-z]").forEach(b => b.classList.toggle("on", b.dataset.z === "all" ? !tlg.view
+    : !!tlg.view && +b.dataset.z > 0 && Math.abs(x1 - x0 - b.dataset.z) < b.dataset.z * 0.01 && full[1] - x1 < b.dataset.z * 0.01));
   let lo = Infinity, hi = -Infinity;
   for (const s of series) {
     const a = valueAt(s, x0); if (a != null) { lo = Math.min(lo, pv(s, a)); hi = Math.max(hi, pv(s, a)); }
@@ -6262,75 +6444,83 @@ function renderTimelineGraph(fast) {
   // A round step for about 5 lines (levels: 5, 10, 25...; wealth: 1K, 2.5M...).
   const rawStep = Math.max(1, (hi - lo) / 5), mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
   const yStep = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= rawStep) || 10 * mag;
-  for (let v = Math.ceil(lo / yStep) * yStep; v <= hi; v += yStep)
+  for (let v = Math.ceil(lo / yStep) * yStep + 0; v <= hi; v += yStep)
     g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="tlg-grid"/><text x="${L - 8}" y="${Y(v) + 4}" class="tlg-ax" text-anchor="end">${esc(tlg.metric === "wealth" ? gpShort(v).replace(" gp", "") : (gain && v > 0 ? "+" : "") + v.toLocaleString())}</text>`;
   for (const t of tlTicks(x0, x1, Math.max(3, Math.floor((W - L - R) / 110))))
     g += `<text x="${X(t)}" y="${H - 8}" class="tlg-ax" text-anchor="middle">${esc(tlFmtTime(t, x1 - x0))}</text>`;
   g += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="tlg-base"/>`;
-  g += `<clipPath id="tlgClip"><rect x="${L}" y="0" width="${W - L - R}" height="${H - B}"/></clipPath><g clip-path="url(#tlgClip)">`;
-  const marks = [];
-  series.forEach((s, si) => {
+  g += `<clipPath id="tlgClip"><rect x="${L}" y="0" width="${W - L}" height="${H - B}"/></clipPath><g clip-path="url(#tlgClip)">`;
+  // The grey lines first, so the coloured ones are never under them; each with a soft fill that shows when it's pointed at.
+  const marks = [], dots = [];
+  series.map((s, si) => ({ s, si })).sort((a, b) => b.s.quiet - a.s.quiet || b.si - a.si).forEach(({ s, si }) => {
     let d = "", prev = null;
     for (const p of s.pts) { d += prev == null ? `M${X(p.t)},${Y(pv(s, p.v))}` : `H${X(p.t)}V${Y(pv(s, p.v))}`; prev = p; }
-    d += `H${X(Math.min(now, x1 + (x1 - x0)))}`;
-    g += s.quiet ? `<path class="tlg-line quiet" data-si="${si}" d="${d}" fill="none" stroke="#8b95a3" stroke-opacity=".28" stroke-width="1.2" stroke-linejoin="round"/>`
-      : `<path class="tlg-line" data-si="${si}" d="${d}" fill="none" stroke="${s.color}" stroke-width="${series.length > 12 ? 2 : 2.5}" stroke-linejoin="round" stroke-linecap="round"/>`;
-    // Every line's achievements, the quiet (grey) lines' too (user-reported 2026-12-04: half the quests never showed).
+    const end = X(Math.min(now, x1 + (x1 - x0)));
+    d += `H${Math.max(X(prev.t), Math.min(end, W - R))}`;
+    if (!s.quiet) g += `<linearGradient id="tlgF${si}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".32"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient>
+      <path class="tlg-area ${solo ? "solo" : ""}" data-si="${si}" d="${d}V${H - B}H${X(s.pts[0].t)}Z" fill="url(#tlgF${si})"/>`;
+    g += s.quiet ? `<path class="tlg-line quiet" data-si="${si}" d="${d}" fill="none" stroke="#8b95a3" stroke-opacity=".22" stroke-width="1.2" stroke-linejoin="round"/>`
+      : `<path class="tlg-line" data-si="${si}" d="${d}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const lv = valueAt(s, Math.min(x1, now));
+    if (!s.quiet && lv != null) g += `<circle class="tlg-tail" data-si="${si}" cx="${Math.min(end, W - R)}" cy="${Y(pv(s, lv))}" r="4.5" fill="${s.color}"/>`;
+    // Every line's moments, the grey ones' too (user-reported 2026-12-04: half the quests never showed). On a coloured
+    // line the ones within an icon's width share one icon and say how many they are; on a grey line they're dots.
+    let c = null;
     for (const e of s.marks) {
       if (e.t < x0 || e.t > x1) continue;
       const v = valueAt(s, e.t); if (v == null) continue;
-      marks.push({ s, si, e, cx: X(e.t), cy: Y(pv(s, v)) });
+      const cx = X(e.t), cy = Y(pv(s, v));
+      if (s.quiet) { dots.push({ s, si, all: [e], cx, cy }); continue; }
+      if (c && cx - c.x < 32 && Math.abs(cy - c.y) < 40) c.all.push(e); else marks.push(c = { s, si, all: [e], x: cx, y: cy });
+      if (c.all.length === 1 || tlRank(e) < tlRank(c.e)) { c.e = e; c.cx = cx; c.cy = cy; }
     }
   });
-  // Each achievement as its icon in a ring of the player's colour (thicker for a server first).
+  for (const m of dots) g += `<circle class="tlg-dot" data-si="${m.si}" cx="${m.cx}" cy="${m.cy}" r="3" fill="#8b95a3" fill-opacity=".6"/>`;
   marks.sort((a, b) => tlRank(a.e) - tlRank(b.e));
-  for (const m of marks.slice(0, 300).reverse())
-    g += `<g class="tlg-mark" data-si="${m.si}"><circle cx="${m.cx}" cy="${m.cy}" r="11" fill="var(--card)" stroke="${m.s.quiet ? "#8b95a3" : m.s.color}" stroke-width="${m.e.first ? 3 : 1.8}"/>
-      <image href="${tlIcon(m.e)}" x="${m.cx - 8}" y="${m.cy - 8}" width="16" height="16" preserveAspectRatio="xMidYMid meet"/></g>`;
-  // A name by every icon that has room: above it, below it, or a row further out, never on another name or icon
-  // (user-reported 2026-12-04: the quest names were hidden; it was 14 names at most). Zooming in makes room for more.
-  const placed = [], icons = marks.slice(0, 300).map(m => ({ x: m.cx - 12, y: m.cy - 12, w: 24, h: 24 }));
-  const hits = (x, y, w) => placed.some(p => x < p.x + p.w && p.x < x + w && Math.abs(p.y - y) < 14)
+  for (const m of marks.slice(0, 200).reverse()) {
+    const n = m.all.length, nt = n > 99 ? "99+" : String(n), nw = 9 + nt.length * 6;
+    g += `<g class="tlg-mark" data-si="${m.si}"><circle cx="${m.cx}" cy="${m.cy}" r="13" fill="#0f1722" stroke="${m.s.color}" stroke-width="2"/>
+      <image href="${tlIcon(m.e)}" data-alt="${esc(tlIconAlt(m.e))}" x="${m.cx - 9}" y="${m.cy - 9}" width="18" height="18" preserveAspectRatio="xMidYMid meet"/>
+      ${n > 1 ? `<rect x="${m.cx + 5}" y="${m.cy - 19}" width="${nw}" height="14" rx="7" fill="${m.s.color}" stroke="#0b1119" stroke-width="1.5"/><text class="tlg-num" x="${m.cx + 5 + nw / 2}" y="${m.cy - 8.5}" text-anchor="middle">${nt}</text>` : ""}</g>`;
+  }
+  // The best ones' names, where there's room: above or below the icon, never on another name or icon. Zooming in
+  // makes room for more.
+  const placed = [], icons = marks.slice(0, 200).map(m => ({ x: m.cx - 15, y: m.cy - 20, w: 34, h: 35 })), most = Math.max(4, Math.round((W - L - R) / 90));
+  const hits = (x, y, w) => placed.some(p => x < p.x + p.w + 6 && p.x < x + w + 6 && Math.abs(p.y - y) < 16)
     || icons.some(i => x < i.x + i.w && i.x < x + w && y + 13 > i.y && y < i.y + i.h);
-  for (const m of marks.slice(0, 300)) {
+  for (const m of marks.slice(0, 200)) {
+    if (placed.length >= most) break;
     let text = tlShort(m.e); if (!text) continue;
     if (text.length > 28) text = text.slice(0, 27) + "…";
     const w = text.length * 6.2 + 8, x = Math.min(Math.max(m.cx - w / 2, L), W - R - w);
-    const y = [m.cy - 30, m.cy + 14, m.cy - 45, m.cy + 29].find(y => y > 2 && y < H - B - 12 && !hits(x, y, w));
+    const y = [m.cy - 35, m.cy + 17].find(y => y > 2 && y < H - B - 12 && !hits(x, y, w));
     if (y == null) continue;
     placed.push({ x, y, w });
     g += `<text x="${x + w / 2}" y="${y + 11}" class="tlg-mlabel" data-si="${m.si}" text-anchor="middle">${esc(text)}</text>`;
-    if (placed.length >= 120) break;
   }
   g += `</g><line id="tlgCross" class="tlg-cross" y1="${T}" y2="${H - B}" style="display:none"/>`;
-  // Every line's name and value at its right end, pushed apart so they don't overlap.
-  const ends = series.map((s, si) => { if (s.quiet) return null; const v = valueAt(s, Math.min(x1, now)); return v == null ? null : { s, si, v, y: Y(pv(s, v)) }; })
-    .filter(Boolean).map(e => (e.y = Math.max(T, Math.min(H - B - 4, e.y)), e)).sort((a, b) => a.y - b.y).slice(0, 14);
-  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
-  const over = ends.length ? ends[ends.length - 1].y - (H - B - 4) : 0;
-  if (over > 0) ends.forEach(e => e.y -= over);
-  for (const e of ends) {
-    const shown = gain ? `+${(e.v - e.s.base).toLocaleString()}` : fmtV(e.v);
-    g += `<g class="tlg-end" data-si="${e.si}"><circle cx="${W - R + 10}" cy="${e.y}" r="4" fill="${e.s.color}"/>
-      <text x="${W - R + 18}" y="${e.y + 4}" class="tlg-label">${esc(e.s.display.length > 11 ? e.s.display.slice(0, 10) + "…" : e.s.display)} <tspan class="tlg-endv">${esc(shown)}</tspan></text></g>`;
-  }
-  const lg = $("tlgLegend");
-  if (lg) {
-    const val = s => { const v = valueAt(s, Math.min(x1, now)); return v == null ? "" : gain ? `+${(v - s.base).toLocaleString()}` : fmtV(v); };
-    lg.innerHTML = series.map((s, si) => ({ s, si })).filter(x => !x.s.quiet).sort((p, q) => q.s.count - p.s.count)
-      .map(({ s, si }) => `<${s.group ? "span" : "a"} class="tlg-chip" data-si="${si}"${s.group ? "" : ` data-player="${esc(s.display)}"`}><i style="background:${s.color}"></i>${esc(s.display)}<b>${esc(val(s))}</b></${s.group ? "span" : "a"}>`).join("")
-      + (quietN ? `<button class="tlg-chip tlg-more" id="tlgAll" title="Show every line in colour">+${quietN} more</button>`
-        : tlg.all && series.length > 8 ? `<button class="tlg-chip tlg-more" id="tlgAll">Show fewer</button>` : "");
-    const all = $("tlgAll"); if (all) all.onclick = () => { tlg.all = !tlg.all; renderTimelineGraph(); };
+  // The list: every line by its value at the right edge. A click colours the line or takes its colour off, the arrow
+  // opens that group or player alone.
+  const list = $("tlgList");
+  if (list) {
+    const rows = series.map((s, si) => ({ s, si, v: valueAt(s, Math.min(x1, now)) })).filter(x => x.v != null).sort((a, b) => pv(b.s, b.v) - pv(a.s, a.v));
+    list.style.maxHeight = H + 60 + "px";
+    list.innerHTML = rows.map(({ s, si, v }, i) => `<div class="tlg-li ${s.quiet ? "" : "on"}" data-si="${si}"><button class="p" title="${s.quiet ? "Show this line in colour" : "Take the colour off"}"><span class="n">${i + 1}</span><i style="${s.quiet ? "" : `background:${s.color};border-color:${s.color}`}"></i><span class="d">${esc(s.display)}</span><b>${esc(gain ? `+${(v - s.base).toLocaleString()}` : fmtV(v))}</b></button><button class="go" title="Only ${esc(s.display)}">→</button></div>`).join("");
+    list.querySelectorAll(".tlg-li").forEach(li => {
+      const s = series[li.dataset.si];
+      li.querySelector(".p").onclick = () => { pick.set(s.name, s.quiet); renderTimelineGraph(true); };
+      li.querySelector(".go").onclick = () => { if (!s.group) return openJourney(s.display); tl.scope = "g:" + (s.groupKey || s.name); tl.player = null; loadTimeline(); };
+    });
   }
   svg.innerHTML = g;
-  // An item the wiki has no picture for: the collection log's icon instead of an empty ring.
-  svg.querySelectorAll(".tlg-mark image").forEach(img => img.addEventListener("error", () => img.setAttribute("href", wikiFile("Collection_log")), { once: true }));
-  // Pointing at a name (legend or line end) shows that line on its own.
+  // No own picture: the wiki's, then the collection log's icon instead of an empty ring.
+  svg.querySelectorAll(".tlg-mark image").forEach(img => img.addEventListener("error", () => {
+    const next = img.dataset.alt; if (next == null) return;
+    if (next) { img.dataset.alt = ""; img.setAttribute("href", next); } else { delete img.dataset.alt; img.setAttribute("href", wikiFile("Collection_log")); }
+  }));
+  // Pointing at a line in the list shows it on its own.
   const focus = si => { svg.classList.toggle("focus", si != null); svg.querySelectorAll("[data-si]").forEach(n => n.classList.toggle("hl", String(si) === n.dataset.si)); };
-  box.querySelectorAll(".tlg-legend [data-si]").forEach(a => { a.onmouseenter = () => focus(a.dataset.si); a.onmouseleave = () => focus(null); });
-  svg.querySelectorAll(".tlg-end").forEach(n => { n.onmouseenter = () => focus(n.dataset.si); n.onmouseleave = () => focus(null); });
-  box.querySelectorAll(".tlg-legend [data-player]").forEach(a => a.onclick = () => openJourney(a.dataset.player));
+  box.querySelectorAll(".tlg-li").forEach(a => { a.onmouseenter = () => focus(a.dataset.si); a.onmouseleave = () => focus(null); });
   tlgBindMetric(box);
   // Redesigned (user-reported 2026-12-04: "even more messed up when I'm scrolling backward"): zooming and dragging move
   // the time only, and the height always fits what's in view; the up-and-down zoom had no limits and lost its place.
@@ -6408,7 +6598,7 @@ function renderTimelineGraph(fast) {
   // Drag to pan; two fingers pinch to zoom (phones).
   const touches = tlg.touches || (tlg.touches = new Map());
   svg.onpointerdown = ev => {
-    touches.set(ev.pointerId, ev.clientX); svg.setPointerCapture(ev.pointerId);
+    touches.set(ev.pointerId, ev.clientX); svg.setPointerCapture(ev.pointerId); tlg.moved = false;
     if (touches.size === 2) {
       const xs = [...touches.values()];
       tlg.pinch = { d: Math.abs(xs[0] - xs[1]) || 1, view: (tlg.view || full).slice(), at: timeAt((xs[0] + xs[1]) / 2) }; tlg.drag = null;
@@ -6416,6 +6606,19 @@ function renderTimelineGraph(fast) {
   };
   svg.onpointerup = svg.onpointercancel = ev => { touches.delete(ev.pointerId); tlg.drag = null; if (touches.size < 2) tlg.pinch = null; settle(); };
   const cross = svg.querySelector("#tlgCross");
+  const near = (px, py) => {
+    let best = null, bestD = Infinity;
+    for (const m of marks) { const d = (m.cx - px) ** 2 + (m.cy - py) ** 2; if (d < 256 && d < bestD) { bestD = d; best = m; } }
+    if (!best) for (const m of dots) { const d = (m.cx - px) ** 2 + (m.cy - py) ** 2; if (d < 64 && d < bestD) { bestD = d; best = m; } }
+    return best;
+  };
+  svg.onclick = ev => {
+    if (tlg.moved) return;
+    const r = svg.getBoundingClientRect(), m = near((ev.clientX - r.left) * W / r.width, (ev.clientY - r.top) * H / r.height);
+    if (!m || m.all.length < 2) return;
+    const a = m.all[0].t, b = m.all[m.all.length - 1].t, span = Math.max(3 * 3600, (b - a) * 1.5);
+    tip.style.display = "none"; setView((a + b) / 2 - span / 2, span);
+  };
   svg.onpointerleave = () => { if (!tlg.drag) { tip.style.display = "none"; cross.style.display = "none"; } };
   svg.onpointermove = ev => {
     const r = svg.getBoundingClientRect();
@@ -6428,6 +6631,7 @@ function renderTimelineGraph(fast) {
     }
     if (tlg.drag) {
       if (Math.abs(ev.clientX - tlg.drag.x) > 2) {
+        tlg.moved = true; tip.style.display = "none";
         const span = tlg.drag.view[1] - tlg.drag.view[0];
         setView(tlg.drag.view[0] - (ev.clientX - tlg.drag.x) * W / r.width / (W - L - R) * span, span);
       }
@@ -6437,19 +6641,17 @@ function renderTimelineGraph(fast) {
     if (px < L || px > W - R) { tip.style.display = "none"; cross.style.display = "none"; return; }
     const t = timeAt(ev.clientX);
     cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.style.display = "";
-    // The nearest dot within 12 px, else every line's total at that time.
-    let best = null, bestD = 144;
-    for (const s of series) for (const e of s.marks) {
-      if (e.t < x0 || e.t > x1) continue;
-      const v = valueAt(s, e.t); if (v == null) continue;
-      const d = (X(e.t) - px) ** 2 + (Y(pv(s, v)) - py) ** 2; if (d < bestD) { bestD = d; best = { s, e }; }
-    }
+    // The nearest moment (or moments sharing an icon), else every coloured line's value at that time.
+    const best = near(px, py);
     const when = new Date(t * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    svg.style.cursor = best && best.all.length > 1 ? "zoom-in" : "";
+    const at = e => new Date(e.t * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     tip.innerHTML = best
-      ? `<div class="tlg-tip-head">${esc(new Date(best.e.t * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div>
-         <div><i style="background:${best.s.color}"></i><b>${esc(best.e.display)}</b> ${esc(best.e.text)}${best.e.first ? " · server first" : ""}</div>`
-      : `<div class="tlg-tip-head">${esc(when)}</div>` + series.filter(s => !s.quiet).map(s => [s, valueAt(s, t)]).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1])
-          .map(([s, v]) => `<div><i style="background:${s.color}"></i>${esc(s.display)} <b>${esc(quests ? `+${(v - s.base).toLocaleString()}` : fmtV(v))}</b>${gain && !quests ? ` <span class="hint">(+${(v - s.base).toLocaleString()})</span>` : ""}</div>`).join("");
+      ? `<div class="tlg-tip-head"><i style="background:${best.s.quiet ? "#8b95a3" : best.s.color}"></i>${esc(best.s.display)}${best.all.length === 1 ? " · " + esc(at(best.all[0])) : ` · ${best.all.length} moments, click to zoom in`}</div>`
+        + best.all.slice().sort((a, b) => tlRank(a) - tlRank(b)).slice(0, 6).map(e => `<div class="tlg-tr"><img src="${tlIcon(e)}" alt="" onerror="this.onerror=null;this.src='${tlIconAlt(e).replace(/'/g, "%27")}'"><span><b>${esc(e.display)}</b> ${esc(e.text)}${e.first ? " · server first" : ""}</span></div>`).join("")
+        + (best.all.length > 6 ? `<div class="hint">and ${best.all.length - 6} more</div>` : "")
+      : `<div class="tlg-tip-head">${esc(when)}</div>` + series.filter(s => !s.quiet).map(s => [s, valueAt(s, t)]).filter(([, v]) => v != null).sort((a, b) => pv(b[0], b[1]) - pv(a[0], a[1])).slice(0, 10)
+          .map(([s, v]) => `<div><i style="background:${s.color}"></i>${esc(s.display)} <b>${esc(gain ? `+${(v - s.base).toLocaleString()}` : fmtV(v))}</b></div>`).join("");
     tip.style.display = "block";
     const wr = wrap.getBoundingClientRect(), tw = tip.offsetWidth;
     let left = ev.clientX - wr.left + 14; if (left + tw > wr.width) left = ev.clientX - wr.left - tw - 14;
@@ -6473,7 +6675,6 @@ function tlRank(e) {
 }
 const TLG_METRICS = [["gain", "Levels gained"], ["level", "Total level"], ["quests", "Quest points"], ["wealth", "Wealth"]];
 // The Line menu lives in the toolbar now (tlBar); these stay for the graph box's layout.
-function tlgMetricBar() { return ""; }
 function tlgBindMetric(box) { tlBar(); }
 // The Show dropdown closes on a click anywhere else.
 document.addEventListener("click", e => { const d = document.querySelector(".tl-show[open]"); if (d && !d.contains(e.target)) d.open = false; }, true); // tl-show-close
@@ -6481,7 +6682,7 @@ function tlBindHead(box) { const back = $("tlBack"); if (back) back.onclick = ()
 window.addEventListener("resize", () => { if (view === "timeline" && tl.mode === "graph" && $("tlgSvg")) renderTimelineGraph(); });
 // Every highscores table: a player's name opens their full stats (their journey is a click on from there).
 function hsJourneyLinks() {
-  if (hsSkill === "@wealth" || (hsSkill === "@groups" && !hsGroup)) return;
+  if (hsSkill === "@wealth" || (hsSkill === "@groups" && !hsGroup) || (hsSkill === "@times" && !hsTime)) return;
   document.querySelectorAll("#hiscores .hs tr:not([data-group]) td:nth-child(2)").forEach(td => {
     const name = td.textContent.trim();
     if (!name || td.dataset.tl) return;
@@ -6499,6 +6700,13 @@ async function openHsPlayer(name) {
   catch (e) { hsPlayerData = { error: "Server offline" }; }
   if (hsPlayer === name) { renderHiscores(); $("hiscores").scrollIntoView({ block: "start" }); }
 }
+// The search bar (user-asked 2026-12-26: "if I type naboon it shows it in this leaderboard view"): whatever list is open
+// shows only the players or groups that match (hsMatch), each with its own rank. Enter opens the first one.
+$("hsFind").oninput = () => { hsPlayer = null; hsGroup = null; hsPage = 0; renderHiscores(); };
+$("hsFind").onkeydown = e => {
+  if (e.key === "Escape") { $("hsFind").value = ""; $("hsFind").oninput(); }
+  else if (e.key === "Enter" && hsQuery() && !hsPlayer) { const first = document.querySelector("#hiscores .tl-link, #hiscores [data-group]"); if (first) first.click(); }
+};
 function renderHsPlayer() {
   const name = hsPlayer, d = hsPlayerData, lc = name.toLowerCase();
   const rankIn = list => { const i = (list || []).findIndex(r => (r.name || "").toLowerCase() === lc); return i < 0 ? null : { rank: i + 1, count: list[i].count }; };
@@ -6557,9 +6765,9 @@ function hiscoreGroups(hs, me) {
       + `<table class="hs"><tr><th>Rank</th><th>Player</th><th class="num">Total level</th><th class="num">Total XP</th></tr>`
       + g.members.map((r, i) => `<tr class="${r.name.toLowerCase() === me ? "me" : ""}"><td class="rank">${i + 1}</td><td>${hsName(r)}</td><td class="num">${r.totalLevel.toLocaleString()}</td><td class="num">${r.totalXp.toLocaleString()}</td></tr>`).join("") + `</table>`;
   }
-  const { rows, start, pages } = hsPaged(list);
+  const { rows, pages } = hsPaged(list);
   return `<table class="hs"><tr><th>Rank</th><th>Group</th><th class="num">Members</th><th class="num">Total level</th><th class="num">Total XP</th></tr>`
-    + rows.map((g, i) => `<tr class="click ${g.mine ? "me" : ""}" data-group="${esc(g.key)}" title="Show ${esc(g.name)}'s players"><td class="rank">${start + i + 1}</td><td>${esc(g.name)}</td>
+    + rows.map((g, i) => `<tr class="click ${g.mine ? "me" : ""}" data-group="${esc(g.key)}" title="Show ${esc(g.name)}'s players"><td class="rank">${g.place}</td><td>${esc(g.name)}</td>
       <td class="num">${g.members.length}</td><td class="num">${g.level.toLocaleString()}</td><td class="num">${g.xp.toLocaleString()}</td></tr>`).join("")
     + `</table>` + hsPager(pages) + (list.length ? "" : `<div class="empty"><h3>No groups yet</h3></div>`);
 }
@@ -7217,7 +7425,7 @@ document.addEventListener("click", e => {
 </script>
 <script>
 // Everyone's profile picture wears a Santa hat over Christmas (user-asked 2026-12-24): the red one, or the kind they (or their
-// group) have won most of. A picture says whose it is with data-hat; the styles do the rest. The same block on the website.
+// group) own most of (user-asked 2026-12-26). A picture says whose it is with data-hat; the styles do the rest. The same block on the website.
 (function profileHats() {
   const style = document.head.appendChild(document.createElement("style"));
   const colors = { santa_hat: ["#d62f2f", "#fff"], black_santa_hat: ["#1d1d1d", "#fff"], inverted_santa_hat: ["#f4f4f4", "#d62f2f"] };
@@ -7335,7 +7543,7 @@ function lcHat(h) {   // the holiday hat a player won, drawn over their picture
   }, { passive: true });
   window.addEventListener("message", e => {
     const c = e.data && e.data.bsCursor;
-    if (c && typeof c.x === "number" && pageKey() === "map") queue({ page: "map", tile: [c.x, c.z, c.plane | 0] });
+    if (c && typeof c.x === "number" && pageKey() === "map") queue({ page: "map", tile: [c.x, c.z, c.plane | 0], zoom: c.zoom });
   });
 
   // Receiving: one event stream for the page open.

@@ -2269,6 +2269,13 @@ class World:
                 entry["script"] = run.get("script")
                 entry["started"] = run.get("started")
                 entry["onServer"] = True
+            if status == "offline":
+                # On its way back (an update stopped it) or its script is logging it in: the card says so, not "offline"
+                # (user-asked 2026-12-26, the same on the website).
+                waiting = (family.get("returning") or {}).get(name.lower())
+                if entry.get("script") or entry.get("remote") or waiting or name in RUNNER.resume:
+                    entry["status"] = "logging_in"
+                    entry["afterUpdate"] = bool(waiting) and not entry.get("script") and not entry.get("remote")
             # User-reported: an offline character kept its script's last line ("Thieving: No XP...")
             # for a few minutes after it stopped. Only show what it's doing while it does something.
             if status != "online" and not entry.get("script") and not entry.get("remote"):
