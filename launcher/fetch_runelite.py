@@ -10,6 +10,7 @@ way the RSProx launcher does, so the client logs in to our server directly.
 import hashlib
 import json
 import re
+import struct
 import sys
 import urllib.request
 import zipfile
@@ -102,6 +103,52 @@ def unsigned(name, data):
     return data
 
 
+# The bank holds 2,000 slots (user-asked 2026-12-27) and the game's bank script counts to that instead of 1,220. RuneLite
+# has its own copy of that script (its bank tags and search are in it) and only uses it when the game's is the one it knows
+# (runelite/12/277.hash): both follow ours. SCRIPT_HASH is the sha256 of our "[proc,bankmain_build]" (content/interfaces/bank).
+BANK_SCRIPT = "runelite/12/277"
+SCRIPT_HASH = "5B7F171EFE1D66BBE75FD317A0FD6677A0A808F39421369F94AB10487B823966"
+OLD_SLOTS, NEW_SLOTS = 1220, 2000
+SCRIPT_STAMP = LIB.parent / "bank-script.txt"
+
+
+def bank_script(data):
+    """RuneLite's bank script with our bank's size: each "push 1220" in it (6 of them), nothing else."""
+    old = struct.pack(">Hi", 0, OLD_SLOTS)
+    if data.count(old) != 6:
+        return None
+    return data.replace(old, struct.pack(">Hi", 0, NEW_SLOTS))
+
+
+def patched_entry(name, data):
+    """The bank script's two files changed, any other as it is."""
+    if name == BANK_SCRIPT:
+        return bank_script(data) or data
+    if name == BANK_SCRIPT + ".hash":
+        return SCRIPT_HASH.encode()
+    return data
+
+
+def refresh_scripts():
+    """Installs made before the bigger bank: only the bank script in the client's jar. Never in the way of playing: a jar in
+    use (a client is open) or any other trouble leaves it as it was, and the next start tries again."""
+    if SCRIPT_STAMP.exists() and SCRIPT_STAMP.read_text(encoding="utf-8").strip() == SCRIPT_HASH:
+        return
+    for jar in LIB.glob("botscape-anyhost-client-*.jar"):
+        fresh = jar.with_suffix(".new")
+        try:
+            with zipfile.ZipFile(jar) as src, zipfile.ZipFile(fresh, "w", zipfile.ZIP_DEFLATED) as out:
+                for info in src.infolist():
+                    out.writestr(info, patched_entry(info.filename, src.read(info.filename)))
+            fresh.replace(jar)
+        except (OSError, zipfile.BadZipFile) as e:
+            fresh.unlink(missing_ok=True)
+            print(f"The bank's script waits for the next start: {e}")
+            return
+        SCRIPT_STAMP.write_text(SCRIPT_HASH, encoding="utf-8")
+        print(f"bank script updated in {jar.name}")
+
+
 def patch_config_host():
     """RuneLite only loads jav_config from *.jagex.com or *.runescape.com; allow any host (the Bot
     Scape server may be 127.0.0.1 or zazuosu.com).
@@ -134,9 +181,10 @@ def patch_config_host():
                 # Our own name in the title bar, and no RuneLite Discord presence.
                 data = (data.replace(b"runelite.title=RuneLite", b"runelite.title=Bot Scape")
                         .replace(b"runelite.discord.enable=true", b"runelite.discord.enable=false"))
-            data = unsigned(info.filename, data)
+            data = unsigned(info.filename, patched_entry(info.filename, data))
             if data is not None:
                 out.writestr(info, data)
+    SCRIPT_STAMP.write_text(SCRIPT_HASH, encoding="utf-8")
     print(f"allowed any jav_config host in {patched.name}")
 
 
@@ -178,4 +226,4 @@ def patch_rsa():
 
 
 if __name__ == "__main__":
-    main()
+    refresh_scripts() if "--scripts" in sys.argv else main()

@@ -2518,11 +2518,27 @@ def plugin_source_changed():
             sys.path.pop(0)
 
 
+def refresh_client_scripts():
+    """RuneLite's copy of the bank's script follows the bank's size (fetch_runelite.refresh_scripts). A client that is open
+    or any other trouble leaves it for the next start."""
+    try:
+        sys.path.insert(0, str(ROOT / "launcher"))
+        import fetch_runelite
+        fetch_runelite.refresh_scripts()
+    except (Exception, SystemExit):  # noqa: BLE001 - never in the way of opening the client
+        pass
+    finally:
+        if sys.path and sys.path[0] == str(ROOT / "launcher"):
+            sys.path.pop(0)
+
+
 def prepare_client():
     """Download RuneLite and make the Bot Scape plugin if they're missing, showing progress. False if it failed."""
     steps = []
     if not (CLIENT_LIB / "botscape-injected-anyhost-client.jar").exists():
         steps.append(("fetch_runelite.py", "Downloading the game client"))
+    else:
+        refresh_client_scripts()
     # Missing, or a git clone whose plugin source changed with an update (build_plugin.py compares its stamp; a clone
     # kept the plugin it was installed with, 2026-12-06).
     if (ROOT / "launcher" / "build_plugin.py").exists() and (not (CLIENT_LIB / "botscape-plugin.jar").exists()
