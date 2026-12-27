@@ -1408,7 +1408,8 @@
   .qrow.is-done { opacity: .6; cursor: default; }
   .qrow .qname { flex: 1; min-width: 0; }
   .qrow .qst { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid currentColor; }
-  .qrow .qst.done { color: #6fcf7f; } .qrow .qst.started { color: var(--gold, #d6a84a); }
+  .qrow .qst.done { color: #6fcf7f; } .qrow .qst.started { color: var(--gold, #d6a84a); } .qrow .qst.ready { color: var(--muted, #8b919c); }
+  .qrow .qlevels { display: flex; flex-wrap: wrap; gap: 0 12px; } .qrow .qlevels .short { color: #f0914a; }
   .qrow .qnote { flex-basis: 100%; font-size: 11.5px; color: var(--muted, #8b919c); padding-left: 24px; line-height: 1.4; }
   /* Bot Scape's parts, online or not: the status pill's panel (same in the hub and on the website) */
   #serverPill, #siStatus { cursor: pointer; }
@@ -3409,13 +3410,29 @@ function questerRow() {
     (questerMode === "choose" ? `<button class="mpick qpick" onclick="questerOpen = !questerOpen; renderScripts()">${questerOpen ? "Hide" : "Pick"} quests (${picked}) ${questerOpen ? "▴" : "▾"}</button>` : "") +
     questerUpgrade();
 }
+// User-requested 2026-12-27: the levels each quest needs. Green stays the Done tag's alone: a missing level is orange with
+// the character's own beside it, a reached one grey (the same in the hub and on the website).
+function questLevels(q) {
+  if (q.status === "done" || !(q.levels || []).length) return "";
+  return `<span class="qnote qlevels">` + q.levels.map(l => {
+    const tip = /^Melee/.test(l.name) ? "Melee is the average of Attack, Strength and Defence" : "";
+    const need = `${esc(l.name)} ${l.level}${l.orPrayer ? ` (or Prayer ${l.orPrayer})` : ""}`;
+    const has = l.have == null ? "" : l.have >= l.level ? " ✓" : ` (you have ${l.have})`;
+    return `<span class="${l.have != null && l.have < l.level ? "short" : ""}" title="${tip}">${need}${has}</span>`;
+  }).join("") + `</span>`;
+}
+function questReady(q) {
+  return !q.status || q.status === "not_started" ? (q.levels || []).length > 0 && q.levels.every(l => l.have != null && l.have >= l.level) : false;
+}
 function questerBlock() {
   if (questerMode !== "choose" || !questerOpen) return "";
   const qs = (questerData && questerData.quests) || [];
-  return `<div class="qlist">` + qs.map(q => `<label class="qrow ${q.status === "done" ? "is-done" : ""}">` +
+  return `<div class="qhint">Missing levels are trained for you first, which can take a while.</div><div class="qlist">` + qs.map(q => `<label class="qrow ${q.status === "done" ? "is-done" : ""}">` +
     `<input type="checkbox" data-q="${esc(q.name)}" ${questerPick.has(q.name) && q.status !== "done" ? "checked" : ""} ${q.status === "done" ? "disabled" : ""} onchange="questerToggle(this)">` +
     `<span class="qname">${esc(q.name)}</span>` +
-    (q.status === "done" ? `<span class="qst done">Done</span>` : q.status === "started" ? `<span class="qst started">In progress</span>` : "") +
+    (q.status === "done" ? `<span class="qst done">Done</span>` : q.status === "started" ? `<span class="qst started">In progress</span>`
+      : questReady(q) ? `<span class="qst ready" title="This character has every level the quest needs">Ready</span>` : "") +
+    questLevels(q) +
     (q.note ? `<span class="qnote">${esc(q.note)}</span>` : "") + `</label>`).join("") + `</div>`;
 }
 function questerChosen(id) {
