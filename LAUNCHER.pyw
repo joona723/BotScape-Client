@@ -1733,7 +1733,10 @@ class Runner:
                                               read_env().get("PASSWORD") or "", AUTH["token"],
                                               args=server_bots.aio_settings(path) if path.stem == "AIO"
                                               else self.quests.get(who, []) if path.stem == "AIOQuester"
-                                              else self.method_args.get(who, []))
+                                              else self.method_args.get(who, []),
+                                              # Back after an update: the server started the run again itself (RunResume),
+                                              # so it's followed, not started over.
+                                              attach=who in getattr(self, "resuming", set()))
             except RuntimeError as e:
                 # The server said no (not for this group yet, or it couldn't start it): the Python script runs instead.
                 self.add(who, f"{path.stem}: not server-side ({e}); running the Python script", "start")
@@ -1759,7 +1762,7 @@ class Runner:
             self.procs[who] = (path.stem, proc, time.time())
             self.scripts[who] = script
             self.resume.pop(who, None)
-        self.add(who, f"{path.stem} started", "start")
+        self.add(who, f"{path.stem} kept running" if getattr(proc, "attached", False) else f"{path.stem} started", "start")
         threading.Thread(target=self.read, args=(who, proc, path.stem), daemon=True).start()
         return None
 
@@ -1925,7 +1928,9 @@ class Runner:
 LOGIN_REFUSED = re.compile(r"won't let us back in|wrong (character name or )?password|too many wrong passwords|banned"
                            r"|account is locked", re.I)
 
-SERVER_GONE = re.compile(r"not reachable|WinError 1006[01]|ConnectionReset|RemoteDisconnected|Connection aborted"
+# "lost the game server" is server_bots.ServerProc's own line: without it a server-side script (the AIO Quester) was shown
+# as "stopped (exit 1)" after every update and never followed again, while the server had it running (pigeonscape, 2026-12-27).
+SERVER_GONE = re.compile(r"not reachable|lost the game server|WinError 1006[01]|ConnectionReset|RemoteDisconnected|Connection aborted"
                          r"|Connection refused|timed out|server is offline|Server offline"
                          r"|\bis offline\b|Bot is offline|No such bot|is not online", re.I)
 
