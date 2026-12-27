@@ -4788,13 +4788,13 @@ function tlHow(e) {
 }
 function tlMoment(e) {
   const big = e.type === "pet" || e.type === "greenlog" || (e.type === "level" && e.level >= 99) || (e.type === "total" && e.totalLevel >= 2000) || !!TL_CAPES[e.itemName]
-    || (e.type === "rare" && Number(e.value) >= 1e6);
+    || (e.type === "rare" && (e.holiday || Number(e.value) >= 1e6));
   const time = new Date(e.t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const own = e.type === "wealth";   // a group's, not one player's
   const under = [own ? `${hofAv(e.group)}${esc(e.groupName || e.display)}` : `${hofAv(e.group)}<a data-player="${esc(e.display)}">${esc(e.display)}</a>`,
     own || tl.player || tlScopeGroup() ? "" : esc(e.groupName || ""), esc(tlHow(e))].filter(Boolean).join(" · ");
   return `<div class="tx-c t-${esc(e.type)} ${big ? "big" : ""}"><div class="ic"><img src="${tlIcon(e)}" alt="" data-alt="${esc(tlIconAlt(e))}" onerror="if (this.dataset.alt) { this.src = this.dataset.alt; this.dataset.alt = ''; } else { this.onerror = null; this.src = '${wikiFile("Collection_log")}'; }"></div>
-    <div class="w"><div class="t">${esc(tlTitle(e))}</div><div class="m">${under}</div></div><div class="h"><span class="k">${tlCapeBoss(e) ? "Boss" : tl.kind === "Collection log" && e.type === "collection" ? "New item" : TL_KINDS[e.type] || ""}</span>${time}</div></div>`;
+    <div class="w"><div class="t">${esc(tlTitle(e))}</div><div class="m">${under}</div></div><div class="h"><span class="k">${tlCapeBoss(e) ? "Boss" : tl.kind === "Collection log" && e.type === "collection" ? "New item" : e.holiday ? "Holiday drop" : TL_KINDS[e.type] || ""}</span>${time}</div></div>`;
 }
 // A player's journey: their highscores line on top (total level, rank, group), then their timeline.
 function tlHead() {
