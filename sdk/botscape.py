@@ -41,6 +41,7 @@ Whole jobs in one line each (they find the place, walk there, and say why when t
     bot.pray_against()                         # the protection prayer against what's attacking it
     bot.attack_style()                         # how it attacks: "magic", "ranged" or "melee"
     bot.next_attack()                          # ticks until it can attack again
+    bot.solve_barrows_puzzle()                 # the shapes on the Barrows chest room's door
     bot.places("furnace")                      # all of them, nearest first, to choose yourself
     bot.doing()                                # "idle", "walking", "working", "fighting", "talking" or "dead"
 
@@ -2234,6 +2235,29 @@ class Bot:
                 self.continue_dialog()
             self.wait_ticks(1)
         return lines
+
+    # --- puzzles -----------------------------------------------------------------------------
+
+    def barrows_puzzle(self):
+        """The "which shape comes next" puzzle on the Barrows chest room's door while it's on the screen, else None.
+
+        {"sequence": [three shapes in a row], "choices": [the shapes on the buttons a, b and c]}, each shape a picture's
+        number. The right choice is the number three below the first one in the row."""
+        return ((self.state().get("minigames") or {}).get("barrows") or {}).get("puzzle")
+
+    def solve_barrows_puzzle(self):
+        """Click the right shape on the Barrows door puzzle. True when it was solved, False when no puzzle is open.
+
+            bot.interact_loc(door, "Open")
+            bot.wait_ticks(3)
+            bot.solve_barrows_puzzle()
+
+        The right answer also takes you through the door."""
+        puzzle = self.barrows_puzzle()
+        if not puzzle:
+            return False
+        self.click("barrows_puzzle:" + "abc"[puzzle["choices"].index(puzzle["sequence"][0] - 3)])
+        return self.wait_until(lambda: not self.barrows_puzzle(), timeout=6)
 
     # --- numbers -----------------------------------------------------------------------------
 
