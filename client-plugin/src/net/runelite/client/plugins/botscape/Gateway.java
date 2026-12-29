@@ -15,6 +15,11 @@ final class Gateway {
     private static final String BASE = System.getProperty("botscape.gateway", "http://127.0.0.1:7780");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
+    private static final HttpClient SECURE = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private static final String PUBLIC_GATEWAY = "http://botscape.zazuosu.com:7780";
+    /** -Dbotscape.securegate: tests only. */
+    private static final String SECURE_GATE = System.getProperty("botscape.securegate", "https://zazuosu.com/osrs/gw");
+
     private static java.nio.file.Path root = java.nio.file.Path.of(".");
     private static String main = "simba";
     private static volatile String token;
@@ -65,7 +70,7 @@ final class Gateway {
                             .header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofString(Json.write(Map.of("name", main, "password", password))))
                             .build();
-                    String t = str(map(Json.parse(HTTP.send(req, HttpResponse.BodyHandlers.ofString()).body())).get("token"));
+                    String t = str(map(Json.parse(sendSecret(req).body())).get("token"));
                     token = t.isEmpty() ? null : t;
                 }
             }
@@ -114,12 +119,48 @@ final class Gateway {
         }
     }
 
-    /** A POST to any url (the map server's /api/running and /api/stop). */
+    /** A signed-in POST to the map server on the same host (/api/running, /api/stop): it asks for the gateway's sign-in. */
     static Object postUrl(String url, Map<String, ?> body) throws Exception {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(3))
+        HttpRequest req = authorize(HttpRequest.newBuilder(URI.create(url))).timeout(Duration.ofSeconds(3))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(Json.write(body))).build();
-        return Json.parse(HTTP.send(req, HttpResponse.BodyHandlers.ofString()).body());
+        HttpResponse<String> answer = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        if (answer.statusCode() == 401) {
+            token = null;   // the server restarted and forgot our sign-in: the next call signs in again
+        }
+        return Json.parse(answer.body());
+    }
+
+    /**
+     * Sends a request with a password in it: to the public server over HTTPS, through zazuosu.com/osrs/gw (security scan
+     * 2026-12-29: it went readable to port 7780). Without X-BS-Gateway in the answer the website couldn't pass it on (down,
+     * or an older one): the gateway is asked itself, so a website problem never locks anyone out.
+     */
+    private static HttpResponse<String> sendSecret(HttpRequest req) throws Exception {
+        String url = req.uri().toString();
+        if (url.startsWith(PUBLIC_GATEWAY + "/")) {
+            String path = url.substring(PUBLIC_GATEWAY.length());
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(SECURE_GATE + path)).timeout(Duration.ofSeconds(15))
+                    .POST(req.bodyPublisher().orElseThrow());
+            req.headers().map().forEach((k, vs) -> {
+                if (!k.equalsIgnoreCase("X-Admin-Key")) {
+                    vs.forEach(v -> b.header(k, v));
+                }
+            });
+            try {
+                HttpResponse<String> answer = SECURE.send(b.build(), HttpResponse.BodyHandlers.ofString());
+                if (answer.headers().firstValue("X-BS-Gateway").isPresent()) {
+                    return answer;
+                }
+            } catch (java.net.http.HttpConnectTimeoutException | java.net.ConnectException | javax.net.ssl.SSLException e) {
+                // Never connected: the gateway itself, below.
+            } catch (java.io.IOException e) {
+                if (!path.startsWith("/auth")) {
+                    throw e;   // sent, no answer: a start may have happened
+                }
+            }
+        }
+        return HTTP.send(req, HttpResponse.BodyHandlers.ofString());
     }
 
     static Object post(String path, Map<String, ?> body) throws Exception {
@@ -128,7 +169,9 @@ final class Gateway {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body == null ? "" : Json.write(body)))
                 .build();
-        return Json.parse(HTTP.send(req, HttpResponse.BodyHandlers.ofString()).body());
+        HttpResponse<String> answer = body != null && body.containsKey("password") ? sendSecret(req)
+                : HTTP.send(req, HttpResponse.BodyHandlers.ofString());
+        return Json.parse(answer.body());
     }
 
     static String enc(String name) {

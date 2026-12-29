@@ -167,6 +167,32 @@ def _send(method, path, data, headers, timeout):
             raise
 
 
+PUBLIC_GATEWAY = "http://botscape.zazuosu.com:7780"
+SECURE_GATE = "https://zazuosu.com/osrs/gw"
+
+
+def secure_send(url, data, headers, timeout):
+    """A POST with a password in it, to the public server: over HTTPS through zazuosu.com/osrs/gw (security scan 2026-12-29:
+    it went readable to port 7780). (status, body), or None when it isn't for that server or the website can't pass it on
+    (down, or an older one): the caller then asks the gateway itself, so a website problem never locks anyone out."""
+    if not url.startswith(PUBLIC_GATEWAY + "/"):
+        return None
+    path = url[len(PUBLIC_GATEWAY):]
+    # Cloudflare refuses Python's own name.
+    req = urllib.request.Request(SECURE_GATE + path, data, {**headers, "User-Agent": "BotScape"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=max(timeout, 10)) as r:
+            return (r.status, r.read()) if r.headers.get("X-BS-Gateway") else None
+    except urllib.error.HTTPError as e:
+        return (e.code, e.read()) if e.headers.get("X-BS-Gateway") else None
+    except urllib.error.URLError:   # never connected
+        return None
+    except OSError:   # sent, no answer: a sign-in can be asked again, a start may have happened
+        if path.startswith("/auth"):
+            return None
+        raise
+
+
 def request(method, path, body=None, timeout=15, _retry=True, _attempt=1):
     data = None if body is None else json.dumps(body).encode()
     # The server's login log shows how characters sign in (user-requested): scripts unless told otherwise.
@@ -176,7 +202,8 @@ def request(method, path, body=None, timeout=15, _retry=True, _attempt=1):
     if TOKEN:
         headers["Authorization"] = "Bearer " + TOKEN
     try:
-        status, raw = _send(method, path, data, headers, timeout)
+        secret = method == "POST" and isinstance(body, dict) and "password" in body
+        status, raw = (secret and secure_send(GATEWAY.rstrip("/") + path, data, headers, timeout)) or _send(method, path, data, headers, timeout)
     except _NotSent as e:
         # A connection that never opened (timed out, refused, reset) means nothing was sent: try again a
         # few times before giving up. One failed connect stopped whole runs and the AIO then paused that
@@ -221,8 +248,10 @@ def report_activity(name, text, script=SCRIPT_NAME):
     def send():
         try:
             data = json.dumps({"name": name, "text": text, "script": script}).encode()
-            req = urllib.request.Request(ACTIVITY_URL, data=data, method="POST",
-                                         headers={"Content-Type": "application/json"})
+            headers = {"Content-Type": "application/json"}
+            if TOKEN:   # the map service believes a character's own group only
+                headers["Authorization"] = "Bearer " + TOKEN
+            req = urllib.request.Request(ACTIVITY_URL, data=data, method="POST", headers=headers)
             urllib.request.urlopen(req, timeout=2).close()
         except Exception:
             pass  # the map server being down must never break a script

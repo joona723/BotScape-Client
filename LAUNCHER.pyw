@@ -916,7 +916,34 @@ def auth_headers():
     return {"Authorization": "Bearer " + AUTH["token"]} if AUTH["token"] else {}
 
 
+PUBLIC_GATEWAY = "http://botscape.zazuosu.com:7780"
+SECURE_GATE = "https://zazuosu.com/osrs/gw"
 HTTP_CONNS = threading.local()   # per thread: (scheme, host) -> a kept-alive connection
+
+
+SECRET_PATHS = re.compile(r"/(auth|auth/zazuosu|bots/[^/]+/(login|serverbot))")   # they carry a password, or answer with one
+
+
+def secure_send(url, data, headers, timeout):
+    """A POST with a password in it, to the public server: over HTTPS through zazuosu.com/osrs/gw (security scan 2026-12-29:
+    it went readable to port 7780). (status, body), or None when it isn't for that server or the website can't pass it on
+    (down, or an older one): the caller then asks the gateway itself, so a website problem never locks anyone out."""
+    if not url.startswith(PUBLIC_GATEWAY + "/"):
+        return None
+    path = url[len(PUBLIC_GATEWAY):]
+    # Cloudflare refuses Python's own name.
+    req = urllib.request.Request(SECURE_GATE + path, data, {**headers, "User-Agent": "BotScape"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=max(timeout, 10)) as r:
+            return (r.status, r.read()) if r.headers.get("X-BS-Gateway") else None
+    except urllib.error.HTTPError as e:
+        return (e.code, e.read()) if e.headers.get("X-BS-Gateway") else None
+    except urllib.error.URLError:   # never connected
+        return None
+    except OSError:   # sent, no answer: a sign-in can be asked again, a start may have happened
+        if path.startswith("/auth"):
+            return None
+        raise
 
 
 def http_send(method, url, data, headers, timeout):
@@ -924,6 +951,10 @@ def http_send(method, url, data, headers, timeout):
     server PC's CPU walking ~11,000 closed connections; urllib opened (and closed) one for every request."""
     import http.client
     parts = urllib.parse.urlsplit(url)
+    if method == "POST" and SECRET_PATHS.fullmatch(parts.path):
+        sent = secure_send(url, data, headers, timeout)
+        if sent:
+            return sent
     conns = HTTP_CONNS.__dict__.setdefault("by_host", {})
     key = (parts.scheme, parts.netloc)
     path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
@@ -958,11 +989,13 @@ def http(method, url, body=None, timeout=5, auth=True, _retry=True):
     data = None if body is None else json.dumps(body).encode()
     # The server's login log (user-requested): "hub" and its version (the monitor's Logins, user-asked 2026-12-03).
     headers = {"Content-Type": "application/json", "X-BotScape-Via": "hub", "X-BotScape-Hub": hub_version()}
-    if auth and url.startswith(gateway_url()):
+    # The map service asks for the same sign-in (it believes reports and stops for your own characters only).
+    signed = auth and url.startswith((gateway_url() + "/", map_url() + "/"))
+    if signed:
         headers.update(auth_headers())
     status, raw = http_send(method, url, data, headers, timeout)
     if status >= 400:
-        if status == 401 and auth and _retry and AUTH["token"] and url.startswith(gateway_url()):
+        if status == 401 and signed and _retry and AUTH["token"]:
             # The server restarted (an update) and forgot our sign-in: sign in again.
             AUTH["token"] = None
             return http(method, url, body, timeout, auth, _retry=False)
