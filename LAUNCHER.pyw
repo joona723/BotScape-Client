@@ -15,6 +15,7 @@ import base64
 import importlib.util
 import json
 import os
+import secrets
 import socket
 import re
 import shutil
@@ -4688,9 +4689,62 @@ def arena_fight_state():
 
 # --- web server ----------------------------------------------------------------------------------
 
+# Only the hub's own page may use this server (security scan 2026-12-29). Any website open in the player's browser can send
+# requests to 127.0.0.1 too, and nothing checked who asked: one could sign the hub in to another account, wait for that
+# account's scripts to sync and run one on the player's PC. Now every request must name this address (Host: a website
+# can point its own domain at 127.0.0.1), and every POST must come from this page (Origin) with the token made at each
+# start, which only this page has.
+HUB_TOKEN = secrets.token_urlsafe(32)
+# Put in the page's head: adds the token to the page's own POSTs. After a hub restart an open page has the old token: it
+# reads the new one from the hub and sends the request once more, so nothing typed is lost.
+HUB_TOKEN_SCRIPT = """<script>(() => {
+  let token = "%s";
+  const plain = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input, location.href);
+    const method = ((init && init.method) || (input instanceof Request ? input.method : "GET")).toUpperCase();
+    if (method !== "POST" || url.origin !== location.origin) return plain(input, init);
+    const send = () => {
+      const headers = new Headers((init && init.headers) || (input instanceof Request ? input.headers : undefined));
+      headers.set("X-Hub-Token", token);
+      return plain(input instanceof Request ? input.clone() : input, { ...init, headers });
+    };
+    const res = await send();
+    if (res.status !== 403 || res.headers.get("X-Hub-Stale") !== "1") return res;
+    const fresh = /let token = "([\\w-]+)"/.exec(await (await plain("/", { cache: "no-store" })).text());
+    if (!fresh || fresh[1] === token) return res;
+    token = fresh[1];
+    return send();
+  };
+})();</script>""" % HUB_TOKEN
+
+
+def hub_page(html):
+    return html.replace(b"<head>", b"<head>\n" + HUB_TOKEN_SCRIPT.encode(), 1)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+    def own_address(self):
+        """The request names this hub's own address, not a website's domain pointed at this PC."""
+        return self.headers.get("Host", "").lower() in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+
+    def refuse(self, error, stale=False):
+        # Its body is read first (a little of it): closing with it unread can drop the answer on Windows.
+        try:
+            self.rfile.read(min(max(int(self.headers.get("Content-Length") or 0), 0), 1_000_000))
+        except (OSError, ValueError):
+            pass
+        data = json.dumps({"ok": False, "error": error}).encode()
+        self.send_response(403)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        if stale:
+            self.send_header("X-Hub-Stale", "1")
+        self.end_headers()
+        self.wfile.write(data)
 
     def send(self, code, body, content_type="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -4698,10 +4752,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if not EMBEDDED:   # no website shows the hub in a frame of its own (the Zazuosu launcher may)
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
+        if not self.own_address():
+            return self.refuse("Open the hub from Bot Scape.")
         url = urllib.parse.urlparse(self.path)
         if url.path == "/api/overview":
             return self.send(200, WORLD.get())
@@ -4874,6 +4932,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = path.read_bytes()
                 if name == "index.html" and ADMIN_HOOKS:
                     body = admin_page(body)
+                if name == "index.html":
+                    body = hub_page(body)
                 return self.send(200, body, types.get(path.suffix, "application/octet-stream"))
         if name.startswith("ai-icons/"):   # the AI tools' item icons (tools/ai/icons), for the arena's loadouts
             icon = (AI_DIR / "icons" / urllib.parse.unquote(name[9:])).resolve()
@@ -4890,6 +4950,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {"error": "not found"})
 
     def do_POST(self):
+        if not self.own_address() or self.headers.get("Origin", f"http://{self.headers.get('Host')}").lower() \
+                != f"http://{self.headers.get('Host')}".lower():
+            return self.refuse("Only the hub's own page can do that.")
+        if not secrets.compare_digest(self.headers.get("X-Hub-Token", "").encode(), HUB_TOKEN.encode()):
+            return self.refuse("The hub was restarted: close its window and open it again.", stale=True)
         action = self.path.strip("/").removeprefix("api/")
         length = int(self.headers.get("Content-Length", 0))
         try:
